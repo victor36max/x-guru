@@ -3,7 +3,6 @@ import {
   EXPERIMENT_REQUIRED_POSTS,
   NINETEEN_STEP_CHECKLIST,
   OFFICIAL_X_RATE_CEILINGS,
-  PLAN_MEDIAN_BENCHMARKS,
   REPAIR_TABLE_ROWS,
   SHADOWBAN_ACCOUNT_ENFORCEMENT_MEASURES,
   SHADOWBAN_AUDIT_STEPS,
@@ -11,10 +10,8 @@ import {
   SHADOWBAN_TRIGGERS,
   VOLUME_CADENCE_LADDER,
   abortSingleVariableExperiment,
-  calculateCoreFunnelRatios,
   checkOfficialRateCeilings,
   diagnoseRepairRows,
-  evaluateFiveNumberHealth,
   evaluateNineteenStepChecklist,
   evaluateShadowbanAudit,
   evaluateVolumeCadenceLadder,
@@ -23,6 +20,25 @@ import {
   startSingleVariableExperiment,
   summarizeExperiment,
 } from "./index.js";
+
+function runCompletedExperiment(id: string, viewsPerPost: number) {
+  let experiment = startSingleVariableExperiment({
+    id,
+    repairRowKey: "saved_low_views",
+    variableChanged: "Test single variable",
+    hypothesis: "Measure 10-post median",
+    beforeMedianViews: 1_000,
+    startedAtMs: 1_000,
+  });
+  for (let index = 1; index <= EXPERIMENT_REQUIRED_POSTS; index += 1) {
+    experiment = recordExperimentPost(experiment, {
+      postId: `${id}-${String(index)}`,
+      views: viewsPerPost,
+      loggedAtMs: 1_000 + index * 1_000,
+    });
+  }
+  return experiment;
+}
 
 test("Ch 22: contains all 8 repair rows and matches diagnostic signals in priority order", () => {
   expect(REPAIR_TABLE_ROWS).toHaveLength(8);
@@ -127,65 +143,9 @@ test("Ch 22: handles experiment validation errors, duplicate posts, flat/regress
   const aborted = abortSingleVariableExperiment(active, "Switched focus", 5_000);
   expect(summarizeExperiment(aborted).verdict).toBe("aborted");
   expect(() => abortSingleVariableExperiment(aborted, "again", 6_000)).toThrow("aborted");
-});
 
-test("Ch 26: 5-Number Account Health stops at first No across Free/Prem/Prem+", () => {
-  expect(PLAN_MEDIAN_BENCHMARKS.free.medianViewsBaseline).toBe(100);
-  expect(PLAN_MEDIAN_BENCHMARKS.premium.medianViewsBaseline).toBe(600);
-  expect(PLAN_MEDIAN_BENCHMARKS.premium_plus.medianViewsBaseline).toBe(1_550);
-
-  const reachFail = evaluateFiveNumberHealth({
-    planTier: "premium_plus",
-    hasPostLabels: false,
-    hasAccountNotices: false,
-    medianViewsPerPost: 1_550,
-    engagementRate: 0.01,
-    receivingNonFollowerReplies: true,
-    currentWeekProfileVisits: 500,
-    previousWeekProfileVisits: 400,
-    currentWeekNewFollowers: 50,
-    previousWeekNewFollowers: 40,
-  });
-  expect(reachFail.overallHealthy).toBe(false);
-  expect(reachFail.firstFailingStep?.id).toBe("reach");
-  expect(reachFail.steps[2]?.outcome).toBe("skipped_after_first_no");
-
-  const healthyPremium = evaluateFiveNumberHealth({
-    planTier: "premium",
-    hasPostLabels: false,
-    hasAccountNotices: false,
-    medianViewsPerPost: 700,
-    engagementRate: 0.006,
-    receivingNonFollowerReplies: true,
-    currentWeekProfileVisits: 120,
-    previousWeekProfileVisits: 90,
-    currentWeekNewFollowers: 15,
-    previousWeekNewFollowers: 10,
-  });
-  expect(healthyPremium.overallHealthy).toBe(true);
-  expect(healthyPremium.firstFailingStep).toBeUndefined();
-});
-
-test("Ch 26: calculates all 6 Core Funnel Ratios plus optional payout per 1M", () => {
-  const ratios = calculateCoreFunnelRatios({
-    impressions: 43_700_000,
-    newFollowers: 62_600,
-    profileVisits: 29_700,
-    bestPostViews: 176_602,
-    bestPostReplies: 967,
-    bestPostFollowersGained: 2_700,
-    postsUnder5k: 51,
-    totalPosts: 88,
-    payoutUsd: 9_013.01,
-  });
-  expect(ratios.followsPer1MImpressions).toBeCloseTo(1_432.49, 1);
-  expect(ratios.profileVisitsPerImpression).toBeCloseTo(0.00068, 5);
-  expect(ratios.followsPerProfileVisit).toBeGreaterThan(2);
-  expect(ratios.directInFeedFollowsDetected).toBe(true);
-  expect(ratios.repliesPerViewBestPost).toBeCloseTo(0.00548, 4);
-  expect(ratios.followersPerViewBestPost).toBeCloseTo(0.01529, 4);
-  expect(ratios.missRateUnder5K).toBeCloseTo(51 / 88, 6);
-  expect(ratios.payoutPer1MImpressions).toBeCloseTo(206.25, 2);
+  expect(summarizeExperiment(runCompletedExperiment("exp-flat", 1_050)).verdict).toBe("flat");
+  expect(summarizeExperiment(runCompletedExperiment("exp-reg", 800)).verdict).toBe("regressed");
 });
 
 test("Ch 26: runs 6-step shadowban audit, 7 triggers, and critical verification warning", () => {

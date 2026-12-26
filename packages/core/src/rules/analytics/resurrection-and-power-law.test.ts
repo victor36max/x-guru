@@ -153,5 +153,25 @@ test("Ch 2: groups posts into Batch-of-30 containers and detects >=5x outliers",
   const analysis = detectOutliers(posts);
   expect(analysis.overallMedian).toBe(1_000);
   expect(analysis.outliers).toHaveLength(2);
+  expect(analysis.hits100k.map((item) => item.id)).toEqual(["p-28", "p-12"]);
+  expect(analysis.hits1m.map((item) => item.id)).toEqual(["p-28"]);
   expect(analysis.topTenViewsShare).toBeGreaterThan(0.9);
+
+  const strictThresholdBatch = bucketPostsIntoBatches([
+    { id: "exact-100k", sequenceNumber: 1, views: 100_000 },
+    { id: "over-100k", sequenceNumber: 2, views: 100_001 },
+    { id: "exact-1m", sequenceNumber: 3, views: 1_000_000 },
+    { id: "over-1m", sequenceNumber: 4, views: 1_000_001 },
+  ]);
+  expect(strictThresholdBatch[0]?.hits100kCount).toBe(3);
+  expect(strictThresholdBatch[0]?.hits1mCount).toBe(1);
+
+  const zeroMedianAnalysis = detectOutliers([
+    { id: "z1", sequenceNumber: 1, views: 0 },
+    { id: "z2", sequenceNumber: 2, views: 0 },
+    { id: "hit", sequenceNumber: 3, views: 150_000 },
+  ]);
+  expect(zeroMedianAnalysis.overallMedian).toBe(0);
+  expect(zeroMedianAnalysis.outliers).toEqual([]);
+  expect(zeroMedianAnalysis.hits100k.map((item) => item.id)).toEqual(["hit"]);
 });

@@ -201,3 +201,49 @@ test("Ch 13: Controlled Stall Diagnosis locks shape for 3 topic tests before cha
   expect(changeShape.state).toBe("change_shape");
   expect(changeShape.canChangeShape).toBe(true);
 });
+
+test("Ch 13: Controlled Stall Diagnosis tracks trailing consecutive topic failures", () => {
+  const afterResetSingleFail = evaluateStallDiagnosis({
+    ...BASE_STALL_DECAY,
+    daysSinceStallDetected: 12,
+    newTopicTests: [
+      { topic: "t1", postCount: 3, medianViews: 500, succeeded: false },
+      { topic: "t2", postCount: 3, medianViews: 1_500_000, succeeded: true },
+      { topic: "t3", postCount: 3, medianViews: 400, succeeded: false },
+    ],
+  });
+  expect(afterResetSingleFail.state).toBe("lock_shape_test_topics");
+  expect(afterResetSingleFail.failedTopicTestsCount).toBe(1);
+  expect(afterResetSingleFail.remainingTopicTests).toBe(2);
+  expect(afterResetSingleFail.canChangeShape).toBe(false);
+
+  const afterResetTwoFails = evaluateStallDiagnosis({
+    ...BASE_STALL_DECAY,
+    daysSinceStallDetected: 13,
+    newTopicTests: [
+      { topic: "t1", postCount: 3, medianViews: 500, succeeded: false },
+      { topic: "t2", postCount: 3, medianViews: 1_500_000, succeeded: true },
+      { topic: "t3", postCount: 3, medianViews: 400, succeeded: false },
+      { topic: "t4", postCount: 3, medianViews: 350, succeeded: false },
+    ],
+  });
+  expect(afterResetTwoFails.state).toBe("lock_shape_test_topics");
+  expect(afterResetTwoFails.failedTopicTestsCount).toBe(2);
+  expect(afterResetTwoFails.remainingTopicTests).toBe(1);
+  expect(afterResetTwoFails.canChangeShape).toBe(false);
+
+  const succeedThenThreeFails = evaluateStallDiagnosis({
+    ...BASE_STALL_DECAY,
+    daysSinceStallDetected: 14,
+    newTopicTests: [
+      { topic: "t0", postCount: 3, medianViews: 2_000_000, succeeded: true },
+      { topic: "t1", postCount: 3, medianViews: 500, succeeded: false },
+      { topic: "t2", postCount: 3, medianViews: 400, succeeded: false },
+      { topic: "t3", postCount: 3, medianViews: 300, succeeded: false },
+    ],
+  });
+  expect(succeedThenThreeFails.state).toBe("change_shape");
+  expect(succeedThenThreeFails.failedTopicTestsCount).toBe(3);
+  expect(succeedThenThreeFails.remainingTopicTests).toBe(0);
+  expect(succeedThenThreeFails.canChangeShape).toBe(true);
+});

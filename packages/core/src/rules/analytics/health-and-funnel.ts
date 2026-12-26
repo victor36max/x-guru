@@ -86,9 +86,9 @@ function buildDistributionHealthSteps(
 ): readonly RawHealthStep[] {
   const statusPassed = !input.hasPostLabels && !input.hasAccountNotices;
   const reachPassed =
-    input.planTier === "free"
-      ? input.medianViewsPerPost >= planBenchmark.medianViewsBaseline
-      : input.medianViewsPerPost > planBenchmark.medianViewsBaseline;
+    input.planTier === "premium_plus"
+      ? input.medianViewsPerPost > planBenchmark.medianViewsBaseline
+      : input.medianViewsPerPost >= planBenchmark.medianViewsBaseline;
   const engagementPassed =
     input.receivingNonFollowerReplies && input.engagementRate >= planBenchmark.medianEngagementRate;
 
@@ -126,7 +126,7 @@ function buildConversionHealthSteps(input: FiveNumberHealthInput): readonly RawH
   const profilePassed = input.currentWeekProfileVisits > input.previousWeekProfileVisits;
   const followsPassed =
     input.currentWeekNewFollowers > 0 &&
-    input.currentWeekNewFollowers >= input.previousWeekNewFollowers;
+    input.currentWeekNewFollowers > input.previousWeekNewFollowers;
 
   return [
     makeRawStep(

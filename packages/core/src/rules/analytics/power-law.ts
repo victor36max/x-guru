@@ -62,6 +62,8 @@ export interface OutlierAnalysisResult {
   readonly overallMedian: number;
   readonly totalViews: number;
   readonly topTenViewsShare: number;
+  readonly hits100k: readonly PowerLawPostInput[];
+  readonly hits1m: readonly PowerLawPostInput[];
   readonly outliers: readonly PostOutlier[];
 }
 
@@ -139,7 +141,7 @@ export function calibrateHitRate(
 
   let hitCount = 0;
   for (const post of posts) {
-    if (post.views >= hitThresholdViews) {
+    if (post.views > hitThresholdViews) {
       hitCount += 1;
     }
   }
@@ -200,10 +202,10 @@ function summarizeBatchCohort(
     if (post.views < QUIET_POST_VIEW_THRESHOLD) {
       quietCount += 1;
     }
-    if (post.views >= HIT_100K_VIEW_THRESHOLD) {
+    if (post.views > HIT_100K_VIEW_THRESHOLD) {
       hits100kCount += 1;
     }
-    if (post.views >= MEGA_HIT_1M_VIEW_THRESHOLD) {
+    if (post.views > MEGA_HIT_1M_VIEW_THRESHOLD) {
       hits1mCount += 1;
     }
     if (bestPost === undefined || post.views > bestPost.views) {
@@ -271,10 +273,15 @@ export function detectOutliers(
     topTenViews += post.views;
   }
 
+  const hits100k = sortedByViews.filter((post) => post.views > HIT_100K_VIEW_THRESHOLD);
+  const hits1m = sortedByViews.filter((post) => post.views > MEGA_HIT_1M_VIEW_THRESHOLD);
+
   return {
     overallMedian,
     totalViews,
     topTenViewsShare: totalViews > 0 ? topTenViews / totalViews : 0,
+    hits100k,
+    hits1m,
     outliers: findOutliersForMedian(sortedByViews, overallMedian, outlierMultiplier),
   };
 }

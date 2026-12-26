@@ -64,14 +64,14 @@ interface StallTransitionParams {
   readonly lockedShape: string;
   readonly hasStallSignal: boolean;
   readonly daysSinceStallDetected: number;
-  readonly anyTopicSucceeded: boolean;
-  readonly failedTopicTestsCount: number;
+  readonly latestTopicSucceeded: boolean;
+  readonly consecutiveFailures: number;
   readonly totalTopicTests: number;
 }
 
 function resolveStallTransition(params: StallTransitionParams): StallTransition {
   const waitDays = Math.max(0, STALL_WAIT_DAYS - params.daysSinceStallDetected);
-  const remainingTests = Math.max(0, STALL_REQUIRED_NEW_TOPIC_TESTS - params.failedTopicTestsCount);
+  const remainingTests = Math.max(0, STALL_REQUIRED_NEW_TOPIC_TESTS - params.consecutiveFailures);
 
   if (!params.hasStallSignal && params.totalTopicTests === 0) {
     return buildTransition(
@@ -82,7 +82,7 @@ function resolveStallTransition(params: StallTransitionParams): StallTransition 
       "Format and topic fit are healthy. Keep riding your winning shape.",
     );
   }
-  if (params.anyTopicSucceeded) {
+  if (params.latestTopicSucceeded) {
     return buildTransition(
       "recovered_topic_refresh",
       0,
@@ -100,7 +100,7 @@ function resolveStallTransition(params: StallTransitionParams): StallTransition 
       `Wait ${String(waitDays)} more day(s) before changing variables (7-day stabilization window).`,
     );
   }
-  if (params.failedTopicTestsCount < STALL_REQUIRED_NEW_TOPIC_TESTS) {
+  if (params.consecutiveFailures < STALL_REQUIRED_NEW_TOPIC_TESTS) {
     return buildTransition(
       "lock_shape_test_topics",
       0,
@@ -135,21 +135,21 @@ export function evaluateStallDiagnosis(input: StallDiagnosisInput): StallDiagnos
     previousFollowsPer1M > 0 && followsPer1MDecayRate > FOLLOWS_PER_1M_DECAY_THRESHOLD;
 
   let failedTopicTestsCount = 0;
-  let anyTopicSucceeded = false;
   for (const test of input.newTopicTests) {
     if (test.succeeded) {
-      anyTopicSucceeded = true;
+      failedTopicTestsCount = 0;
     } else {
       failedTopicTestsCount += 1;
     }
   }
+  const latestTopicSucceeded = input.newTopicTests.at(-1)?.succeeded === true;
 
   const transition = resolveStallTransition({
     lockedShape: input.lockedShape,
     hasStallSignal: isFollowsPer1MDecaying || input.viewsStalled === true,
     daysSinceStallDetected: input.daysSinceStallDetected,
-    anyTopicSucceeded,
-    failedTopicTestsCount,
+    latestTopicSucceeded,
+    consecutiveFailures: failedTopicTestsCount,
     totalTopicTests: input.newTopicTests.length,
   });
 

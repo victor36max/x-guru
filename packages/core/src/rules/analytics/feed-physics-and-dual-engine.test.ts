@@ -140,6 +140,24 @@ test("Ch 3: applies 100%/63%/44%/25% self-competition decay and spaces posts cle
   ]);
   expect(burst.slots.map((slot) => slot.effectiveScorePercent)).toEqual([100, 63, 44, 25, 100]);
   expect(burst.competingPostsCount).toBe(3);
+  expect(burst.recommendedNextFullScoreAtMs).toBe(START_MS + 5 * HOUR_MS);
+
+  const sliding = evaluateSelfCompetitionSpacing([
+    START_MS,
+    START_MS + 110 * 60_000,
+    START_MS + 125 * 60_000,
+  ]);
+  expect(sliding.slots.map((slot) => slot.slotInWindow)).toEqual([1, 2, 2]);
+  expect(sliding.slots.map((slot) => slot.effectiveScorePercent)).toEqual([100, 63, 63]);
+  expect(sliding.competingPostsCount).toBe(2);
+  expect(sliding.recommendedNextFullScoreAtMs).toBe(START_MS + 245 * 60_000);
+
+  const twoPostOverlap = evaluateSelfCompetitionSpacing([START_MS, START_MS + 110 * 60_000]);
+  expect(twoPostOverlap.recommendedNextFullScoreAtMs).toBe(START_MS + 230 * 60_000);
+
+  const empty = evaluateSelfCompetitionSpacing([]);
+  expect(empty.recommendedNextFullScoreAtMs).toBeUndefined();
+  expect(empty.averageScoreMultiplier).toBe(1);
 
   const spaced = suggestSpacedPostTimes(3, START_MS, 120);
   expect(evaluateSelfCompetitionSpacing(spaced).competingPostsCount).toBe(0);

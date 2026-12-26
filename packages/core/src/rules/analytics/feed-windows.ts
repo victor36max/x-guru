@@ -1,5 +1,7 @@
 import { HOUR_MS } from "./resurrection.js";
 
+const MINUTE_MS = 60_000;
+
 export const FOR_YOU_TTL_HOURS = 48;
 export const AUDITION_MAX_FOLLOWERS = 50_000;
 export const AUDITION_MAX_AGE_HOURS = 2;
@@ -140,21 +142,20 @@ export function getSelfCompetitionMultiplier(slotInWindow: number): number {
 function assignSelfCompetitionSlots(
   sortedTimestamps: readonly number[],
   windowMs: number,
-): {
-  readonly slots: readonly SelfCompetitionSlot[];
-  readonly lastClusterStartMs: number | undefined;
-} {
+): readonly SelfCompetitionSlot[] {
   const slots: SelfCompetitionSlot[] = [];
-  let clusterStartMs: number | undefined;
-  let slotInWindow = 0;
+  let windowStartIndex = 0;
 
   for (const [index, timestamp] of sortedTimestamps.entries()) {
-    if (clusterStartMs === undefined || timestamp - clusterStartMs >= windowMs) {
-      clusterStartMs = timestamp;
-      slotInWindow = 1;
-    } else {
-      slotInWindow += 1;
+    while (windowStartIndex < index) {
+      const earliestTimestamp = sortedTimestamps[windowStartIndex];
+      if (earliestTimestamp === undefined || timestamp - earliestTimestamp < windowMs) {
+        break;
+      }
+      windowStartIndex += 1;
     }
+
+    const slotInWindow = index - windowStartIndex + 1;
     const scoreMultiplier = getSelfCompetitionMultiplier(slotInWindow);
     slots.push({
       postIndex: index + 1,
@@ -166,7 +167,7 @@ function assignSelfCompetitionSlots(
     });
   }
 
-  return { slots, lastClusterStartMs: clusterStartMs };
+  return slots;
 }
 
 export function evaluateSelfCompetitionSpacing(
@@ -177,9 +178,10 @@ export function evaluateSelfCompetitionSpacing(
   if (windowMinutes <= 0) {
     throw new RangeError("windowMinutes must be > 0");
   }
-  const windowMs = windowMinutes * 60_000;
+  const windowMs = windowMinutes * MINUTE_MS;
   const sorted = postTimestampsMs.toSorted((left, right) => left - right);
-  const { slots, lastClusterStartMs } = assignSelfCompetitionSlots(sorted, windowMs);
+  const slots = assignSelfCompetitionSlots(sorted, windowMs);
+  const lastPostTimestampMs = sorted.at(-1);
 
   let competingPostsCount = 0;
   let totalMultiplier = 0;
@@ -196,7 +198,7 @@ export function evaluateSelfCompetitionSpacing(
     competingPostsCount,
     averageScoreMultiplier: slots.length > 0 ? totalMultiplier / slots.length : 1,
     recommendedNextFullScoreAtMs:
-      lastClusterStartMs === undefined ? undefined : lastClusterStartMs + windowMs,
+      lastPostTimestampMs === undefined ? undefined : lastPostTimestampMs + windowMs,
   };
 }
 
@@ -211,7 +213,7 @@ export function suggestSpacedPostTimes(
   if (spacingMinutes <= 0) {
     throw new RangeError("spacingMinutes must be > 0");
   }
-  const spacingMs = spacingMinutes * 60_000;
+  const spacingMs = spacingMinutes * MINUTE_MS;
   const schedule: number[] = [];
   for (let index = 0; index < postCount; index += 1) {
     schedule.push(firstPostAtMs + index * spacingMs);

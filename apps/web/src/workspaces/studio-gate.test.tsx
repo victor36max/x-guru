@@ -41,16 +41,8 @@ async function runListAndBilingualFlow() {
 }
 
 async function completeGateChecksAndShipOffline() {
-  fireEvent.click(screen.getByRole("checkbox", { name: /Would a stranger understand/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Would a stranger understand/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Can I stay for a while/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Can I stay for a while/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Is there one detail in it/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /I read this out loud once/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /I verified all/iu }));
-
-  fireEvent.click(screen.getByRole("button", { name: /Add to Spacing Queue/iu }));
-  expect(await screen.findByTestId("gate-queued-confirmation")).toBeTruthy();
 
   mockClipboard();
   fireEvent.click(screen.getByRole("button", { name: /Ship Now \(Copy \+ x\.com\/intent\)/iu }));
@@ -60,15 +52,18 @@ async function completeGateChecksAndShipOffline() {
   expect(await screen.findByRole("button", { name: /Main Post Copied/iu })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Copy Reply #1/iu }));
   expect(await screen.findByRole("button", { name: /Reply #1 Copied/iu })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close publish gate" }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toBe("");
+  expect(screen.queryByRole("button", { name: /^Trash$/iu })).toBeNull();
 }
 
 async function runOfflinePublishGateFlow() {
-  setupStudioFetch({ xApiEnabled: false });
+  const { state } = setupStudioFetch({ xApiEnabled: false });
   renderAppAtRoute("/studio");
   const bodyField = await screen.findByLabelText("Main Post Copy");
   setFieldValue(
     bodyField,
-    "Your SQLite WAL file grew to 12GB because of one forgotten read transaction.\n\nClose idle cursors every 60 seconds and watch disk usage drop 90%.\nhttps://example.com/wal-guide",
+    "Excited to announce your SQLite WAL file grew to 12GB from one cursor.\n\nClose idle cursors every 60 seconds and watch disk usage drop 90%.\nhttps://example.com/wal-guide",
   );
 
   fireEvent.click(screen.getByRole("button", { name: /Open 5-Check Publish Gate/iu }));
@@ -85,15 +80,19 @@ async function runOfflinePublishGateFlow() {
     "they fought a 12GB SQLite WAL spike last Tuesday",
   );
 
-  fireEvent.click(screen.getByRole("checkbox", { name: /Is the first line something I'd stop/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /Is there one detail in it/iu }));
+  // Starts at 3/5 with stopForLineOne=true and strangerLegible=false -> Line-1 rewrite must unlock it
+  fireEvent.click(screen.getByRole("checkbox", { name: /Can I stay for a while/iu }));
   expect(await screen.findByTestId("gate-inline-line1-rewrite")).toBeTruthy();
   setFieldValue(
     screen.getByLabelText("Rewrite Line 1"),
     "Your SQLite WAL hit 12GB because one cursor stayed open for 4 hours.",
   );
   fireEvent.click(screen.getByRole("button", { name: /Apply Line-1 Rewrite/iu }));
+  await waitFor(() => {
+    expect(screen.queryByTestId("gate-inline-line1-rewrite")).toBeNull();
+  });
   await completeGateChecksAndShipOffline();
+  expect(state.posts[0]?.numericQaVerified).toBe(true);
 }
 
 function makeQueuedPair() {
@@ -102,14 +101,15 @@ function makeQueuedPair() {
     makePost({
       id: "post-q1",
       status: "spaced_queue",
+      body: "First queued post at exact slot timestamp.",
       scheduledFor: qTime,
       scratchExpiresAt: null,
     }),
     makePost({
       id: "post-q2",
       status: "spaced_queue",
-      body: "Second post in same 2h window showing 63% decay.",
-      scheduledFor: new Date(Date.parse(qTime) + 15 * 60_000).toISOString(),
+      body: "Second post sharing exact same slot timestamp showing 63% decay.",
+      scheduledFor: qTime,
       scratchExpiresAt: null,
     }),
   ];
@@ -139,8 +139,11 @@ async function runLivePublishAndQueueFlow() {
   expect(screen.getByText(/tw-live-1002/iu)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "Close publish gate" }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toBe("");
   fireEvent.click(screen.getByRole("tab", { name: /Spacing Queue/iu }));
   expect(await screen.findByTestId("spacing-queue-panel")).toBeTruthy();
+  expect(screen.getByText("100% score")).toBeTruthy();
+  expect(screen.getByText("63% score")).toBeTruthy();
   mockClipboard();
   fireEvent.click(screen.getAllByRole("button", { name: /^Copy$/iu })[0]!);
   expect(await screen.findByRole("button", { name: /^Copied$/iu })).toBeTruthy();
@@ -150,6 +153,45 @@ async function runLivePublishAndQueueFlow() {
   await waitFor(() => {
     expect(screen.getByText(/No gated posts waiting in the spacing queue/iu)).toBeTruthy();
   });
+}
+
+async function runQueueResetAndSlotPreviewFlow() {
+  const laterTs = new Date(Date.now() + 72 * 3_600_000).toISOString();
+  setupStudioFetch({
+    xApiEnabled: false,
+    initialPosts: [
+      makePost({
+        id: "post-future-1",
+        status: "spaced_queue",
+        scheduledFor: laterTs,
+        scratchExpiresAt: null,
+      }),
+      makePost({
+        id: "post-future-2",
+        status: "spaced_queue",
+        scheduledFor: laterTs,
+        scratchExpiresAt: null,
+      }),
+    ],
+  });
+  renderAppAtRoute("/studio");
+  setFieldValue(
+    await screen.findByLabelText("Main Post Copy"),
+    "You ship 3x faster with one local SQLite file per worktree.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Open 5-Check Publish Gate/iu }));
+  expect(await screen.findByText("Slot score: 100%")).toBeTruthy();
+  setFieldValue(screen.getByLabelText(/Someone will send this to/iu), "their infra teammate");
+  setFieldValue(
+    screen.getByLabelText(/…because/iu),
+    "they run parallel test worktrees every afternoon",
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: /I read this out loud once/iu }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /I verified all/iu }));
+  fireEvent.click(screen.getByRole("button", { name: /Add to Spacing Queue/iu }));
+  expect(await screen.findByTestId("gate-queued-confirmation")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close publish gate" }));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toBe("");
 }
 
 describe("StudioWorkspace Bookmarkable List, Bilingual Cleaner, 5-Check Gate & Queue", () => {
@@ -165,11 +207,16 @@ describe("StudioWorkspace Bookmarkable List, Bilingual Cleaner, 5-Check Gate & Q
 
   it("enforces sendability, 3/5 Line-1 rewrite, Numeric QA, Read-Aloud, and offline x.com/intent", async () => {
     await runOfflinePublishGateFlow();
-    expect(screen.getByText(/2-Hour Audition Timer Started/iu)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toBe("");
   });
 
   it("publishes main + Reply #1 via X API ON and manages Self-Competition Spacing Queue", async () => {
     await runLivePublishAndQueueFlow();
     expect(screen.getByText(/No gated posts waiting in the spacing queue/iu)).toBeTruthy();
+  });
+
+  it("scores the selected slot accurately against later posts and resets Composer on queue", async () => {
+    await runQueueResetAndSlotPreviewFlow();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toBe("");
   });
 });

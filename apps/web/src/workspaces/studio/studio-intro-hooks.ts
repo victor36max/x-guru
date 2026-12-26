@@ -7,30 +7,32 @@ import { copyTextToClipboard, formatMmSs } from "./studio-state";
 function useIntroCountdown(initialLockSeconds: number) {
   const [remainingSec, setRemainingSec] = useState(initialLockSeconds);
   const [timerRunning, setTimerRunning] = useState(false);
+  const isLocked = remainingSec <= 0;
 
   useEffect(() => {
-    const id =
-      timerRunning && remainingSec > 0
-        ? window.setInterval(() => {
-            setRemainingSec((prev) => {
-              if (prev <= 1) {
-                setTimerRunning(false);
-                return 0;
-              }
-              return prev - 1;
-            });
-          }, 1000)
-        : null;
+    const id = timerRunning
+      ? window.setInterval(() => {
+          setRemainingSec((prev) => {
+            if (prev <= 1) {
+              setTimerRunning(false);
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000)
+      : null;
     return () => {
       if (id !== null) {
         window.clearInterval(id);
       }
     };
-  }, [remainingSec, timerRunning]);
+  }, [timerRunning]);
 
   const start = useCallback(() => {
-    setTimerRunning(true);
-  }, []);
+    if (!isLocked) {
+      setTimerRunning(true);
+    }
+  }, [isLocked]);
   const stop = useCallback(() => {
     setTimerRunning(false);
   }, []);
@@ -42,7 +44,7 @@ function useIntroCountdown(initialLockSeconds: number) {
   return {
     remainingSec,
     timerRunning,
-    isLocked: remainingSec <= 0,
+    isLocked,
     elapsedSec: Math.max(0, initialLockSeconds - remainingSec),
     start,
     stop,
@@ -136,34 +138,80 @@ function useIntroActionHandlers(
   return { handleSave, handleCopy, handleShip, handlePin };
 }
 
-function useIntroLinesState() {
-  const [line1, setLine1] = useState("");
-  const [line2, setLine2] = useState("");
-  const [line3, setLine3] = useState("");
-  const [line4, setLine4] = useState("");
-  const validation = useMemo(
-    () => validateFourLineIntro({ line1, line2, line3, line4 }),
-    [line1, line2, line3, line4],
+const EMPTY_INTRO_LINES = { line1: "", line2: "", line3: "", line4: "" };
+
+function useIntroLineSetters(
+  updateSlot: (key: keyof typeof EMPTY_INTRO_LINES, value: string) => void,
+) {
+  return {
+    setLine1: useCallback(
+      (v: string) => {
+        updateSlot("line1", v);
+      },
+      [updateSlot],
+    ),
+    setLine2: useCallback(
+      (v: string) => {
+        updateSlot("line2", v);
+      },
+      [updateSlot],
+    ),
+    setLine3: useCallback(
+      (v: string) => {
+        updateSlot("line3", v);
+      },
+      [updateSlot],
+    ),
+    setLine4: useCallback(
+      (v: string) => {
+        updateSlot("line4", v);
+      },
+      [updateSlot],
+    ),
+  };
+}
+
+function useIntroLinesState(onFirstInput: () => void) {
+  const [raw, setRaw] = useState(EMPTY_INTRO_LINES);
+  const updateSlot = useCallback(
+    (key: keyof typeof EMPTY_INTRO_LINES, value: string) => {
+      if (value.trim().length > 0) {
+        onFirstInput();
+      }
+      setRaw((prev) => ({ ...prev, [key]: value }));
+    },
+    [onFirstInput],
   );
+  const setters = useIntroLineSetters(updateSlot);
+  const clearAll = useCallback(() => {
+    setRaw(EMPTY_INTRO_LINES);
+  }, []);
+  const validation = useMemo(() => validateFourLineIntro(raw), [raw]);
   const combinedText = useMemo(
     () =>
-      [line1.trim(), line2.trim(), line3.trim(), line4.trim()]
+      [raw.line1.trim(), raw.line2.trim(), raw.line3.trim(), raw.line4.trim()]
         .filter((l) => l.length > 0)
         .join("\n\n"),
-    [line1, line2, line3, line4],
+    [raw],
   );
-  return {
-    line1,
-    setLine1,
-    line2,
-    setLine2,
-    line3,
-    setLine3,
-    line4,
-    setLine4,
-    validation,
-    combinedText,
-  };
+  return { ...raw, rawLines: raw, ...setters, clearAll, validation, combinedText };
+}
+
+function useIntroResetHandler(
+  timer: ReturnType<typeof useIntroCountdown>,
+  clearAll: () => void,
+  setSavedNotice: (v: string | null) => void,
+  setErrorMessage: (v: string | null) => void,
+) {
+  return useCallback(() => {
+    const wasLocked = timer.isLocked;
+    timer.reset();
+    if (wasLocked) {
+      clearAll();
+      setSavedNotice(null);
+      setErrorMessage(null);
+    }
+  }, [clearAll, setErrorMessage, setSavedNotice, timer]);
 }
 
 export function useIntroStudioController(
@@ -172,17 +220,16 @@ export function useIntroStudioController(
   onSendIntroToComposer: (body: string) => void,
 ) {
   const timer = useIntroCountdown(initialLockSeconds);
-  const lines = useIntroLinesState();
+  const autoStart = useCallback(() => {
+    if (!timer.timerRunning && !timer.isLocked) {
+      timer.start();
+    }
+  }, [timer]);
+  const lines = useIntroLinesState(autoStart);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const rawLines = {
-    line1: lines.line1,
-    line2: lines.line2,
-    line3: lines.line3,
-    line4: lines.line4,
-  };
   const { createMutation, pinMutation } = useIntroMutations(
-    rawLines,
+    lines.rawLines,
     versionsCount,
     timer.elapsedSec,
     timer.stop,
@@ -190,7 +237,7 @@ export function useIntroStudioController(
     setErrorMessage,
   );
   const handlers = useIntroActionHandlers(
-    rawLines,
+    lines.rawLines,
     lines.combinedText,
     createMutation.mutate,
     pinMutation.mutate,
@@ -198,9 +245,9 @@ export function useIntroStudioController(
     setSavedNotice,
     setErrorMessage,
   );
-
+  const reset = useIntroResetHandler(timer, lines.clearAll, setSavedNotice, setErrorMessage);
   return {
-    timer,
+    timer: { ...timer, reset },
     ...lines,
     savedNotice,
     errorMessage,

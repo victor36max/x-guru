@@ -68,6 +68,7 @@ export function buildCreatePostInput(body: Record<string, unknown>): CreateScrat
     deliberateOmission: asNullableString(body, "deliberateOmission"),
     sendabilityWho: asNullableString(body, "sendabilityWho"),
     sendabilityWhy: asNullableString(body, "sendabilityWhy"),
+    numericQaVerified: asOptBoolean(body, "numericQaVerified"),
     quotedXPostId: asNullableString(body, "quotedXPostId"),
   };
 }

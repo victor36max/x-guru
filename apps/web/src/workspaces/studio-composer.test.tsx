@@ -2,22 +2,29 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makePost, mockClipboard, setupStudioFetch } from "../test/studio-test-helpers";
-import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
+import {
+  extractUrl,
+  getActiveAgentEntries,
+  jsonResponse,
+  renderAppAtRoute,
+  setFieldValue,
+} from "../test/test-helpers";
 
 const agent = createAgent();
 
 async function runShipOrTrashAndScratchFlow() {
+  const now = Date.now();
   const expired = makePost({
     id: "post-expired",
     body: "Old forgotten draft about pricing tiers that sat for 25 hours.",
-    createdAt: "2026-12-24T00:00:00.000Z",
-    scratchExpiresAt: "2026-12-25T00:00:00.000Z",
+    createdAt: new Date(now - 26 * 3_600_000).toISOString(),
+    scratchExpiresAt: new Date(now - 2 * 3_600_000).toISOString(),
   });
   const active = makePost({
     id: "post-active",
     body: "Active scratchpad waiting to be polished today.",
-    createdAt: "2026-12-26T10:00:00.000Z",
-    scratchExpiresAt: "2026-12-27T10:00:00.000Z",
+    createdAt: new Date(now - 2 * 3_600_000).toISOString(),
+    scratchExpiresAt: new Date(now + 22 * 3_600_000).toISOString(),
   });
   setupStudioFetch({ failProfileOnce: true, initialPosts: [expired, active] });
   renderAppAtRoute("/studio");
@@ -59,6 +66,11 @@ async function runChairAndFailureChecks() {
   fireEvent.click(screen.getByRole("checkbox", { name: /Attaching video/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Shows real change over time/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Carousel \(check Slide 2\)/iu }));
+  expect(screen.getByTestId("linter-failure-museum").textContent).toContain("Incomplete");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Slide 2 verified/iu }));
+  expect(screen.getByTestId("linter-failure-museum").textContent).not.toContain("Incomplete");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Attempt #1 — thinking of quitting/iu }));
+  expect(screen.getByTestId("linter-failure-museum").textContent).toContain("Attempt #1");
   fireEvent.click(screen.getByRole("checkbox", { name: /V3\+ of same joke/iu }));
   expect(screen.getByTestId("linter-failure-museum").textContent).toContain("V3");
 
@@ -128,6 +140,52 @@ async function runAgentReadinessCheck() {
   expect(result.ok).toBe(true);
 }
 
+async function runLoadPostRaceAndNumericQaResetFlow() {
+  const now = Date.now();
+  const postA = makePost({
+    id: "post-race-a",
+    body: "Post A has 42 metrics.",
+    numericQaVerified: true,
+    createdAt: new Date(now - 3_600_000).toISOString(),
+    scratchExpiresAt: new Date(now + 20 * 3_600_000).toISOString(),
+  });
+  const postB = makePost({
+    id: "post-race-b",
+    body: "Post B has 99 checks.",
+    createdAt: new Date(now - 1_800_000).toISOString(),
+    scratchExpiresAt: new Date(now + 22 * 3_600_000).toISOString(),
+  });
+  const { spy } = setupStudioFetch({ initialPosts: [postA, postB] });
+  const baseImpl = spy.getMockImplementation();
+  let resolvePostA: ((res: Response) => void) | undefined;
+  spy.mockImplementation((input, init) => {
+    const url = extractUrl(input);
+    if (url.endsWith("/api/posts/post-race-a") && (init?.method ?? "GET") === "GET") {
+      return new Promise<Response>((resolve) => {
+        resolvePostA = resolve;
+      });
+    }
+    return baseImpl === undefined ? Promise.reject(new Error("unmocked")) : baseImpl(input, init);
+  });
+
+  renderAppAtRoute("/studio");
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Post A has 42/iu }))[0]!);
+  const bodyField = screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy");
+  expect(bodyField.value).toContain("42 metrics");
+
+  // User edits Post A while Post A details fetch is still in flight; stale resolve must not clobber
+  setFieldValue(bodyField, "Post A edited to 77 metrics.");
+  resolvePostA?.(jsonResponse({ post: postA, hooks: [] }));
+  await waitFor(() => {
+    expect(bodyField.value).toBe("Post A edited to 77 metrics.");
+  });
+
+  // Editing body must reset numericQaVerified back to false
+  fireEvent.click(screen.getByRole("button", { name: /Open 5-Check Publish Gate/iu }));
+  const numericCheckbox = await screen.findByRole("checkbox", { name: /I verified all/iu });
+  expect(numericCheckbox.getAttribute("aria-checked")).toBe("false");
+}
+
 describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
@@ -140,6 +198,13 @@ describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
   it("runs Stranger/Insider, Off-Pillar, Turn the Chair, Link Split, and Failure Museum linters", async () => {
     await runComposerLintersFlow();
     expect(screen.getByText(/Saved to 24h scratchpad/iu)).toBeTruthy();
+  });
+
+  it("guards async onLoadPost races and resets numericQaVerified when body edits occur", async () => {
+    await runLoadPostRaceAndNumericQaResetFlow();
+    expect(
+      screen.getByRole("checkbox", { name: /I verified all/iu }).getAttribute("aria-checked"),
+    ).toBe("false");
   });
 
   it("exposes named controls in Studio for createAgent()", async () => {

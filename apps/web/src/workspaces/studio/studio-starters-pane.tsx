@@ -58,7 +58,11 @@ function StorySuggestionButton({ story, selected, onPick }: StorySuggestionButto
           {story.sharpDetail} · Only-I-know: {story.onlyIKnowFact}
         </p>
       </div>
-      <Button className={selected ? BTN_PRIMARY : BTN_PORCELAIN_SECONDARY} onClick={handlePick}>
+      <Button
+        aria-pressed={selected}
+        className={selected ? BTN_PRIMARY : BTN_PORCELAIN_SECONDARY}
+        onClick={handlePick}
+      >
         {selected ? "Attached" : "Attach Story"}
       </Button>
     </li>

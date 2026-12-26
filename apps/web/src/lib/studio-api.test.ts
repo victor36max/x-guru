@@ -11,11 +11,11 @@ import {
   formatMmSs,
   replaceFirstLine,
 } from "../workspaces/studio/studio-state";
+import { deletePost } from "./api-client";
 import {
   cleanBilingualDraft,
   createIntroVersion,
   createPost,
-  deletePost,
   fetchIntros,
   fetchPostDetails,
   fetchPosts,
@@ -135,7 +135,7 @@ async function exerciseIntroAndBilingualEndpoints() {
 
   fetchMock.mockResolvedValueOnce(
     jsonResponse({
-      mode: "offline_heuristic",
+      mode: "deterministic_offline",
       rawText: "raw",
       cleanedText: "clean",
       wordDiff: [],
@@ -196,7 +196,7 @@ describe("studio-state helpers", () => {
   });
 
   it("generates upcoming availability window options and handles clipboard writes safely", async () => {
-    const now = Date.parse("2026-12-27T07:00:00.000Z");
+    const now = new Date(2026, 11, 27, 15, 0, 0, 0).getTime();
     const slots = buildAvailabilitySlotOptions(
       [{ label: "Morning", startTime: "09:30", durationMinutes: 120 }],
       now,

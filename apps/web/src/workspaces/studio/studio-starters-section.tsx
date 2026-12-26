@@ -44,6 +44,7 @@ function CategoryFilterButton({ id, label, active, onSelect }: CategoryFilterBut
   }, [id, onSelect]);
   return (
     <Button
+      aria-pressed={active}
       className={
         active
           ? "rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-3 py-1.5 text-[12px] font-bold text-white"
@@ -70,6 +71,7 @@ function StarterRowButton({ starter, selected, tested, onSelect }: StarterRowBut
   return (
     <li>
       <Button
+        aria-pressed={selected}
         className={
           selected
             ? "flex w-full items-center justify-between gap-2 rounded-[6px] border border-[#1e5bff] bg-[#eff4ff] px-3 py-2 text-left text-[13px] font-semibold text-[#0f172a]"

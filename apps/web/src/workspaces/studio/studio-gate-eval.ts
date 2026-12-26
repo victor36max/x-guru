@@ -9,8 +9,9 @@ import {
   validateSendability,
 } from "@x-guru/core";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { SelectOption } from "../../components/ui";
+import type { PublishPostResponseDto, QueuePostResponseDto } from "../../lib";
 import type { GateChecksState } from "./studio-gate-sections";
 import {
   type StudioDraftState,
@@ -70,10 +71,15 @@ function useGateSpacingPreview(
     () => slotOptions.map((opt) => ({ value: opt.iso, label: opt.label })),
     [slotOptions],
   );
+  const activeSlotScore =
+    selectedSlot === undefined
+      ? 100
+      : (spacingPreview.slots.findLast((s) => s.publishedAtMs === selectedSlot.timestampMs)
+          ?.effectiveScorePercent ?? 100);
   return {
     slotSelectItems,
     selectedSlot,
-    activeSlotScore: spacingPreview.slots.at(-1)?.effectiveScorePercent ?? 100,
+    activeSlotScore,
   };
 }
 
@@ -185,6 +191,43 @@ export function useGateToggleHandlers(
       },
       [onPatchDraft],
     ),
+  };
+}
+
+export interface GateOutcomeCopy {
+  readonly mainBody: string;
+  readonly replyText: string;
+  readonly isSplitLink: boolean;
+}
+
+export function useGateOutcomeState() {
+  const [publishResult, setPublishResult] = useState<PublishPostResponseDto | null>(null);
+  const [queueResult, setQueueResult] = useState<QueuePostResponseDto | null>(null);
+  const [outcomeCopy, setOutcomeCopy] = useState<GateOutcomeCopy | null>(null);
+  const [copiedLabel, setCopiedLabel] = useState<"main" | "reply" | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const onPublishSuccess = useCallback((res: PublishPostResponseDto, copy: GateOutcomeCopy) => {
+    setErrorMessage(null);
+    setQueueResult(null);
+    setOutcomeCopy(copy);
+    setPublishResult(res);
+  }, []);
+  const onQueueSuccess = useCallback((res: QueuePostResponseDto, copy: GateOutcomeCopy) => {
+    setErrorMessage(null);
+    setPublishResult(null);
+    setOutcomeCopy(copy);
+    setQueueResult(res);
+  }, []);
+  return {
+    publishResult,
+    queueResult,
+    outcomeCopy,
+    copiedLabel,
+    setCopiedLabel,
+    errorMessage,
+    setErrorMessage,
+    onPublishSuccess,
+    onQueueSuccess,
   };
 }
 

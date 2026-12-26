@@ -1,4 +1,4 @@
-import { type AvailabilityWindow, evaluateSelfCompetitionSpacing } from "@x-guru/core";
+import type { AvailabilityWindow } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -12,7 +12,7 @@ import {
   TrashIcon,
 } from "../../components/ui";
 import type { PostDto } from "../../lib";
-import { buildIntentTweetUrl, copyTextToClipboard } from "./studio-state";
+import { buildIntentTweetUrl, buildSpacingSlotMap, copyTextToClipboard } from "./studio-state";
 
 const DECAY_STEPS = [
   { slot: "Post #1", pct: "100%", tone: "border-[#22b14c] bg-[#ecfdf1] text-[#125c28]" },
@@ -175,7 +175,7 @@ function AvailabilityWindowsCard(p: AvailabilityWindowsCardProps) {
 
 interface SpacingQueueListProps {
   readonly orderedQueued: readonly PostDto[];
-  readonly slotByTs: ReadonlyMap<number, { readonly percent: number; readonly slot: number }>;
+  readonly slotByPostId: ReadonlyMap<string, { readonly percent: number; readonly slot: number }>;
   readonly onLoadPost: (post: PostDto) => void;
   readonly onTrashPost: (postId: string) => void;
 }
@@ -192,10 +192,7 @@ function SpacingQueueList(p: SpacingQueueListProps) {
   return (
     <ul className="space-y-3">
       {p.orderedQueued.map((post) => {
-        const meta = p.slotByTs.get(Date.parse(post.scheduledFor ?? post.createdAt)) ?? {
-          percent: 100,
-          slot: 1,
-        };
+        const meta = p.slotByPostId.get(post.id) ?? { percent: 100, slot: 1 };
         return (
           <QueuedPostRow
             key={post.id}
@@ -223,21 +220,11 @@ function useSpacingQueueSummary(
       ),
     [queuedPosts],
   );
-  const spacing = useMemo(() => {
-    const ts = [
-      ...recentPublishedPosts.map((item) => Date.parse(item.publishedAt ?? item.createdAt)),
-      ...orderedQueued.map((item) => Date.parse(item.scheduledFor ?? item.createdAt)),
-    ].filter((ms) => !Number.isNaN(ms));
-    return evaluateSelfCompetitionSpacing(ts);
-  }, [orderedQueued, recentPublishedPosts]);
-  const slotByTs = useMemo(() => {
-    const map = new Map<number, { readonly percent: number; readonly slot: number }>();
-    for (const s of spacing.slots) {
-      map.set(s.publishedAtMs, { percent: s.effectiveScorePercent, slot: s.slotInWindow });
-    }
-    return map;
-  }, [spacing.slots]);
-  return { orderedQueued, spacing, slotByTs };
+  const { spacing, slotByPostId } = useMemo(
+    () => buildSpacingSlotMap(orderedQueued, recentPublishedPosts),
+    [orderedQueued, recentPublishedPosts],
+  );
+  return { orderedQueued, spacing, slotByPostId };
 }
 
 export interface StudioSpacingQueueSectionProps {
@@ -249,7 +236,7 @@ export interface StudioSpacingQueueSectionProps {
 }
 
 export function StudioSpacingQueueSection(p: StudioSpacingQueueSectionProps) {
-  const { orderedQueued, spacing, slotByTs } = useSpacingQueueSummary(
+  const { orderedQueued, spacing, slotByPostId } = useSpacingQueueSummary(
     p.queuedPosts,
     p.recentPublishedPosts,
   );
@@ -283,7 +270,7 @@ export function StudioSpacingQueueSection(p: StudioSpacingQueueSectionProps) {
             onLoadPost={p.onLoadPost}
             onTrashPost={p.onTrashPost}
             orderedQueued={orderedQueued}
-            slotByTs={slotByTs}
+            slotByPostId={slotByPostId}
           />
         </div>
       </section>

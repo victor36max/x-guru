@@ -195,7 +195,7 @@ export function handleBilingualRoute(
     .replaceAll("🚀", "")
     .trim();
   return jsonResponse({
-    mode: "offline_heuristic",
+    mode: "deterministic_offline",
     rawText,
     cleanedText,
     sourceLanguage: "auto",

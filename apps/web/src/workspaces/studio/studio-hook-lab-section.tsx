@@ -1,12 +1,14 @@
 import { FIVE_LINE_HOOK_SLOTS, type HookArchetypeId, evaluateFiveLineHooks } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
+import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
   CheckIcon,
+  CheckboxField,
   FIELD_DESC_PORCELAIN,
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
@@ -32,6 +34,7 @@ interface HookSlotInputRowProps {
   readonly label: string;
   readonly guidance: string;
   readonly stage: "cliche" | "too_clever" | "voice";
+  readonly canPromote: boolean;
   readonly onChangeText: (slot: 1 | 2 | 3 | 4 | 5, text: string) => void;
   readonly onPickSlot: (slot: 1 | 2 | 3 | 4 | 5) => void;
 }
@@ -60,7 +63,7 @@ function HookSlotInputRow(p: HookSlotInputRowProps) {
           <span className={stageBadgeClass(p.stage)}>{stageText}</span>
           <Button
             className={p.item.selected ? BTN_PRIMARY : BTN_PORCELAIN_SECONDARY}
-            disabled={p.item.text.trim().length === 0}
+            disabled={p.item.text.trim().length === 0 || !p.canPromote}
             onClick={onSelect}
           >
             {p.item.selected ? <CheckIcon className="h-3.5 w-3.5" /> : null}
@@ -125,7 +128,30 @@ interface FiveHookDrawerCardProps {
   readonly onPersistHooks: () => void;
 }
 
+function HookRuleNudgeBanner(p: {
+  readonly warnings: readonly string[];
+  readonly bypassRule: boolean;
+  readonly onToggleBypass: (c: CheckedState) => void;
+}) {
+  return (
+    <div className="space-y-2 rounded-[6px] border border-[#b45309] bg-[#fffbeb] px-3.5 py-2.5 text-[12px] font-medium text-[#92400e]">
+      <p>
+        {p.warnings.length > 0
+          ? p.warnings.join(" ")
+          : "Draft all 5 candidate hooks (#1–2 clichés, #3 too clever, #4–5 real voice) to unlock Line-1 promotion."}
+      </p>
+      <CheckboxField
+        checked={p.bypassRule}
+        label="Bypass Ch 8 5-hook rule and unlock early promotion (<5 drafted)"
+        onCheckedChange={p.onToggleBypass}
+        surface="porcelain"
+      />
+    </div>
+  );
+}
+
 function FiveHookDrawerCard(p: FiveHookDrawerCardProps) {
+  const [bypassRule, setBypassRule] = useState(false);
   const evaluation = useMemo(() => {
     const selectedSlot = p.hooks.find((h) => h.selected)?.slot;
     return evaluateFiveLineHooks(
@@ -133,6 +159,10 @@ function FiveHookDrawerCard(p: FiveHookDrawerCardProps) {
       selectedSlot,
     );
   }, [p.hooks]);
+  const onToggleBypass = useCallback((c: CheckedState) => {
+    setBypassRule(c === true);
+  }, []);
+  const canPromote = evaluation.complete || bypassRule;
 
   return (
     <section className={PORCELAIN_CARD} data-testid="five-hook-drawer">
@@ -143,14 +173,17 @@ function FiveHookDrawerCard(p: FiveHookDrawerCardProps) {
         savePending={p.savePending}
       />
       <div className="space-y-3 p-5">
-        {evaluation.warnings.length === 0 ? null : (
-          <div className="rounded-[6px] border border-[#b45309] bg-[#fffbeb] px-3.5 py-2.5 text-[12px] font-medium text-[#92400e]">
-            {evaluation.warnings.join(" ")}
-          </div>
+        {evaluation.complete ? null : (
+          <HookRuleNudgeBanner
+            bypassRule={bypassRule}
+            onToggleBypass={onToggleBypass}
+            warnings={evaluation.warnings}
+          />
         )}
         {FIVE_LINE_HOOK_SLOTS.map((meta, idx) => (
           <HookSlotInputRow
             key={meta.slot}
+            canPromote={canPromote}
             guidance={meta.guidance}
             item={p.hooks[idx] ?? EMPTY_HOOK_SLOTS[idx] ?? FALLBACK_SLOT}
             label={meta.label}

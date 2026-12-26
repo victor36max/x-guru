@@ -116,7 +116,7 @@ function GateFooter(p: GateFooterProps) {
       ? `Confirm & Publish to X (${String(p.estimatedCalls)} Call${p.estimatedCalls === 1 ? "" : "s"})`
       : "Ship Now (Copy + x.com/intent)";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#cbd5e1] bg-[#f1f5f9] px-5 py-3.5">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#cbd5e1] bg-[#f1f5f9] px-5 py-3.5">
       <div className="flex items-center gap-2">
         {p.hasPostId ? (
           <Button className={BTN_DANGER_PORCELAIN} onClick={p.onTrash}>
@@ -142,7 +142,7 @@ function GateFooter(p: GateFooterProps) {
 
 function GateHeader() {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-[#cbd5e1] bg-[#080e24] px-5 py-4 text-[#f8fafc]">
+    <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#cbd5e1] bg-[#080e24] px-5 py-4 text-[#f8fafc]">
       <div>
         <DialogTitle className="text-[16px] font-bold text-white">
           60-Second 5-Check Publish Gate (Ch 23)
@@ -210,14 +210,13 @@ function GateBody({
   readonly props: StudioPublishGateDialogProps;
   readonly g: ReturnType<typeof useGateController>;
 }) {
-  const { evalState } = g;
   return (
-    <div className="space-y-4 p-5">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
       <GateBodyTop g={g} props={props} />
       <GatePreviewPair
-        isSplitLink={evalState.linkSplit.hasLinks}
-        mainBody={evalState.effectiveMainBody}
-        replyText={evalState.effectiveReplyText}
+        isSplitLink={g.displayIsSplitLink}
+        mainBody={g.displayMainBody}
+        replyText={g.displayReplyText}
       />
       <GateSpacingBox g={g} />
       {g.errorMessage === null ? null : (
@@ -245,11 +244,11 @@ function GateDialogInner(props: StudioPublishGateDialogProps) {
     props.onTrashCurrent();
     props.onOpenChange(false);
   }, [props]);
-  const estimatedCalls = g.evalState.effectiveReplyText.length > 0 ? 2 : 1;
+  const estimatedCalls = g.displayReplyText.length > 0 ? 2 : 1;
 
   return (
     <DialogContent
-      className="my-6 w-[min(94vw,760px)] rounded-[8px] border border-[#1e5bff] bg-[#f8fafc] p-0 text-[#0f172a]"
+      className="flex max-h-[min(90vh,820px)] w-[min(94vw,760px)] flex-col overflow-hidden rounded-[8px] border border-[#1e5bff] bg-[#f8fafc] p-0 text-[#0f172a]"
       data-testid="publish-gate-dialog"
     >
       <GateHeader />
@@ -271,7 +270,7 @@ export function StudioPublishGateDialog(props: StudioPublishGateDialogProps) {
   return (
     <Dialog onOpenChange={props.onOpenChange} open={props.open}>
       <DialogBackdrop />
-      <DialogViewport className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-3">
+      <DialogViewport className="fixed inset-0 z-50 flex items-center justify-center p-3">
         {props.open ? <GateDialogInner {...props} /> : null}
       </DialogViewport>
     </Dialog>

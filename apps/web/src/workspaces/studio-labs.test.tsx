@@ -9,6 +9,18 @@ import {
 import { renderAppAtRoute, renderWithQuery, setFieldValue } from "../test/test-helpers";
 import { StudioIntroSection } from "./studio/studio-intro-section";
 
+function assertFoldPreviewToggle() {
+  const iosBtn = screen.getByRole("button", { name: /iOS \(125ch\)/iu });
+  const androidBtn = screen.getByRole("button", { name: /Android \(110ch\)/iu });
+  expect(iosBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(androidBtn.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(androidBtn);
+  expect(androidBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByTestId("mobile-fold-preview").textContent).toContain("ANDROID");
+  expect(screen.getByTestId("hook-quality-checks")).toBeTruthy();
+  expect(screen.getByTestId("unimpressed-person-prompt")).toBeTruthy();
+}
+
 async function runFiveHookLabFlow() {
   setupStudioFetch();
   renderAppAtRoute("/studio");
@@ -16,19 +28,18 @@ async function runFiveHookLabFlow() {
     await screen.findByLabelText("Main Post Copy"),
     "Just hit 10k followers! So grateful and humbled.\n\nHere is a quick update about our coffee routine today.",
   );
-
   fireEvent.click(screen.getByRole("tab", { name: /5-Hook Lab & 40 Starters/iu }));
   expect(await screen.findByTestId("five-hook-drawer")).toBeTruthy();
 
   setFieldValue(screen.getByLabelText("Blank #1"), "4");
   fireEvent.click(screen.getByRole("button", { name: /Insert into Hook Slot/iu }));
   expect(screen.getByLabelText<HTMLInputElement>("Hook Candidate 1").value).toContain("4");
-
-  setFieldValue(screen.getByLabelText("Hook Candidate 2"), "Stop scrolling and read this thread.");
-  setFieldValue(
-    screen.getByLabelText("Hook Candidate 3"),
-    "Why the caffeine curve bends your focus.",
+  expect(screen.getAllByRole("button", { name: /Use as Line 1/iu })[0]!).toHaveProperty(
+    "disabled",
+    true,
   );
+  setFieldValue(screen.getByLabelText("Hook Candidate 2"), "Stop scrolling and read this thread.");
+  setFieldValue(screen.getByLabelText("Hook Candidate 3"), "Why the caffeine curve bends focus.");
   setFieldValue(
     screen.getByLabelText("Hook Candidate 4"),
     "Your $12 latte costs less than the 2 hours you lose to bad sleep.",
@@ -37,12 +48,7 @@ async function runFiveHookLabFlow() {
     screen.getByLabelText("Hook Candidate 5"),
     "You spend 45 minutes picking a coffee shop and 0 minutes auditing sleep.",
   );
-
-  fireEvent.click(screen.getByRole("button", { name: /Android \(110ch\)/iu }));
-  expect(screen.getByTestId("mobile-fold-preview").textContent).toContain("ANDROID");
-  expect(screen.getByTestId("hook-quality-checks")).toBeTruthy();
-  expect(screen.getByTestId("unimpressed-person-prompt")).toBeTruthy();
-
+  assertFoldPreviewToggle();
   fireEvent.click(screen.getByRole("button", { name: /Save Hooks/iu }));
   expect(await screen.findByTestId("hook-count-badge")).toBeTruthy();
   fireEvent.click(screen.getAllByRole("button", { name: /Use as Line 1/iu })[3]!);
@@ -61,8 +67,13 @@ async function runStartersLauncherFlow() {
   expect(await screen.findByTestId("starters-progress-badge")).toBeTruthy();
   expect(screen.getByTestId("starters-progress-badge").textContent).toContain("1 / 40 tested");
 
-  fireEvent.click(screen.getByRole("button", { name: "From your work" }));
-  fireEvent.click(screen.getByRole("button", { name: /How to spot a bad/iu }));
+  const workCatBtn = screen.getByRole("button", { name: "From your work" });
+  expect(workCatBtn.getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(workCatBtn);
+  expect(workCatBtn.getAttribute("aria-pressed")).toBe("true");
+  const badStarterBtn = screen.getByRole("button", { name: /How to spot a bad/iu });
+  fireEvent.click(badStarterBtn);
+  expect(badStarterBtn.getAttribute("aria-pressed")).toBe("true");
   setFieldValue(screen.getByLabelText("Starter Blank #1"), "database migration");
   fireEvent.click(screen.getByRole("button", { name: "Attach Story" }));
   fireEvent.click(screen.getByRole("button", { name: "Attached" }));
@@ -116,6 +127,29 @@ async function runIntroStudioAndHistoryFlow() {
   });
 }
 
+function runIntroLockCycle() {
+  vi.useFakeTimers();
+  setupStudioFetch();
+  renderWithQuery(
+    <StudioIntroSection
+      initialLockSeconds={2}
+      onSendIntroToComposer={vi.fn<(body: string) => void>()}
+      versions={[]}
+    />,
+  );
+  const line1Input = screen.getByLabelText<HTMLInputElement>(/Line 1/iu);
+  setFieldValue(line1Input, "I'm 31");
+  act(() => {
+    vi.advanceTimersByTime(2500);
+  });
+  expect(screen.getByTestId("intro-locked-banner")).toBeTruthy();
+  expect(line1Input.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: /Start New 10:00 Run/iu }));
+  expect(screen.queryByTestId("intro-locked-banner")).toBeNull();
+  expect(line1Input.disabled).toBe(false);
+  return line1Input;
+}
+
 describe("StudioWorkspace 5-Hook Lab, 40 Starters, and 4-Line Intro Studio", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => {
@@ -142,26 +176,8 @@ describe("StudioWorkspace 5-Hook Lab, 40 Starters, and 4-Line Intro Studio", () 
     );
   });
 
-  it("hard-locks the 4-Line Intro editor when the 10:00 countdown reaches 00:00", () => {
-    vi.useFakeTimers();
-    setupStudioFetch();
-    renderWithQuery(
-      <StudioIntroSection
-        initialLockSeconds={2}
-        onSendIntroToComposer={vi.fn<(body: string) => void>()}
-        versions={[]}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /Start 10:00 Timer/iu }));
-    act(() => {
-      vi.advanceTimersByTime(2500);
-    });
-    expect(screen.getByTestId("intro-locked-banner")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/Line 1/iu).disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: /Start New 10:00 Run/iu }));
-    expect(screen.queryByTestId("intro-locked-banner")).toBeNull();
-    expect(screen.getByLabelText<HTMLInputElement>(/Line 1/iu).disabled).toBe(false);
+  it("auto-starts countdown on first input, hard-locks at 00:00, and clears inputs on new run", () => {
+    const line1Input = runIntroLockCycle();
+    expect(line1Input.value).toBe("");
   });
 });

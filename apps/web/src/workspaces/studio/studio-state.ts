@@ -1,4 +1,10 @@
-import type { AvailabilityWindow, HookArchetypeId, PostKind, PostShape } from "@x-guru/core";
+import {
+  type AvailabilityWindow,
+  type HookArchetypeId,
+  type PostKind,
+  type PostShape,
+  evaluateSelfCompetitionSpacing,
+} from "@x-guru/core";
 import type { HookCandidateDto, PostDto } from "../../lib";
 
 export type StudioTabId = "composer" | "hooks" | "intro" | "list_cleaner" | "queue";
@@ -213,4 +219,34 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export function buildSpacingSlotMap(
+  orderedQueued: readonly PostDto[],
+  recentPublishedPosts: readonly PostDto[],
+) {
+  const entries = [
+    ...recentPublishedPosts.map((item) => ({
+      kind: "published" as const,
+      id: item.id,
+      ts: Date.parse(item.publishedAt ?? item.createdAt),
+    })),
+    ...orderedQueued.map((item) => ({
+      kind: "queued" as const,
+      id: item.id,
+      ts: Date.parse(item.scheduledFor ?? item.createdAt),
+    })),
+  ]
+    .filter((entry) => !Number.isNaN(entry.ts))
+    .toSorted((a, b) => a.ts - b.ts);
+  const spacing = evaluateSelfCompetitionSpacing(entries.map((entry) => entry.ts));
+  const slotByPostId = new Map<string, { readonly percent: number; readonly slot: number }>();
+  for (let idx = 0; idx < entries.length; idx += 1) {
+    const entry = entries[idx];
+    const slot = spacing.slots[idx];
+    if (entry?.kind === "queued" && slot !== undefined) {
+      slotByPostId.set(entry.id, { percent: slot.effectiveScorePercent, slot: slot.slotInWindow });
+    }
+  }
+  return { spacing, slotByPostId };
 }

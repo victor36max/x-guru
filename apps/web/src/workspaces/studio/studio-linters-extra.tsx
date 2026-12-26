@@ -60,96 +60,159 @@ function FailureMuseumFindings({
   );
 }
 
-interface FailureMuseumTogglesProps {
+interface FailureMuseumTogglesState {
   readonly hasVideo: boolean;
   readonly videoShowsChange: boolean;
   readonly isV3Plus: boolean;
   readonly isCarousel: boolean;
+  readonly carouselSlideTwoVerified: boolean;
+  readonly abandoningAttemptOne: boolean;
+}
+
+interface FailureMuseumTogglesProps {
+  readonly state: FailureMuseumTogglesState;
   readonly onToggleVideo: (c: CheckedState) => void;
   readonly onToggleVideoChange: (c: CheckedState) => void;
   readonly onToggleV3: (c: CheckedState) => void;
   readonly onToggleCarousel: (c: CheckedState) => void;
+  readonly onToggleSlideTwo: (c: CheckedState) => void;
+  readonly onToggleAbandoning: (c: CheckedState) => void;
 }
 
 const TOGGLE_ROW_CLS =
   "flex items-start gap-2 rounded-[6px] border border-[#24345e] bg-[#080e24] p-2.5";
 
+function ToggleItem(p: {
+  readonly checked: boolean;
+  readonly label: string;
+  readonly onChange: (c: CheckedState) => void;
+}) {
+  return (
+    <CheckboxField
+      checked={p.checked}
+      className={TOGGLE_ROW_CLS}
+      label={p.label}
+      onCheckedChange={p.onChange}
+      surface="enamel"
+    />
+  );
+}
+
 function FailureMuseumToggles(p: FailureMuseumTogglesProps) {
+  const { state } = p;
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      <CheckboxField
-        checked={p.hasVideo}
-        className={TOGGLE_ROW_CLS}
-        label="Attaching video"
-        onCheckedChange={p.onToggleVideo}
-        surface="enamel"
-      />
-      {p.hasVideo ? (
-        <CheckboxField
-          checked={p.videoShowsChange}
-          className={TOGGLE_ROW_CLS}
+      <ToggleItem checked={state.hasVideo} label="Attaching video" onChange={p.onToggleVideo} />
+      {state.hasVideo ? (
+        <ToggleItem
+          checked={state.videoShowsChange}
           label="Shows real change over time"
-          onCheckedChange={p.onToggleVideoChange}
-          surface="enamel"
+          onChange={p.onToggleVideoChange}
         />
       ) : null}
-      <CheckboxField
-        checked={p.isV3Plus}
-        className={TOGGLE_ROW_CLS}
-        label="V3+ of same joke"
-        onCheckedChange={p.onToggleV3}
-        surface="enamel"
-      />
-      <CheckboxField
-        checked={p.isCarousel}
-        className={TOGGLE_ROW_CLS}
+      <ToggleItem checked={state.isV3Plus} label="V3+ of same joke" onChange={p.onToggleV3} />
+      <ToggleItem
+        checked={state.isCarousel}
         label="Carousel (check Slide 2)"
-        onCheckedChange={p.onToggleCarousel}
-        surface="enamel"
+        onChange={p.onToggleCarousel}
+      />
+      {state.isCarousel ? (
+        <ToggleItem
+          checked={state.carouselSlideTwoVerified}
+          label="Slide 2 verified"
+          onChange={p.onToggleSlideTwo}
+        />
+      ) : null}
+      <ToggleItem
+        checked={state.abandoningAttemptOne}
+        label="Attempt #1 — thinking of quitting"
+        onChange={p.onToggleAbandoning}
       />
     </div>
   );
 }
 
+const INITIAL_TOGGLES: FailureMuseumTogglesState = {
+  hasVideo: false,
+  videoShowsChange: true,
+  isV3Plus: false,
+  isCarousel: false,
+  carouselSlideTwoVerified: false,
+  abandoningAttemptOne: false,
+};
+
+function useFailureMuseumHandlers(
+  setState: React.Dispatch<React.SetStateAction<FailureMuseumTogglesState>>,
+) {
+  return {
+    onToggleVideo: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({ ...s, hasVideo: c === true }));
+      },
+      [setState],
+    ),
+    onToggleVideoChange: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({ ...s, videoShowsChange: c === true }));
+      },
+      [setState],
+    ),
+    onToggleV3: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({ ...s, isV3Plus: c === true }));
+      },
+      [setState],
+    ),
+    onToggleCarousel: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({
+          ...s,
+          isCarousel: c === true,
+          carouselSlideTwoVerified: c === true ? s.carouselSlideTwoVerified : false,
+        }));
+      },
+      [setState],
+    ),
+    onToggleSlideTwo: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({ ...s, carouselSlideTwoVerified: c === true }));
+      },
+      [setState],
+    ),
+    onToggleAbandoning: useCallback(
+      (c: CheckedState) => {
+        setState((s) => ({ ...s, abandoningAttemptOne: c === true }));
+      },
+      [setState],
+    ),
+  };
+}
+
 function useFailureMuseumState(body: string, followerCount: number, isBookmarkableList: boolean) {
-  const [hasVideo, setHasVideo] = useState(false);
-  const [videoShowsChange, setVideoShowsChange] = useState(true);
-  const [isCarousel, setIsCarousel] = useState(false);
-  const [isV3Plus, setIsV3Plus] = useState(false);
+  const [state, setState] = useState<FailureMuseumTogglesState>(INITIAL_TOGGLES);
+  const handlers = useFailureMuseumHandlers(setState);
   const failure = useMemo(
     () =>
       lintFailureMuseum({
         text: body,
         followerCount,
         isBookmarkableList,
-        hasVideo,
-        videoShowsChangeOverTime: videoShowsChange,
-        versionNumber: isV3Plus ? 3 : 1,
-        isCarousel,
-        expectedSlideCount: isCarousel ? 2 : undefined,
-        slides: isCarousel ? [body] : undefined,
+        attemptCount: state.abandoningAttemptOne ? 1 : undefined,
+        abandoningIdea: state.abandoningAttemptOne,
+        hasVideo: state.hasVideo,
+        videoShowsChangeOverTime: state.videoShowsChange,
+        versionNumber: state.isV3Plus ? 3 : 1,
+        isCarousel: state.isCarousel,
+        expectedSlideCount: state.isCarousel ? 2 : undefined,
+        slides: state.isCarousel
+          ? state.carouselSlideTwoVerified
+            ? [body.trim().length > 0 ? body : "Slide 1", "Slide 2 verified"]
+            : [body]
+          : undefined,
       }),
-    [body, followerCount, hasVideo, isBookmarkableList, isCarousel, isV3Plus, videoShowsChange],
+    [body, followerCount, isBookmarkableList, state],
   );
-  return {
-    hasVideo,
-    videoShowsChange,
-    isCarousel,
-    isV3Plus,
-    failure,
-    onToggleVideo: useCallback((c: CheckedState) => {
-      setHasVideo(c === true);
-    }, []),
-    onToggleVideoChange: useCallback((c: CheckedState) => {
-      setVideoShowsChange(c === true);
-    }, []),
-    onToggleV3: useCallback((c: CheckedState) => {
-      setIsV3Plus(c === true);
-    }, []),
-    onToggleCarousel: useCallback((c: CheckedState) => {
-      setIsCarousel(c === true);
-    }, []),
-  };
+  return { state, failure, handlers };
 }
 
 interface FailureMuseumCardProps {
@@ -188,16 +251,7 @@ export function FailureMuseumAndLinksCard(p: FailureMuseumCardProps) {
           </span>
         </div>
         <div className="space-y-3 p-4">
-          <FailureMuseumToggles
-            hasVideo={s.hasVideo}
-            isCarousel={s.isCarousel}
-            isV3Plus={s.isV3Plus}
-            onToggleCarousel={s.onToggleCarousel}
-            onToggleV3={s.onToggleV3}
-            onToggleVideo={s.onToggleVideo}
-            onToggleVideoChange={s.onToggleVideoChange}
-            videoShowsChange={s.videoShowsChange}
-          />
+          <FailureMuseumToggles {...s.handlers} state={s.state} />
           <FailureMuseumFindings findings={s.failure.findings} />
         </div>
       </section>

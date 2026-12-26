@@ -1,4 +1,9 @@
-import { type AvailabilityWindow, checkDishwasherClarity, validateSendability } from "@x-guru/core";
+import {
+  type AvailabilityWindow,
+  checkDishwasherClarity,
+  classifyStrangerPost,
+  validateSendability,
+} from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import {
@@ -11,9 +16,11 @@ import {
   submitPostGate,
 } from "../../lib";
 import {
+  type GateOutcomeCopy,
   buildInitialGateChecks,
   useGateCopyHandlers,
   useGateEvaluation,
+  useGateOutcomeState,
   useGateToggleHandlers,
 } from "./studio-gate-eval";
 import type { GateChecksState } from "./studio-gate-sections";
@@ -53,30 +60,43 @@ async function persistAndRunGate(
   };
 }
 
+function snapshotGateCopy(
+  input: UseGateControllerInput,
+  evalState: ReturnType<typeof useGateEvaluation>,
+): GateOutcomeCopy {
+  return {
+    mainBody: evalState.effectiveMainBody,
+    replyText: evalState.effectiveReplyText,
+    isSplitLink: evalState.linkSplit.hasLinks || input.draft.replyIsSplitLink,
+  };
+}
+
 function useShipMutation(
   input: UseGateControllerInput,
   evalState: ReturnType<typeof useGateEvaluation>,
   checks: GateChecksState,
   readAloud: boolean,
-  onSuccess: (res: PublishPostResponseDto) => void,
+  onSuccess: (res: PublishPostResponseDto, copy: GateOutcomeCopy) => void,
   onError: (msg: string) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
+      const copy = snapshotGateCopy(input, evalState);
       const { saved, gateRes } = await persistAndRunGate(input, evalState, checks, readAloud);
       if (gateRes.humanConfirmationToken === null) {
         throw new Error(gateRes.gateResult.message);
       }
-      return publishPost(saved.id, {
+      const res = await publishPost(saved.id, {
         gate_passed: true,
         read_aloud_confirmed: true,
         human_confirmation_token: gateRes.humanConfirmationToken,
-        replyText: evalState.effectiveReplyText.length > 0 ? evalState.effectiveReplyText : null,
+        replyText: copy.replyText.length > 0 ? copy.replyText : null,
       });
+      return { res, copy };
     },
-    onSuccess: (res) => {
-      onSuccess(res);
+    onSuccess: ({ res, copy }) => {
+      onSuccess(res, copy);
       input.onPublishedOrQueued();
       void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
@@ -93,7 +113,7 @@ function useQueueMutation(
   evalState: ReturnType<typeof useGateEvaluation>,
   checks: GateChecksState,
   readAloud: boolean,
-  onSuccess: (res: QueuePostResponseDto) => void,
+  onSuccess: (res: QueuePostResponseDto, copy: GateOutcomeCopy) => void,
   onError: (msg: string) => void,
 ) {
   const queryClient = useQueryClient();
@@ -103,14 +123,15 @@ function useQueueMutation(
       if (scheduledFor === undefined) {
         throw new Error("Select a 2-hour availability window slot first.");
       }
+      const copy = snapshotGateCopy(input, evalState);
       const { saved, gateRes } = await persistAndRunGate(input, evalState, checks, readAloud);
       if (!gateRes.post.gatePassed) {
         throw new Error(gateRes.gateResult.message);
       }
-      return queuePostSpacing(saved.id, scheduledFor);
+      return { res: await queuePostSpacing(saved.id, scheduledFor), copy };
     },
-    onSuccess: (res) => {
-      onSuccess(res);
+    onSuccess: ({ res, copy }) => {
+      onSuccess(res, copy);
       input.onPublishedOrQueued();
       void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
     },
@@ -155,37 +176,16 @@ function useGateSendabilityAndRewrite(
       if (trimmed.length === 0) {
         return;
       }
-      input.onPatchDraft({ body: replaceFirstLine(input.draft.body, trimmed) });
-      const clear = checkDishwasherClarity(trimmed).passed;
-      setChecks((prev) => ({ ...prev, stopForLineOne: clear || prev.stopForLineOne }));
+      const nextBody = replaceFirstLine(input.draft.body, trimmed);
+      input.onPatchDraft({ body: nextBody });
+      const clearLine1 = checkDishwasherClarity(trimmed).passed;
+      const strangerPass = classifyStrangerPost(nextBody).grade === "S";
+      setChecks((prev) => ({
+        ...prev,
+        stopForLineOne: clearLine1 || prev.stopForLineOne,
+        strangerLegible: strangerPass || prev.strangerLegible,
+      }));
     }, [input, line1Rewrite, setChecks]),
-  };
-}
-
-function useGateOutcomeState() {
-  const [publishResult, setPublishResult] = useState<PublishPostResponseDto | null>(null);
-  const [queueResult, setQueueResult] = useState<QueuePostResponseDto | null>(null);
-  const [copiedLabel, setCopiedLabel] = useState<"main" | "reply" | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const onPublishSuccess = useCallback((res: PublishPostResponseDto) => {
-    setErrorMessage(null);
-    setQueueResult(null);
-    setPublishResult(res);
-  }, []);
-  const onQueueSuccess = useCallback((res: QueuePostResponseDto) => {
-    setErrorMessage(null);
-    setPublishResult(null);
-    setQueueResult(res);
-  }, []);
-  return {
-    publishResult,
-    queueResult,
-    copiedLabel,
-    setCopiedLabel,
-    errorMessage,
-    setErrorMessage,
-    onPublishSuccess,
-    onQueueSuccess,
   };
 }
 
@@ -265,6 +265,9 @@ export function useGateController(input: UseGateControllerInput) {
     out,
     setSelectedSlotIso,
   );
+  const displayMainBody = out.outcomeCopy?.mainBody ?? evalState.effectiveMainBody;
+  const displayReplyText = out.outcomeCopy?.replyText ?? evalState.effectiveReplyText;
+  const displayIsSplitLink = out.outcomeCopy?.isSplitLink ?? evalState.linkSplit.hasLinks;
 
   return {
     checks,
@@ -272,6 +275,9 @@ export function useGateController(input: UseGateControllerInput) {
     line1Rewrite,
     setLine1Rewrite,
     evalState,
+    displayMainBody,
+    displayReplyText,
+    displayIsSplitLink,
     publishResult: out.publishResult,
     queueResult: out.queueResult,
     copiedLabel: out.copiedLabel,
@@ -279,10 +285,6 @@ export function useGateController(input: UseGateControllerInput) {
     ...submit,
     ...useGateToggleHandlers(setChecks, setReadAloud, input.onPatchDraft),
     ...useGateSendabilityAndRewrite(input, line1Rewrite, setChecks),
-    ...useGateCopyHandlers(
-      evalState.effectiveMainBody,
-      evalState.effectiveReplyText,
-      out.setCopiedLabel,
-    ),
+    ...useGateCopyHandlers(displayMainBody, displayReplyText, out.setCopiedLabel),
   };
 }

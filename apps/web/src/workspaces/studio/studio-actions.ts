@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { type PostDto, fetchPostDetails } from "../../lib";
 import {
   type HookSlotDraft,
@@ -13,6 +13,27 @@ const VALID_TABS: readonly StudioTabId[] = ["composer", "hooks", "intro", "list_
 const isStudioTab = (value: string): value is StudioTabId =>
   (VALID_TABS as readonly string[]).includes(value);
 
+function mergeDraftPatch(
+  prev: StudioDraftState,
+  patch: Partial<StudioDraftState>,
+): StudioDraftState {
+  const bodyChanged = patch.body !== undefined && patch.body !== prev.body;
+  const resetNumericQa = bodyChanged && patch.numericQaVerified === undefined;
+  return { ...prev, ...patch, ...(resetNumericQa ? { numericQaVerified: false } : {}) };
+}
+
+function promoteHookSlot(prev: StudioDraftState, slot: 1 | 2 | 3 | 4 | 5): StudioDraftState {
+  const target = prev.hooks.find((h) => h.slot === slot);
+  if (target === undefined || target.text.trim().length === 0) {
+    return prev;
+  }
+  return mergeDraftPatch(prev, {
+    hooks: prev.hooks.map((h) => ({ ...h, selected: h.slot === slot })),
+    hookArchetype: target.archetype ?? prev.hookArchetype,
+    body: replaceFirstLine(prev.body, target.text),
+  });
+}
+
 export function useHookAndStarterCallbacks(
   setDraft: React.Dispatch<React.SetStateAction<StudioDraftState>>,
   setActiveTab: (tab: StudioTabId) => void,
@@ -20,24 +41,12 @@ export function useHookAndStarterCallbacks(
 ) {
   const onPromoteHook = useCallback(
     (slot: 1 | 2 | 3 | 4 | 5) => {
-      setDraft((prev) => {
-        const target = prev.hooks.find((h) => h.slot === slot);
-        if (target === undefined || target.text.trim().length === 0) {
-          return prev;
-        }
-        return {
-          ...prev,
-          hooks: prev.hooks.map((h) => ({ ...h, selected: h.slot === slot })),
-          hookArchetype: target.archetype ?? prev.hookArchetype,
-          body: replaceFirstLine(prev.body, target.text),
-        };
-      });
+      setDraft((prev) => promoteHookSlot(prev, slot));
       setActiveTab("composer");
       setSavedMessage(`Promoted Hook #${String(slot)} into Composer Line 1.`);
     },
     [setActiveTab, setDraft, setSavedMessage],
   );
-
   const onLaunchStarter = useCallback(
     (p: {
       readonly starterId: string;
@@ -45,21 +54,21 @@ export function useHookAndStarterCallbacks(
       readonly storyId: string | null;
       readonly storyContext: string | null;
     }) => {
-      setDraft((prev) => ({
-        ...prev,
-        starterId: p.starterId,
-        storyId: p.storyId,
-        body: p.storyContext === null ? p.filledLine : `${p.filledLine}\n\n${p.storyContext}`,
-        hooks: prev.hooks.map((h) =>
-          h.slot === 1 && h.text.trim().length === 0 ? { ...h, text: p.filledLine } : h,
-        ),
-      }));
+      setDraft((prev) =>
+        mergeDraftPatch(prev, {
+          starterId: p.starterId,
+          storyId: p.storyId,
+          body: p.storyContext === null ? p.filledLine : `${p.filledLine}\n\n${p.storyContext}`,
+          hooks: prev.hooks.map((h) =>
+            h.slot === 1 && h.text.trim().length === 0 ? { ...h, text: p.filledLine } : h,
+          ),
+        }),
+      );
       setActiveTab("composer");
       setSavedMessage("Loaded starter into Composer.");
     },
     [setActiveTab, setDraft, setSavedMessage],
   );
-
   return { onPromoteHook, onLaunchStarter };
 }
 
@@ -69,17 +78,20 @@ export function useLoadAndPatchCallbacks(
   setSavedMessage: (m: string | null) => void,
   setErrorMessage: (m: string | null) => void,
 ) {
+  const loadRequestRef = useRef(0);
   const onPatchDraft = useCallback(
     (patch: Partial<StudioDraftState>) => {
-      setDraft((prev) => ({ ...prev, ...patch }));
+      loadRequestRef.current += 1;
+      setDraft((prev) => mergeDraftPatch(prev, patch));
       setSavedMessage(null);
       setErrorMessage(null);
     },
     [setDraft, setErrorMessage, setSavedMessage],
   );
-
   const onLoadPost = useCallback(
     (post: PostDto) => {
+      loadRequestRef.current += 1;
+      const reqId = loadRequestRef.current;
       setDraft(draftFromPost(post));
       setActiveTab("composer");
       setSavedMessage(null);
@@ -87,7 +99,11 @@ export function useLoadAndPatchCallbacks(
       void (async () => {
         try {
           const details = await fetchPostDetails(post.id);
-          setDraft(draftFromPost(details.post, details.hooks));
+          setDraft((prev) =>
+            prev.postId === post.id && loadRequestRef.current === reqId
+              ? draftFromPost(details.post, details.hooks)
+              : prev,
+          );
         } catch {
           // Keep list-level post already loaded.
         }
@@ -95,7 +111,6 @@ export function useLoadAndPatchCallbacks(
     },
     [setActiveTab, setDraft, setErrorMessage, setSavedMessage],
   );
-
   return { onPatchDraft, onLoadPost };
 }
 
@@ -133,8 +148,10 @@ export function useStudioViewCallbacks(
       [setDraft],
     ),
     onPublishedOrQueued: useCallback(() => {
-      setSavedMessage("Post cleared the 5-Check Publish Gate.");
-    }, [setSavedMessage]),
+      setDraft(buildEmptyDraft());
+      setErrorMessage(null);
+      setSavedMessage("Post cleared the 5-Check Publish Gate — Composer reset for your next post.");
+    }, [setDraft, setErrorMessage, setSavedMessage]),
   };
 }
 
@@ -143,18 +160,24 @@ export function useStudioTransferCallbacks(
   setActiveTab: (tab: StudioTabId) => void,
   setSavedMessage: (m: string | null) => void,
 ) {
+  const applyAndSwitch = useCallback(
+    (patch: Partial<StudioDraftState>, message: string) => {
+      setDraft((prev) => mergeDraftPatch(prev, patch));
+      setActiveTab("composer");
+      setSavedMessage(message);
+    },
+    [setActiveTab, setDraft, setSavedMessage],
+  );
   return {
     onSendIntro: useCallback(
       (body: string) => {
-        setDraft((p) => ({ ...p, kind: "intro", body }));
-        setActiveTab("composer");
-        setSavedMessage("Loaded 4-line intro into Composer.");
+        applyAndSwitch({ kind: "intro", body }, "Loaded 4-line intro into Composer.");
       },
-      [setActiveTab, setDraft, setSavedMessage],
+      [applyAndSwitch],
     ),
     onUpdateListBody: useCallback(
       (body: string) => {
-        setDraft((p) => ({ ...p, body }));
+        setDraft((prev) => mergeDraftPatch(prev, { body }));
       },
       [setDraft],
     ),
@@ -166,19 +189,18 @@ export function useStudioTransferCallbacks(
     ),
     onLoadList: useCallback(
       (body: string, deliberateOmission: string) => {
-        setDraft((p) => ({ ...p, shape: "list", body, deliberateOmission }));
-        setActiveTab("composer");
-        setSavedMessage("Loaded bookmarkable list into Composer.");
+        applyAndSwitch(
+          { shape: "list", body, deliberateOmission },
+          "Loaded bookmarkable list into Composer.",
+        );
       },
-      [setActiveTab, setDraft, setSavedMessage],
+      [applyAndSwitch],
     ),
     onApplyCleaned: useCallback(
       (body: string) => {
-        setDraft((p) => ({ ...p, body }));
-        setActiveTab("composer");
-        setSavedMessage("Applied plain human English copy to Composer.");
+        applyAndSwitch({ body }, "Applied plain human English copy to Composer.");
       },
-      [setActiveTab, setDraft, setSavedMessage],
+      [applyAndSwitch],
     ),
   };
 }

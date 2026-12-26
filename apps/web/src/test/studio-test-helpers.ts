@@ -33,27 +33,11 @@ export interface StudioMockOptions {
   readonly topics?: readonly TopicPillarDto[];
 }
 
-function handlePostCollection(
-  state: StudioMockState,
+function handlePostHooksRoutes(
   url: string,
   method: string,
   body: Record<string, unknown>,
 ): Response | null {
-  if (/\/api\/posts(?:\?.*)?$/u.test(url) && method === "GET") {
-    return jsonResponse({ posts: state.posts });
-  }
-  if (url.endsWith("/api/posts") && method === "POST") {
-    state.counter += 1;
-    const created = makePost({
-      id: `post-${String(state.counter)}`,
-      body: strField(body, "body"),
-      sendabilityWho: typeof body["sendabilityWho"] === "string" ? body["sendabilityWho"] : null,
-      sendabilityWhy: typeof body["sendabilityWhy"] === "string" ? body["sendabilityWhy"] : null,
-      starterId: typeof body["starterId"] === "string" ? body["starterId"] : null,
-    });
-    state.posts = [created, ...state.posts];
-    return jsonResponse({ post: created }, 201);
-  }
   const hooksMatch = /\/api\/posts\/([^/]+)\/hooks$/u.exec(url);
   if (hooksMatch !== null && method === "PUT") {
     const postId = hooksMatch[1] ?? "post-1";
@@ -81,6 +65,32 @@ function handlePostCollection(
     });
   }
   return null;
+}
+
+function handlePostCollection(
+  state: StudioMockState,
+  url: string,
+  method: string,
+  body: Record<string, unknown>,
+): Response | null {
+  if (/\/api\/posts(?:\?.*)?$/u.test(url) && method === "GET") {
+    return jsonResponse({ posts: state.posts });
+  }
+  if (url.endsWith("/api/posts") && method === "POST") {
+    state.counter += 1;
+    const created = makePost({
+      id: `post-${String(state.counter)}`,
+      body: strField(body, "body"),
+      sendabilityWho: typeof body["sendabilityWho"] === "string" ? body["sendabilityWho"] : null,
+      sendabilityWhy: typeof body["sendabilityWhy"] === "string" ? body["sendabilityWhy"] : null,
+      starterId: typeof body["starterId"] === "string" ? body["starterId"] : null,
+      numericQaVerified:
+        typeof body["numericQaVerified"] === "boolean" ? body["numericQaVerified"] : false,
+    });
+    state.posts = [created, ...state.posts];
+    return jsonResponse({ post: created }, 201);
+  }
+  return handlePostHooksRoutes(url, method, body);
 }
 
 function handlePublishResponse(

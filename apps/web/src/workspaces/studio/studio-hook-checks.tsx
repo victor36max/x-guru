@@ -24,10 +24,18 @@ function FoldDeviceHeader({ device, onSelectIos, onSelectAndroid }: FoldDeviceHe
         &ldquo;Show more&rdquo; Mobile Fold Preview
       </h3>
       <div className="flex items-center gap-1">
-        <Button className={device === "ios" ? activeBtn : idleBtn} onClick={onSelectIos}>
+        <Button
+          aria-pressed={device === "ios"}
+          className={device === "ios" ? activeBtn : idleBtn}
+          onClick={onSelectIos}
+        >
           iOS (125ch)
         </Button>
-        <Button className={device === "android" ? activeBtn : idleBtn} onClick={onSelectAndroid}>
+        <Button
+          aria-pressed={device === "android"}
+          className={device === "android" ? activeBtn : idleBtn}
+          onClick={onSelectAndroid}
+        >
           Android (110ch)
         </Button>
       </div>

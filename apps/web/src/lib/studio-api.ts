@@ -25,8 +25,6 @@ const isPostsList = (v: unknown): v is { readonly posts: readonly PostDto[] } =>
   hasAllKeys(v, ["posts"]);
 const isSinglePost = (v: unknown): v is { readonly post: PostDto } => hasAllKeys(v, ["post"]);
 const isPostDetails = (v: unknown): v is PostDetailsResponseDto => hasAllKeys(v, ["post", "hooks"]);
-const isDeleteRes = (v: unknown): v is { readonly deleted: boolean; readonly id: string } =>
-  hasAllKeys(v, ["deleted", "id"]);
 const isHooksRes = (v: unknown): v is { readonly hooks: readonly HookCandidateDto[] } =>
   hasAllKeys(v, ["hooks"]);
 const isHookSingleRes = (v: unknown): v is { readonly hook: HookCandidateDto } =>
@@ -67,14 +65,6 @@ export function patchPost(
   return requestJson(`/api/posts/${encodeURIComponent(postId)}`, isSinglePost, {
     method: "PATCH",
     body: JSON.stringify(payload),
-  });
-}
-
-export function deletePost(
-  postId: string,
-): Promise<{ readonly deleted: boolean; readonly id: string }> {
-  return requestJson(`/api/posts/${encodeURIComponent(postId)}`, isDeleteRes, {
-    method: "DELETE",
   });
 }
 

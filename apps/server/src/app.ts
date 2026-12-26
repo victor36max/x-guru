@@ -2,6 +2,7 @@ import { APP_NAME, APP_VERSION } from "@x-guru/core";
 import { Hono } from "hono";
 import { type ServerContext, type ServerContextOptions, createServerContext } from "./context.js";
 import { createApiRoutes } from "./routes/index.js";
+import { attachStaticWebRoutes } from "./static-web.js";
 
 export type {
   LiveAuditionItem,
@@ -12,7 +13,7 @@ export type {
 export type { ServerSseEvent, ServerSseEventType } from "./events-bus.js";
 
 export function createAppWithContext(ctx: ServerContext) {
-  return new Hono()
+  const app = new Hono()
     .get("/health", (c) => {
       return c.json(
         {
@@ -24,6 +25,12 @@ export function createAppWithContext(ctx: ServerContext) {
       );
     })
     .route("/api", createApiRoutes(ctx));
+
+  if (ctx.webDistDir !== undefined && ctx.webDistDir.trim().length > 0) {
+    attachStaticWebRoutes(app, ctx.webDistDir);
+  }
+
+  return app;
 }
 
 export function createApp(options: ServerContextOptions = {}) {

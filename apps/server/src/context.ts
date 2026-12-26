@@ -19,6 +19,8 @@ export interface ServerContextOptions {
   readonly dbHandle?: XguruDatabaseHandle;
   readonly dbPath?: string;
   readonly dataDir?: string;
+  readonly migrationsFolder?: string;
+  readonly webDistDir?: string;
   readonly env?: Record<string, string | undefined>;
   readonly fetchFn?: typeof fetch;
   readonly xApiBaseUrl?: string;
@@ -55,6 +57,7 @@ export interface ServerContext {
   readonly eventBus: ServerEventBus;
   readonly now: () => Date;
   readonly dataDir: string | undefined;
+  readonly webDistDir: string | undefined;
   readonly env: Record<string, string | undefined> | undefined;
   readonly credOpts: CredentialsStoreOptions;
   readonly computeLiveSnapshot: () => LiveSnapshot;
@@ -137,7 +140,11 @@ function openContextDb(options: ServerContextOptions): XguruDatabaseHandle {
     options.dataDir === undefined
       ? options.env
       : { ...options.env, XGURU_DATA_DIR: options.dataDir };
-  return openDatabase({ dbPath: options.dbPath, env });
+  return openDatabase({
+    dbPath: options.dbPath,
+    migrationsFolder: options.migrationsFolder,
+    env,
+  });
 }
 
 export function resolveSafeXApiBaseUrl(
@@ -225,6 +232,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
     eventBus,
     now: nowFn,
     dataDir: options.dataDir,
+    webDistDir: options.webDistDir,
     env: options.env,
     credOpts,
     computeLiveSnapshot: () => buildLiveSnapshot(getDb(), nowFn()),

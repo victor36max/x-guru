@@ -1,0 +1,191 @@
+import {
+  type SmallAccountAuditionStatus,
+  type V2BreakoutEvaluation,
+  calculateMedian,
+  evaluateSmallAccountAudition,
+  evaluateV2Breakout,
+} from "@x-guru/core";
+import { type ByokAdapter, createByokAdapter } from "@x-guru/core/ai";
+import { type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
+import { type XApiClient, createXApiClient } from "@x-guru/core/xapi";
+import { type ServerEventBus, createServerEventBus } from "./events-bus.js";
+
+export interface ServerContextOptions {
+  readonly dbHandle?: XguruDatabaseHandle;
+  readonly dbPath?: string;
+  readonly dataDir?: string;
+  readonly env?: Record<string, string | undefined>;
+  readonly fetchFn?: typeof fetch;
+  readonly now?: () => Date;
+  readonly ssePollIntervalMs?: number;
+}
+
+export interface LiveAuditionItem {
+  readonly postId: string;
+  readonly bodyPreview: string;
+  readonly publishedAt: string;
+  readonly auditionEndsAt: string;
+  readonly views: number;
+  readonly audition: SmallAccountAuditionStatus;
+}
+
+export interface LiveSnapshot {
+  readonly timestamp: string;
+  readonly xApiEnabled: boolean;
+  readonly activeAuditions: readonly LiveAuditionItem[];
+  readonly breakoutAlerts: readonly V2BreakoutEvaluation[];
+  readonly dailyReplyCap: {
+    readonly replyDate: string;
+    readonly count: number;
+    readonly capStatus: "ok" | "amber" | "friction";
+  };
+  readonly expiredScratchCount: number;
+}
+
+export interface ServerContext {
+  readonly getDb: () => XguruDatabaseHandle;
+  readonly getXApi: () => XApiClient;
+  readonly getByok: () => ByokAdapter;
+  readonly eventBus: ServerEventBus;
+  readonly now: () => Date;
+  readonly dataDir: string | undefined;
+  readonly env: Record<string, string | undefined> | undefined;
+  readonly computeLiveSnapshot: () => LiveSnapshot;
+  readonly emitMutation: (entity: string, action: string, id?: string) => void;
+  readonly close: () => void;
+}
+
+function mapActiveAuditions(
+  db: XguruDatabaseHandle,
+  followerCount: number,
+  nowIso: string,
+  nowMs: number,
+): LiveAuditionItem[] {
+  return db.repos.posts.listActiveAuditionPosts(nowIso).map((post) => {
+    const publishedAt = post.publishedAt ?? post.createdAt;
+    const audition = evaluateSmallAccountAudition(
+      {
+        followerCount,
+        postKind: post.kind === "quote" || post.kind === "self_quote" ? "quote" : "original",
+        publishedAtMs: Date.parse(publishedAt),
+        homeFeedViews: post.views,
+        likes: post.likes,
+      },
+      nowMs,
+    );
+    return {
+      postId: post.id,
+      bodyPreview: post.body.slice(0, 100),
+      publishedAt,
+      auditionEndsAt: post.auditionEndsAt ?? nowIso,
+      views: post.views,
+      audition,
+    };
+  });
+}
+
+function buildLiveSnapshot(db: XguruDatabaseHandle, nowDate: Date): LiveSnapshot {
+  const nowIso = nowDate.toISOString();
+  const nowMs = nowDate.getTime();
+  const profile = db.repos.profile.getOrCreateProfile();
+  const activeAuditions = mapActiveAuditions(db, profile.followerCount, nowIso, nowMs);
+  const published = db.repos.posts.listPosts({ status: "published" });
+  const rollingMedian = calculateMedian(published.slice(0, 30).map((p) => p.views));
+  const breakoutAlerts = published
+    .map((post) =>
+      evaluateV2Breakout(
+        {
+          id: post.id,
+          views: post.views,
+          publishedAtMs: Date.parse(post.publishedAt ?? post.createdAt),
+        },
+        rollingMedian,
+        nowMs,
+      ),
+    )
+    .filter((ev) => ev.triggered && ev.urgency !== "expired_past_48h");
+
+  return {
+    timestamp: nowIso,
+    xApiEnabled: profile.xApiEnabled,
+    activeAuditions,
+    breakoutAlerts,
+    dailyReplyCap: db.repos.engagement.getDailyReplyCount(nowIso.slice(0, 10)),
+    expiredScratchCount: db.repos.posts.listExpiredScratchPosts(nowIso).length,
+  };
+}
+
+function openContextDb(options: ServerContextOptions): XguruDatabaseHandle {
+  const env =
+    options.dataDir === undefined
+      ? options.env
+      : { ...options.env, XGURU_DATA_DIR: options.dataDir };
+  return openDatabase({ dbPath: options.dbPath, env });
+}
+
+function buildLazyClients(
+  options: ServerContextOptions,
+  getDb: () => XguruDatabaseHandle,
+  nowFn: () => Date,
+) {
+  let xApiClient: XApiClient | null = null;
+  let byokAdapter: ByokAdapter | null = null;
+  return {
+    getXApi: (): XApiClient => {
+      xApiClient ??= createXApiClient({
+        handle: getDb(),
+        dataDir: options.dataDir,
+        env: options.env,
+        fetchFn: options.fetchFn,
+        now: nowFn,
+      });
+      return xApiClient;
+    },
+    getByok: (): ByokAdapter => {
+      byokAdapter ??= createByokAdapter({
+        dataDir: options.dataDir,
+        env: options.env,
+        fetchFn: options.fetchFn,
+      });
+      return byokAdapter;
+    },
+  };
+}
+
+export function createServerContext(options: ServerContextOptions = {}): ServerContext {
+  const nowFn = options.now ?? (() => new Date());
+  let dbHandle: XguruDatabaseHandle | null = options.dbHandle ?? null;
+  const ownsDb = options.dbHandle === undefined;
+
+  const getDb = (): XguruDatabaseHandle => {
+    dbHandle ??= openContextDb(options);
+    return dbHandle;
+  };
+  const { getXApi, getByok } = buildLazyClients(options, getDb, nowFn);
+  const eventBus = createServerEventBus({
+    getSqlite: () => dbHandle?.sqlite ?? null,
+    now: nowFn,
+    pollIntervalMs: options.ssePollIntervalMs,
+  });
+
+  return {
+    getDb,
+    getXApi,
+    getByok,
+    eventBus,
+    now: nowFn,
+    dataDir: options.dataDir,
+    env: options.env,
+    computeLiveSnapshot: () => buildLiveSnapshot(getDb(), nowFn()),
+    emitMutation: (entity, action, id) => {
+      eventBus.publish("db.changed", { source: "in_process", entity, action, id: id ?? null });
+    },
+    close: () => {
+      eventBus.close();
+      if (ownsDb && dbHandle !== null) {
+        dbHandle.close();
+        dbHandle = null;
+      }
+    },
+  };
+}

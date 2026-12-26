@@ -1,6 +1,6 @@
 import { serve, type ServerType } from "@hono/node-server";
 import { pathToFileURL } from "node:url";
-import { createApp } from "./app.js";
+import { type ServerContextOptions, createServerRuntime } from "./app.js";
 
 export function firstNonEmpty(...values: ReadonlyArray<string | undefined>): string | undefined {
   for (const value of values) {
@@ -29,6 +29,7 @@ export function parsePort(rawValue: string | undefined, fallback: number): numbe
 export interface ServerConfig {
   readonly hostname: string;
   readonly port: number;
+  readonly contextOptions?: ServerContextOptions;
 }
 
 export function resolveServerConfig(
@@ -51,11 +52,11 @@ export function startServer(
   config: ServerConfig = resolveServerConfig(),
   onListening?: (info: { address: string; port: number }) => void,
 ): Promise<StartedServer> {
-  const app = createApp();
+  const runtime = createServerRuntime(config.contextOptions);
   return new Promise((resolve) => {
     const server = serve(
       {
-        fetch: app.fetch,
+        fetch: runtime.app.fetch,
         hostname: config.hostname,
         port: config.port,
       },
@@ -67,6 +68,7 @@ export function startServer(
           port: info.port,
           close: () =>
             new Promise<void>((resolveClose, rejectClose) => {
+              runtime.close();
               server.close((error) => {
                 if (error !== undefined) {
                   rejectClose(error);

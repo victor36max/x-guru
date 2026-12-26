@@ -40,6 +40,9 @@ const LIVE_QUERY_KEYS = [
   queryKeys.radarCrm,
   queryKeys.radarTriage,
   queryKeys.publishedPosts,
+  queryKeys.posts,
+  queryKeys.intros,
+  queryKeys.stories,
 ] as const;
 
 function invalidateLiveQueries(queryClient: QueryClient) {

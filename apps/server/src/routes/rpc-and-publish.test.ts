@@ -136,10 +136,13 @@ describe("Typed Hono RPC (hc<AppType>) — profile, posts, studio & lab", () => 
       (await client.api.profile.$patch({ json: { handle: "demo_builder", followerCount: 240 } }))
         .status,
     ).toBe(200);
-    expect(
-      (await client.api.posts.$post({ json: { body: "Cut query time 60% with SQLite WAL." } }))
-        .status,
-    ).toBe(201);
+    const createdPostRes = await client.api.posts.$post({
+      json: { body: "Cut query time 60% with SQLite WAL.", numericQaVerified: true },
+    });
+    expect(createdPostRes.status).toBe(201);
+    await expect(createdPostRes.json()).resolves.toMatchObject({
+      post: { numericQaVerified: true },
+    });
     expect((await client.api.posts.$get({ query: { status: "scratch_24h" } })).status).toBe(200);
     expect(
       (await client.api.studio.lint.$post({ json: { text: "Paid $400 for a desk." } })).status,

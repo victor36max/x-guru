@@ -30,6 +30,7 @@ export interface CreateScratchPostInput {
   deliberateOmission?: string | null;
   sendabilityWho?: string | null;
   sendabilityWhy?: string | null;
+  numericQaVerified?: boolean;
   quotedXPostId?: string | null;
   createdAt?: string;
 }

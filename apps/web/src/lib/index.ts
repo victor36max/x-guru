@@ -5,3 +5,5 @@ export * from "./formatters";
 export * from "./live-events";
 export * from "./radar-api";
 export * from "./radar-types";
+export * from "./studio-api";
+export * from "./studio-types";

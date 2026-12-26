@@ -61,6 +61,7 @@ function createScratchPostRow(db: XguruDb, input: CreateScratchPostInput = {}): 
         deliberateOmission: input.deliberateOmission ?? null,
         sendabilityWho: input.sendabilityWho ?? null,
         sendabilityWhy: input.sendabilityWhy ?? null,
+        numericQaVerified: input.numericQaVerified ?? false,
         quotedXPostId: input.quotedXPostId ?? null,
         scratchExpiresAt: addHoursIso(timestamp, SCRATCH_TTL_HOURS),
         createdAt: timestamp,

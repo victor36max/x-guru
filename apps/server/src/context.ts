@@ -7,7 +7,12 @@ import {
 } from "@x-guru/core";
 import { type ByokAdapter, createByokAdapter } from "@x-guru/core/ai";
 import { type PostRow, type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
-import { type CredentialsStoreOptions, type XApiClient, createXApiClient } from "@x-guru/core/xapi";
+import {
+  type CredentialsStoreOptions,
+  type XApiClient,
+  X_API_BASE_URL,
+  createXApiClient,
+} from "@x-guru/core/xapi";
 import { type ServerEventBus, createServerEventBus } from "./events-bus.js";
 
 export interface ServerContextOptions {
@@ -16,6 +21,7 @@ export interface ServerContextOptions {
   readonly dataDir?: string;
   readonly env?: Record<string, string | undefined>;
   readonly fetchFn?: typeof fetch;
+  readonly xApiBaseUrl?: string;
   readonly now?: () => Date;
   readonly ssePollIntervalMs?: number;
 }
@@ -134,6 +140,37 @@ function openContextDb(options: ServerContextOptions): XguruDatabaseHandle {
   return openDatabase({ dbPath: options.dbPath, env });
 }
 
+export function resolveSafeXApiBaseUrl(
+  explicitUrl?: string,
+  env?: Record<string, string | undefined>,
+): string {
+  const sourceEnv = env ?? process.env;
+  const candidate = (explicitUrl ?? sourceEnv["XGURU_X_API_BASE_URL"])?.trim();
+  if (candidate === undefined || candidate.length === 0) {
+    return X_API_BASE_URL;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return X_API_BASE_URL;
+  }
+  if (
+    parsed.username.length > 0 ||
+    parsed.password.length > 0 ||
+    parsed.search.length > 0 ||
+    parsed.hash.length > 0
+  ) {
+    return X_API_BASE_URL;
+  }
+  const isOfficial =
+    parsed.protocol === "https:" && parsed.hostname === "api.x.com" && parsed.port === "";
+  const isLoopback =
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
+  return isOfficial || isLoopback ? parsed.toString().replace(/\/+$/u, "") : X_API_BASE_URL;
+}
+
 function buildLazyClients(
   options: ServerContextOptions,
   credOpts: CredentialsStoreOptions,
@@ -142,12 +179,14 @@ function buildLazyClients(
 ) {
   let xApiClient: XApiClient | null = null;
   let byokAdapter: ByokAdapter | null = null;
+  const xApiBaseUrl = resolveSafeXApiBaseUrl(options.xApiBaseUrl, options.env);
   return {
     getXApi: (): XApiClient => {
       xApiClient ??= createXApiClient({
         handle: getDb(),
         ...credOpts,
         fetchFn: options.fetchFn,
+        baseUrl: xApiBaseUrl,
         now: nowFn,
       });
       return xApiClient;

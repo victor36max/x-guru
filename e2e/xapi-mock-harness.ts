@@ -1,0 +1,230 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+  createServer,
+  request,
+} from "node:http";
+import net from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const MOCK_PROFILE_DATA = {
+  id: "u-901",
+  username: "mock_creator",
+  name: "Mock Creator",
+  description: "Shipping local-first writing tools with real benchmarks.",
+  pinned_tweet_id: "t-901",
+  verified: true,
+  verified_type: "blue",
+  public_metrics: { followers_count: 340, following_count: 140, tweet_count: 28 },
+};
+
+const MOCK_POSTS_DATA = [
+  {
+    id: "t-901",
+    text: "My $12 coffee experiment taught me why 70% of small-account posts stay quiet.",
+    created_at: "2026-12-26T09:00:00.000Z",
+    public_metrics: {
+      impression_count: 540,
+      like_count: 24,
+      reply_count: 7,
+      retweet_count: 2,
+      quote_count: 1,
+      bookmark_count: 8,
+    },
+  },
+  {
+    id: "t-902",
+    text: "Excited to share our v2 update today! Big news coming soon.",
+    created_at: "2026-12-25T14:00:00.000Z",
+    public_metrics: {
+      impression_count: 65,
+      like_count: 3,
+      reply_count: 0,
+      retweet_count: 0,
+      quote_count: 0,
+      bookmark_count: 0,
+    },
+  },
+];
+
+async function listenEphemeral(server: Server): Promise<number> {
+  await new Promise<void>((res, rej) => {
+    server.once("error", rej);
+    server.listen(0, "127.0.0.1", () => {
+      res();
+    });
+  });
+  const addr = server.address();
+  if (addr === null || typeof addr === "string") {
+    throw new Error("Server failed to bind ephemeral port");
+  }
+  return addr.port;
+}
+
+async function allocatePort(): Promise<number> {
+  const srv = net.createServer();
+  await new Promise<void>((res, rej) => {
+    srv.once("error", rej);
+    srv.listen(0, "127.0.0.1", () => {
+      res();
+    });
+  });
+  const addr = srv.address();
+  await new Promise<void>((res) => {
+    srv.close(() => {
+      res();
+    });
+  });
+  if (addr === null || typeof addr === "string") {
+    throw new Error("Could not allocate ephemeral port");
+  }
+  return addr.port;
+}
+
+async function waitForHttpOk(url: string, deadline = Date.now() + 15_000): Promise<void> {
+  try {
+    const response = await fetch(url);
+    if (response.ok) {
+      return;
+    }
+  } catch {
+    // Server still booting; retry after short delay.
+  }
+  if (Date.now() >= deadline) {
+    throw new Error(`Timed out waiting for ${url}`);
+  }
+  await new Promise<void>((res) => {
+    setTimeout(res, 150);
+  });
+  await waitForHttpOk(url, deadline);
+}
+
+async function startMockXApiServer() {
+  const seenPaths: string[] = [];
+  const server = createServer((req, res) => {
+    const reqUrl = req.url ?? "";
+    seenPaths.push(reqUrl);
+    res.setHeader("Content-Type", "application/json");
+    if (reqUrl.includes("/2/users/by/username/")) {
+      res.statusCode = 200;
+      res.end(JSON.stringify({ data: MOCK_PROFILE_DATA }));
+      return;
+    }
+    if (reqUrl.includes("/2/users/u-901/tweets")) {
+      res.statusCode = 200;
+      res.end(JSON.stringify({ data: MOCK_POSTS_DATA }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: "Not found" }));
+  });
+  const port = await listenEphemeral(server);
+  return { server, baseUrl: `http://127.0.0.1:${String(port)}/2`, seenPaths };
+}
+
+function forwardHttp(req: IncomingMessage, res: ServerResponse, targetOrigin: string) {
+  const targetUrl = new URL(req.url ?? "/", targetOrigin);
+  const upstream = request(
+    targetUrl,
+    { method: req.method, headers: { ...req.headers, host: targetUrl.host } },
+    (upRes) => {
+      res.writeHead(upRes.statusCode ?? 502, upRes.headers);
+      upRes.pipe(res);
+    },
+  );
+  upstream.on("error", () => {
+    if (!res.headersSent) {
+      res.statusCode = 502;
+    }
+    res.end();
+  });
+  req.pipe(upstream);
+}
+
+async function startProxyServer(webOrigin: string, apiOrigin: string) {
+  const server = createServer((req, res) => {
+    const path = req.url ?? "/";
+    const target = path.startsWith("/api/") || path === "/health" ? apiOrigin : webOrigin;
+    forwardHttp(req, res, target);
+  });
+  const port = await listenEphemeral(server);
+  return { server, url: `http://127.0.0.1:${String(port)}` };
+}
+
+async function stopChild(child: ChildProcess): Promise<void> {
+  if (child.killed || child.exitCode !== null) {
+    return;
+  }
+  child.kill("SIGTERM");
+  await new Promise<void>((res) => {
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      res();
+    }, 3000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      res();
+    });
+  });
+}
+
+function closeServer(server: Server): Promise<void> {
+  return new Promise((res) => {
+    server.close(() => {
+      res();
+    });
+    server.closeAllConnections();
+  });
+}
+
+export interface IsolatedXApiStack {
+  readonly webUrl: string;
+  readonly serverUrl: string;
+  readonly seenPaths: readonly string[];
+  readonly cleanup: () => Promise<void>;
+}
+
+export async function startIsolatedXApiStack(baseWebOrigin: string): Promise<IsolatedXApiStack> {
+  const repoRoot = resolve(process.cwd());
+  const dataDir = mkdtempSync(join(tmpdir(), "xguru-e2e-xapi-"));
+  writeFileSync(
+    join(dataDir, "credentials.json"),
+    JSON.stringify({ xapi: { bearerToken: "e2e-mock-bearer-token-12345" } }),
+    { mode: 0o600 },
+  );
+
+  const mock = await startMockXApiServer();
+  const serverPort = await allocatePort();
+  const serverUrl = `http://127.0.0.1:${String(serverPort)}`;
+  const proxy = await startProxyServer(baseWebOrigin, serverUrl);
+
+  const serverProc = spawn("bun", ["run", "src/index.ts"], {
+    cwd: join(repoRoot, "apps/server"),
+    env: {
+      ...process.env,
+      HOST: "127.0.0.1",
+      XGURU_SERVER_PORT: String(serverPort),
+      XGURU_DATA_DIR: dataDir,
+      XGURU_X_API_BASE_URL: mock.baseUrl,
+    },
+    stdio: "ignore",
+  });
+
+  const cleanup = async () => {
+    await Promise.all([stopChild(serverProc), closeServer(proxy.server), closeServer(mock.server)]);
+    rmSync(dataDir, { recursive: true, force: true });
+  };
+
+  try {
+    await waitForHttpOk(`${serverUrl}/health`);
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+
+  return { webUrl: proxy.url, serverUrl, seenPaths: mock.seenPaths, cleanup };
+}

@@ -2,6 +2,9 @@
   "name": "@x-guru/cli",
   "version": "0.0.1",
   "private": true,
+  "bin": {
+    "xguru": "./dist/bin.js"
+  },
   "type": "module",
   "exports": {
     ".": {
@@ -17,10 +20,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@x-guru/core": "workspace:*"
+    "@x-guru/charts": "workspace:*",
+    "@x-guru/core": "workspace:*",
+    "commander": "^15.1.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@x-guru/server": "workspace:*",
     "tsup": "^9.0.0",
     "typescript": "^7.1.2"
   }

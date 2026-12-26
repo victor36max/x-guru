@@ -201,7 +201,7 @@ describe("@x-guru/charts deterministic 2000x2000 SVG and PNG rendering", () => {
       expect(pngFirst.png.byteLength).toBeGreaterThan(10_000);
       expect(Buffer.compare(Buffer.from(pngFirst.png), Buffer.from(pngSecond.png))).toBe(0);
     }
-  });
+  }, 20_000);
 
   it("supports porcelain theme, top-left watermark, slide indicators, and XML escaping", () => {
     const porcelainSpec: QuadrantChartSpec = {

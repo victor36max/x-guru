@@ -1,0 +1,36 @@
+appId: com.xguru.desktop
+productName: X-Guru
+copyright: Copyright © X-Guru Contributors
+directories:
+  app: out/stage
+  output: out/release
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+asar: true
+asarUnpack:
+  - "**/*.node"
+  - "**/better-sqlite3/**"
+files:
+  - "dist/**/*"
+  - "node_modules/better-sqlite3/**/*"
+  - "package.json"
+extraResources:
+  - from: out/resources/web-dist
+    to: web-dist
+  - from: out/resources/migrations
+    to: migrations
+mac:
+  category: public.app-category.productivity
+  darkModeSupport: true
+  identity: null
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: zip
+      arch:
+        - arm64
+dmg:
+  title: X-Guru

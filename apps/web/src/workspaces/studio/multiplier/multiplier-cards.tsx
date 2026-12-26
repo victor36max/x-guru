@@ -1,7 +1,12 @@
 import { type RepurposePivotBrief, evaluateSelfQuoteTiming } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, useMemo } from "react";
-import { BTN_PORCELAIN_SECONDARY, BTN_PRIMARY, PORCELAIN_CARD } from "../../../components/ui";
+import {
+  BTN_PORCELAIN_SECONDARY,
+  BTN_PRIMARY,
+  PORCELAIN_CARD,
+  SKELETON_PORCELAIN,
+} from "../../../components/ui";
 import type { PostDto } from "../../../lib";
 
 export function PivotBriefCard({
@@ -88,14 +93,92 @@ function SelfQuoteCandidateRow({
   );
 }
 
-export function DelayedSelfQuoteSection({
+function SelfQuoteLoadingSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading delayed self-quote candidates"
+      className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3"
+      data-testid="self-quote-loading"
+    >
+      <div className={`h-4 w-48 ${SKELETON_PORCELAIN}`} />
+      <div className={`h-10 w-full ${SKELETON_PORCELAIN}`} />
+    </div>
+  );
+}
+
+function SelfQuoteErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#e21d2d] bg-[#fef2f2] px-3 py-2.5 text-[12px] font-semibold text-[#b31623]"
+      data-testid="self-quote-error"
+      role="alert"
+    >
+      <span>Could not load Day +4..+7 delayed self-quote candidates from Studio DB.</span>
+      <Button className={BTN_PORCELAIN_SECONDARY} onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+function DelayedSelfQuoteBody({
   candidates,
+  isLoading,
+  isError,
   nowMs,
   onDraftSelfQuote,
+  onRetry,
 }: {
   readonly candidates: readonly PostDto[];
+  readonly isLoading: boolean;
+  readonly isError: boolean;
   readonly nowMs: number;
   readonly onDraftSelfQuote: (post: PostDto) => void;
+  readonly onRetry: () => void;
+}) {
+  if (isLoading) {
+    return <SelfQuoteLoadingSkeleton />;
+  }
+  if (isError) {
+    return <SelfQuoteErrorBanner onRetry={onRetry} />;
+  }
+  if (candidates.length === 0) {
+    return (
+      <p className="rounded-[6px] border border-[#cbd5e1] bg-white px-3 py-2.5 text-[13px] text-[#475569]">
+        No published posts have entered the Day +4..+7 delayed self-quote window yet. Keep shipping
+        — candidates appear automatically once past the 48h For You TTL.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {candidates.map((post) => (
+        <SelfQuoteCandidateRow
+          key={post.id}
+          nowMs={nowMs}
+          onDraftSelfQuote={onDraftSelfQuote}
+          post={post}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function DelayedSelfQuoteSection({
+  candidates,
+  isLoading,
+  isError,
+  nowMs,
+  onDraftSelfQuote,
+  onRetry,
+}: {
+  readonly candidates: readonly PostDto[];
+  readonly isLoading: boolean;
+  readonly isError: boolean;
+  readonly nowMs: number;
+  readonly onDraftSelfQuote: (post: PostDto) => void;
+  readonly onRetry: () => void;
 }) {
   return (
     <section
@@ -112,23 +195,14 @@ export function DelayedSelfQuoteSection({
           missing detail. Remember: nobody else noticed.
         </p>
       </div>
-      {candidates.length === 0 ? (
-        <p className="rounded-[6px] border border-[#cbd5e1] bg-white px-3 py-2.5 text-[13px] text-[#475569]">
-          No published posts have entered the Day +4..+7 delayed self-quote window yet. Keep
-          shipping — candidates appear automatically once past the 48h For You TTL.
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {candidates.map((post) => (
-            <SelfQuoteCandidateRow
-              key={post.id}
-              nowMs={nowMs}
-              onDraftSelfQuote={onDraftSelfQuote}
-              post={post}
-            />
-          ))}
-        </div>
-      )}
+      <DelayedSelfQuoteBody
+        candidates={candidates}
+        isError={isError}
+        isLoading={isLoading}
+        nowMs={nowMs}
+        onDraftSelfQuote={onDraftSelfQuote}
+        onRetry={onRetry}
+      />
     </section>
   );
 }

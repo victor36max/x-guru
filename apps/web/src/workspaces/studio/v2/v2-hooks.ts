@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type PostDto,
   type V2MineResponseDto,
@@ -230,9 +230,20 @@ export function useV2StudioController(
   nowMs: number,
   onCreateV2Draft: (patch: Partial<StudioDraftState>, message: string) => void,
 ) {
+  const [liveNowMs, setLiveNowMs] = useState(() => Math.max(nowMs, Date.now()));
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setLiveNowMs(Date.now());
+    }, 15_000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+  const effectiveNowMs = Math.max(nowMs, liveNowMs);
+
   const { rollingMedian, publishedPosts, breakouts } = useMemo(
-    () => findBreakoutCandidates(allPosts, nowMs),
-    [allPosts, nowMs],
+    () => findBreakoutCandidates(allPosts, effectiveNowMs),
+    [allPosts, effectiveNowMs],
   );
   const f = useV2LocalFields(breakouts[0]?.post.id ?? publishedPosts[0]?.id ?? "__manual__");
   const selectedPost = useMemo(
@@ -240,8 +251,9 @@ export function useV2StudioController(
     [publishedPosts, f.selectedPostId],
   );
   const countdown = useMemo(
-    () => formatElapsedCountdown(computeElapsedHours(selectedPost, f.manualHoursAgo, nowMs)),
-    [f.manualHoursAgo, nowMs, selectedPost],
+    () =>
+      formatElapsedCountdown(computeElapsedHours(selectedPost, f.manualHoursAgo, effectiveNowMs)),
+    [effectiveNowMs, f.manualHoursAgo, selectedPost],
   );
   const mineMutation = useMineCommentsMutation({ ...f, selectedPost });
   const syncRepliesMutation = useSyncRepliesMutation({ ...f, selectedPost });

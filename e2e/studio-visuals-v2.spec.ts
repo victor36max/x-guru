@@ -1,17 +1,7 @@
 import { readFileSync } from "node:fs";
 import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
+import { readPngDimensions } from "../packages/charts/src/contrast";
 import { startIsolatedXApiStack } from "./xapi-mock-harness";
-
-function readPngHeaderDimensions(bytes: Uint8Array): { width: number; height: number } {
-  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  for (let i = 0; i < signature.length; i += 1) {
-    if (bytes[i] !== signature[i]) {
-      throw new Error("Downloaded file does not have a valid PNG signature.");
-    }
-  }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return { width: view.getUint32(16, false), height: view.getUint32(20, false) };
-}
 
 function trackPageErrors(page: Page) {
   const consoleErrors: string[] = [];
@@ -129,7 +119,7 @@ async function verifyVisualCanvasAndPngExport(page: Page) {
     throw new Error("Expected browser download path for exported PNG");
   }
   const pngBytes = new Uint8Array(readFileSync(downloadedPath));
-  expect(readPngHeaderDimensions(pngBytes)).toStrictEqual({ width: 2000, height: 2000 });
+  expect(readPngDimensions(pngBytes)).toStrictEqual({ width: 2000, height: 2000 });
   await expect(page.getByTestId("visual-export-status")).toContainText("2000×2000px");
 
   await page.getByRole("button", { name: "Save to Studio DB" }).click();

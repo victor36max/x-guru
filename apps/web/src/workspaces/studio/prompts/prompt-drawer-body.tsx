@@ -1,9 +1,10 @@
-import type { AiPromptId } from "@x-guru/core";
+import { AI_PROMPT_TEMPLATES, type AiPromptId } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useCallback } from "react";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { useCallback, useMemo } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   FIELD_DESC_PORCELAIN,
@@ -13,30 +14,46 @@ import {
 } from "../../../components/ui";
 import type { StudioContextPromptResponseDto } from "../../../lib";
 
-export function PromptPickerButton(props: {
-  readonly id: AiPromptId;
-  readonly number: 1 | 2 | 3 | 4;
-  readonly title: string;
-  readonly selected: boolean;
-  readonly onSelect: (id: AiPromptId) => void;
+const PROMPT_TOGGLE_CLASS =
+  "cursor-pointer rounded-[6px] border border-[#24345e] bg-[#111b3e] px-3 py-2 text-left text-[12px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#4c7eff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-pressed:border-[#1e5bff] data-pressed:bg-[#1e5bff] data-pressed:font-bold data-pressed:text-white";
+
+export function PromptPickerGroup({
+  selectedKind,
+  onSelectKind,
+}: {
+  readonly selectedKind: AiPromptId;
+  readonly onSelectKind: (id: AiPromptId) => void;
 }) {
-  const handleClick = useCallback(() => {
-    props.onSelect(props.id);
-  }, [props]);
-  const cls = props.selected
-    ? "cursor-pointer rounded-[6px] border border-[#1e5bff] bg-[#1e5bff] px-3 py-2 text-left text-[12px] font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
-    : "cursor-pointer rounded-[6px] border border-[#24345e] bg-[#111b3e] px-3 py-2 text-left text-[12px] font-semibold text-[#dbe4f5] hover:border-[#4c7eff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]";
+  const selectedValues = useMemo<AiPromptId[]>(() => [selectedKind], [selectedKind]);
+  const handleValueChange = useCallback(
+    (next: AiPromptId[]) => {
+      const first = next[0];
+      if (first !== undefined) {
+        onSelectKind(first);
+      }
+    },
+    [onSelectKind],
+  );
   return (
-    <button
-      aria-pressed={props.selected}
-      className={cls}
-      data-testid={`prompt-tab-${props.id}`}
-      onClick={handleClick}
-      type="button"
+    <ToggleGroup
+      aria-label="Ch 16 analysis prompts"
+      className="grid grid-cols-2 gap-2"
+      deselectable={false}
+      onValueChange={handleValueChange}
+      value={selectedValues}
     >
-      <span className="tnum mr-1.5 opacity-80">#{String(props.number)}</span>
-      {props.title}
-    </button>
+      {AI_PROMPT_TEMPLATES.map((tpl) => (
+        <Toggle
+          key={tpl.id}
+          className={PROMPT_TOGGLE_CLASS}
+          data-testid={`prompt-tab-${tpl.id}`}
+          value={tpl.id}
+        >
+          <span className="tnum mr-1.5 opacity-80">#{String(tpl.number)}</span>
+          {tpl.title}
+        </Toggle>
+      ))}
+    </ToggleGroup>
   );
 }
 
@@ -148,6 +165,45 @@ export function PromptContextInputs(props: PromptContextInputsProps) {
   );
 }
 
+function PromptCompletionBox({
+  completion,
+}: {
+  readonly completion: NonNullable<StudioContextPromptResponseDto["completion"]>;
+}) {
+  return (
+    <div
+      className={
+        completion.ok
+          ? "rounded-[6px] border border-[#22b14c] bg-[#080e24] p-3 text-[12px] text-[#dbe4f5]"
+          : "rounded-[6px] border border-[#ffc20e] bg-[#080e24] p-3 text-[12px] text-[#fde047]"
+      }
+      data-testid="prompt-byok-completion"
+    >
+      {completion.ok ? (
+        <div className="space-y-1.5">
+          <p className="font-bold text-[#86efac]">
+            BYOK Analysis ({completion.provider ?? "LLM"} · {completion.model ?? "default"})
+          </p>
+          <p className="whitespace-pre-wrap">{completion.content}</p>
+          <p
+            className="border-t border-[#24345e] pt-1.5 text-[11px] font-semibold text-[#fde047]"
+            data-testid="prompt-byok-qa-reminder"
+          >
+            Ch 16 QA (~2% / every 50th chart): Verify every number and fact above before using it —
+            your name is on it.
+          </p>
+        </div>
+      ) : (
+        <p>
+          BYOK not executed ({completion.mode ?? "unconfigured"}):{" "}
+          {completion.error ??
+            "Configure a BYOK key in Settings or copy the prompt above into your coding agent."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PromptResultCard({ result }: { readonly result: StudioContextPromptResponseDto }) {
   return (
     <div
@@ -166,30 +222,7 @@ export function PromptResultCard({ result }: { readonly result: StudioContextPro
         {result.pack.promptText}
       </pre>
       {result.completion === undefined ? null : (
-        <div
-          className={
-            result.completion.ok
-              ? "rounded-[6px] border border-[#22b14c] bg-[#080e24] p-3 text-[12px] text-[#dbe4f5]"
-              : "rounded-[6px] border border-[#ffc20e] bg-[#080e24] p-3 text-[12px] text-[#fde047]"
-          }
-          data-testid="prompt-byok-completion"
-        >
-          {result.completion.ok ? (
-            <div className="space-y-1.5">
-              <p className="font-bold text-[#86efac]">
-                BYOK Analysis ({result.completion.provider ?? "LLM"} ·{" "}
-                {result.completion.model ?? "default"})
-              </p>
-              <p className="whitespace-pre-wrap">{result.completion.content}</p>
-            </div>
-          ) : (
-            <p>
-              BYOK not executed ({result.completion.mode ?? "unconfigured"}):{" "}
-              {result.completion.error ??
-                "Configure a BYOK key in Settings or copy the prompt above into your coding agent."}
-            </p>
-          )}
-        </div>
+        <PromptCompletionBox completion={result.completion} />
       )}
     </div>
   );

@@ -13,7 +13,7 @@ import { useCallback, useMemo, useState } from "react";
 import { BTN_PORCELAIN_SECONDARY, BTN_PRIMARY, BTN_SECONDARY } from "../../../components/ui";
 import { type StudioContextPromptResponseDto, buildContextPrompt } from "../../../lib";
 import { copyTextToClipboard } from "../studio-state";
-import { PromptContextInputs, PromptPickerButton, PromptResultCard } from "./prompt-drawer-body";
+import { PromptContextInputs, PromptPickerGroup, PromptResultCard } from "./prompt-drawer-body";
 
 const splitLines = (raw: string) =>
   raw
@@ -248,26 +248,24 @@ export function StudioFourPromptsDrawer({
     <Drawer onOpenChange={onOpenChange} open={open} side="right">
       <DrawerBackdrop />
       <DrawerContent
-        className="fixed inset-y-0 right-0 flex w-full max-w-[560px] flex-col border-l border-[#24345e] bg-[#0b1230] text-[#f8fafc]"
+        className="flex h-full w-full max-w-[560px] flex-col border-l border-[#24345e] bg-[#0b1230] text-[#f8fafc]"
         data-testid="four-prompts-drawer"
       >
         <PromptDrawerHeader />
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <div className="rounded-[6px] border border-[#ffc20e]/70 bg-[#111b3e] px-3 py-2 text-[12px] font-semibold text-[#fde047]">
-            Ironclad HITL Rule: &ldquo;{HITL_RULE_TEXT}&rdquo;
+          <div
+            className="space-y-1 rounded-[6px] border border-[#ffc20e]/70 bg-[#111b3e] px-3 py-2 text-[12px]"
+            data-testid="prompt-numeric-qa-warning"
+          >
+            <p className="font-semibold text-[#fde047]">
+              Ironclad HITL Rule: &ldquo;{HITL_RULE_TEXT}&rdquo;
+            </p>
+            <p className="text-[#dbe4f5]">
+              Ch 16 Numeric &amp; Fact QA (~2% / every 50th chart): Verify every number, date, and
+              claim before shipping — your name is on it.
+            </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {AI_PROMPT_TEMPLATES.map((tpl) => (
-              <PromptPickerButton
-                key={tpl.id}
-                id={tpl.id}
-                number={tpl.number}
-                onSelect={s.handleSelectKind}
-                selected={s.selectedKind === tpl.id}
-                title={tpl.title}
-              />
-            ))}
-          </div>
+          <PromptPickerGroup onSelectKind={s.handleSelectKind} selectedKind={s.selectedKind} />
           <PromptPorcelainCard
             activeFirstLine={activeFirstLine}
             hasByokConfigured={hasByokConfigured}

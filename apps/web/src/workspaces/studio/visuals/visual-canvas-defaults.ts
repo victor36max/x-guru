@@ -213,7 +213,7 @@ function defaultTableSpec(watermarkHandle: string): TableChartSpec {
       },
       { cells: ["External links", "In main post", "Auto-split to Reply #1"], tone: "cobalt" },
     ],
-    summaryNote: "Keep 3–4 rows max so every cell stays legible on iOS.",
+    summaryNote: "Keep rows concise so every cell stays legible on iOS.",
   };
 }
 

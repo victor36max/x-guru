@@ -7,13 +7,14 @@ import type {
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   BTN_DANGER_PORCELAIN,
   BTN_PORCELAIN_SECONDARY,
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
 } from "../../../components/ui";
+import { useStableRowKeys } from "./use-stable-row-keys";
 
 function usePriceRowHandlers(
   index: number,
@@ -95,6 +96,7 @@ function usePriceSpecHandlers(
   spec: PriceBreakdownChartSpec,
   onChange: (next: PriceBreakdownChartSpec) => void,
 ) {
+  const { rowKeys, appendRowKey, removeRowKeyAt } = useStableRowKeys(spec.items.length, "price");
   const handleTotalLabel = useCallback(
     (totalLabel: string) => {
       onChange({ ...spec, totalLabel });
@@ -118,11 +120,13 @@ function usePriceSpecHandlers(
   );
   const handleRemove = useCallback(
     (idx: number) => {
+      removeRowKeyAt(idx);
       onChange({ ...spec, items: spec.items.filter((_, i) => i !== idx) });
     },
-    [onChange, spec],
+    [onChange, removeRowKeyAt, spec],
   );
   const handleAdd = useCallback(() => {
+    appendRowKey();
     onChange({
       ...spec,
       items: [
@@ -130,8 +134,8 @@ function usePriceSpecHandlers(
         { label: `Cost item ${String(spec.items.length + 1)}`, amount: 10, formattedValue: "$10" },
       ],
     });
-  }, [onChange, spec]);
-  return { handleTotalLabel, handleTotalVal, handlePatch, handleRemove, handleAdd };
+  }, [appendRowKey, onChange, spec]);
+  return { rowKeys, handleTotalLabel, handleTotalVal, handlePatch, handleRemove, handleAdd };
 }
 
 export function PriceBreakdownEditor({
@@ -167,7 +171,7 @@ export function PriceBreakdownEditor({
       </div>
       {spec.items.map((item, idx) => (
         <PriceRowEditor
-          key={`${item.label}-${item.formattedValue}`}
+          key={h.rowKeys[idx]}
           index={idx}
           item={item}
           onPatch={h.handlePatch}
@@ -189,8 +193,10 @@ function TableRowInput({
   readonly onChangeRow: (idx: number, cells: readonly string[]) => void;
   readonly onRemoveRow: (idx: number) => void;
 }) {
+  const [rawText, setRawText] = useState(() => row.cells.join(" | "));
   const handleText = useCallback(
     (v: string) => {
+      setRawText(v);
       onChangeRow(
         index,
         v.split("|").map((cell) => cell.trim()),
@@ -207,11 +213,7 @@ function TableRowInput({
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>
           Row {String(index + 1)} (pipe-separated)
         </FieldLabel>
-        <Input
-          className={PORCELAIN_INPUT}
-          onValueChange={handleText}
-          value={row.cells.join(" | ")}
-        />
+        <Input className={PORCELAIN_INPUT} onValueChange={handleText} value={rawText} />
       </Field>
       <Button className={BTN_DANGER_PORCELAIN} onClick={handleRemove}>
         Remove
@@ -221,8 +223,11 @@ function TableRowInput({
 }
 
 function useTableSpecHandlers(spec: TableChartSpec, onChange: (next: TableChartSpec) => void) {
+  const { rowKeys, appendRowKey, removeRowKeyAt } = useStableRowKeys(spec.rows.length, "table-row");
+  const [columnsRaw, setColumnsRaw] = useState(() => spec.columns.map((c) => c.label).join(" | "));
   const handleColumns = useCallback(
     (v: string) => {
+      setColumnsRaw(v);
       const labels = v
         .split("|")
         .map((c) => c.trim())
@@ -241,17 +246,19 @@ function useTableSpecHandlers(spec: TableChartSpec, onChange: (next: TableChartS
   );
   const handleRemoveRow = useCallback(
     (idx: number) => {
+      removeRowKeyAt(idx);
       onChange({ ...spec, rows: spec.rows.filter((_, i) => i !== idx) });
     },
-    [onChange, spec],
+    [onChange, removeRowKeyAt, spec],
   );
   const handleAddRow = useCallback(() => {
+    appendRowKey();
     onChange({
       ...spec,
       rows: [...spec.rows, { cells: spec.columns.map((_, i) => `Cell ${String(i + 1)}`) }],
     });
-  }, [onChange, spec]);
-  return { handleColumns, handleRowChange, handleRemoveRow, handleAddRow };
+  }, [appendRowKey, onChange, spec]);
+  return { rowKeys, columnsRaw, handleColumns, handleRowChange, handleRemoveRow, handleAddRow };
 }
 
 export function TableChartEditor({
@@ -267,11 +274,7 @@ export function TableChartEditor({
       <div className="flex items-end justify-between gap-2">
         <Field className="flex-1 space-y-1">
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>Columns (pipe-separated, min 2)</FieldLabel>
-          <Input
-            className={PORCELAIN_INPUT}
-            onValueChange={h.handleColumns}
-            value={spec.columns.map((c) => c.label).join(" | ")}
-          />
+          <Input className={PORCELAIN_INPUT} onValueChange={h.handleColumns} value={h.columnsRaw} />
         </Field>
         <Button className={BTN_PORCELAIN_SECONDARY} onClick={h.handleAddRow}>
           Add Row
@@ -279,7 +282,7 @@ export function TableChartEditor({
       </div>
       {spec.rows.map((row, idx) => (
         <TableRowInput
-          key={`${row.cells.join("-")}-${String(row.cells.length)}`}
+          key={h.rowKeys[idx]}
           index={idx}
           onChangeRow={h.handleRowChange}
           onRemoveRow={h.handleRemoveRow}

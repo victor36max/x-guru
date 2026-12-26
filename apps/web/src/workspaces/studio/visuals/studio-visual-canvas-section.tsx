@@ -54,10 +54,13 @@ export function StudioVisualCanvasSection({
             errorMessage={c.errorMessage}
             exportPending={c.exportPending}
             mobilePreview={c.mobilePreview}
+            numericQaConfirmed={c.numericQaConfirmed}
             onCopySvg={c.handleCopySvg}
             onExportPng={c.handleExportPng}
+            onNumericQaChange={c.handleNumericQaChange}
             onSaveAsset={c.handleSaveAsset}
             onToggleMobile={c.handleToggleMobile}
+            qaReport={c.qaReport}
             savePending={c.savePending}
             spec={c.activeSpec}
             statusMessage={c.statusMessage}

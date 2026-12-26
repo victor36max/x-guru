@@ -10,6 +10,7 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
 } from "../../../components/ui";
+import { useStableRowKeys } from "./use-stable-row-keys";
 
 export { BeforeAfterEditor } from "./visual-before-after-editor";
 
@@ -115,6 +116,7 @@ function useRankingSpecHandlers(
   spec: UnfairRankingChartSpec,
   onChange: (next: UnfairRankingChartSpec) => void,
 ) {
+  const { rowKeys, appendRowKey, removeRowKeyAt } = useStableRowKeys(spec.items.length, "rank");
   const handleMetric = useCallback(
     (metricLabel: string) => {
       onChange({ ...spec, metricLabel });
@@ -132,12 +134,14 @@ function useRankingSpecHandlers(
   );
   const handleRemove = useCallback(
     (idx: number) => {
+      removeRowKeyAt(idx);
       onChange({ ...spec, items: renumberRanking(spec.items, idx) });
     },
-    [onChange, spec],
+    [onChange, removeRowKeyAt, spec],
   );
   const handleAdd = useCallback(() => {
     const rank = spec.items.length + 1;
+    appendRowKey();
     onChange({
       ...spec,
       items: [
@@ -145,8 +149,8 @@ function useRankingSpecHandlers(
         { rank, label: `Ranked item ${String(rank)}`, valueLabel: "50/100", score: 50 },
       ],
     });
-  }, [onChange, spec]);
-  return { handleMetric, handlePatch, handleRemove, handleAdd };
+  }, [appendRowKey, onChange, spec]);
+  return { rowKeys, handleMetric, handlePatch, handleRemove, handleAdd };
 }
 
 export function UnfairRankingEditor({
@@ -174,7 +178,7 @@ export function UnfairRankingEditor({
       </div>
       {spec.items.map((item, idx) => (
         <RankingRowEditor
-          key={`${String(item.rank)}-${item.label}`}
+          key={h.rowKeys[idx]}
           index={idx}
           item={item}
           onPatch={h.handlePatch}

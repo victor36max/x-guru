@@ -64,13 +64,14 @@ function StudioTabBar({
         Story -&gt; Series (9-Step)
       </TabsTab>
       <TabsTab className={TAB_CLASS} value="v2_studio">
-        V2 Breakout{breakoutCount > 0 ? ` (${String(breakoutCount)})` : ""}
+        V2 Breakout
+        {breakoutCount > 0 ? <span className="tnum"> ({String(breakoutCount)})</span> : null}
       </TabsTab>
       <TabsTab className={TAB_CLASS} value="multiplier">
         1-to-5 Multiplier
       </TabsTab>
       <TabsTab className={TAB_CLASS} value="queue">
-        Spacing Queue ({String(queuedCount)})
+        Spacing Queue <span className="tnum">({String(queuedCount)})</span>
       </TabsTab>
     </TabsList>
   );

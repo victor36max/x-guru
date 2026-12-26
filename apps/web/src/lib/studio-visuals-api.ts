@@ -8,14 +8,11 @@ import type {
   StudioContextPromptPayload,
   StudioContextPromptResponseDto,
   SyncRepliesResponseDto,
-  UpdateVisualAssetPayload,
   V2MinePayload,
   V2MineResponseDto,
   VisualAssetDto,
 } from "./studio-visuals-types";
 
-const isVisualAssetsList = (v: unknown): v is { readonly assets: readonly VisualAssetDto[] } =>
-  hasAllKeys(v, ["assets"]);
 const isSingleVisualAsset = (v: unknown): v is { readonly asset: VisualAssetDto } =>
   hasAllKeys(v, ["asset"]);
 const isV2MineRes = (v: unknown): v is V2MineResponseDto =>
@@ -28,20 +25,11 @@ const isV2MineRes = (v: unknown): v is V2MineResponseDto =>
     "suggestedBridgeReply",
     "promptText",
   ]);
-const isLinkMinesRes = (v: unknown): v is { readonly mines: readonly unknown[] } =>
-  hasAllKeys(v, ["mines"]);
 const isSyncRepliesRes = (v: unknown): v is SyncRepliesResponseDto => hasAllKeys(v, ["ok", "mode"]);
 const isMultiplyRes = (v: unknown): v is MultiplyIdeaResponseDto => hasAllKeys(v, ["pivots"]);
 const isSelfQuoteDueRes = (v: unknown): v is SelfQuoteDueResponseDto => hasAllKeys(v, ["posts"]);
 const isContextPromptRes = (v: unknown): v is StudioContextPromptResponseDto =>
   hasAllKeys(v, ["pack"]);
-
-export function fetchVisualAssets(
-  postId?: string,
-): Promise<{ readonly assets: readonly VisualAssetDto[] }> {
-  const query = postId === undefined ? "" : `?postId=${encodeURIComponent(postId)}`;
-  return requestJson(`/api/studio/visual-assets${query}`, isVisualAssetsList);
-}
 
 export function createVisualAsset(
   payload: CreateVisualAssetPayload,
@@ -52,39 +40,11 @@ export function createVisualAsset(
   });
 }
 
-export function patchVisualAsset(
-  assetId: string,
-  payload: UpdateVisualAssetPayload,
-): Promise<{ readonly asset: VisualAssetDto }> {
-  return requestJson(
-    `/api/studio/visual-assets/${encodeURIComponent(assetId)}`,
-    isSingleVisualAsset,
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
 export function mineV2PostComments(payload: V2MinePayload): Promise<V2MineResponseDto> {
   return requestJson("/api/studio/v2/mine", isV2MineRes, {
     method: "POST",
     body: JSON.stringify(payload),
   });
-}
-
-export function linkV2CommentMines(
-  sourcePostId: string,
-  v2PostId: string,
-): Promise<{ readonly mines: readonly unknown[] }> {
-  return requestJson(
-    `/api/posts/${encodeURIComponent(sourcePostId)}/comment-mines/link-v2`,
-    isLinkMinesRes,
-    {
-      method: "POST",
-      body: JSON.stringify({ v2PostId }),
-    },
-  );
 }
 
 export function syncPostRepliesFromX(

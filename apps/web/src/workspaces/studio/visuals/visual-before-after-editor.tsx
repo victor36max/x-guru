@@ -2,13 +2,14 @@ import type { BeforeAfterChartSpec, BeforeAfterPanel } from "@x-guru/charts";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { FIELD_LABEL_PORCELAIN, PORCELAIN_INPUT, PORCELAIN_TEXTAREA } from "../../../components/ui";
 
 function useBeforeAfterSideHandlers(
   panel: BeforeAfterPanel,
   onChange: (next: BeforeAfterPanel) => void,
 ) {
+  const [pointsRaw, setPointsRaw] = useState(() => panel.points.join("\n"));
   const handleDate = useCallback(
     (date: string) => {
       onChange({ ...panel, date });
@@ -23,6 +24,7 @@ function useBeforeAfterSideHandlers(
   );
   const handlePoints = useCallback(
     (v: string) => {
+      setPointsRaw(v);
       onChange({
         ...panel,
         points: v
@@ -33,7 +35,7 @@ function useBeforeAfterSideHandlers(
     },
     [onChange, panel],
   );
-  return { handleDate, handleHeadline, handlePoints };
+  return { pointsRaw, handleDate, handleHeadline, handlePoints };
 }
 
 function BeforeAfterSideEditor({
@@ -68,7 +70,7 @@ function BeforeAfterSideEditor({
         <Textarea
           className={`${PORCELAIN_TEXTAREA} min-h-[72px]`}
           onValueChange={h.handlePoints}
-          value={panel.points.join("\n")}
+          value={h.pointsRaw}
         />
       </Field>
     </div>

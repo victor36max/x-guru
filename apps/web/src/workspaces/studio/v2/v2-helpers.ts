@@ -82,13 +82,15 @@ export function formatElapsedCountdown(elapsedHours: number): {
   readonly statusTone: "green" | "amber" | "scarlet";
 } {
   const safeHours = Math.max(0, elapsedHours);
-  const wholeHours = Math.floor(safeHours);
-  const mins = Math.floor((safeHours - wholeHours) * 60);
+  const totalElapsedMins = Math.floor(safeHours * 60 + 1e-9);
+  const wholeHours = Math.floor(totalElapsedMins / 60);
+  const mins = totalElapsedMins % 60;
   const elapsedLabel = `${String(wholeHours)}h ${String(mins).padStart(2, "0")}m since V1`;
 
   const remSameDay = Math.max(0, V2_SAME_DAY_WINDOW_HOURS - safeHours);
-  const remSdH = Math.floor(remSameDay);
-  const remSdM = Math.floor((remSameDay - remSdH) * 60);
+  const remSameDayMins = Math.floor(remSameDay * 60 + 1e-9);
+  const remSdH = Math.floor(remSameDayMins / 60);
+  const remSdM = remSameDayMins % 60;
   const sameDayRemainingLabel =
     remSameDay > 0
       ? `${String(remSdH)}h ${String(remSdM).padStart(2, "0")}m left in 24h same-day window`

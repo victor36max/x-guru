@@ -152,8 +152,11 @@ export function StudioMultiplierSection({
       <MultiplierFormCard ctrl={ctrl} />
       <DelayedSelfQuoteSection
         candidates={ctrl.selfQuoteCandidates}
+        isError={ctrl.selfQuoteError}
+        isLoading={ctrl.selfQuoteLoading}
         nowMs={nowMs}
         onDraftSelfQuote={ctrl.handleDraftSelfQuote}
+        onRetry={ctrl.handleRetrySelfQuote}
       />
     </div>
   );

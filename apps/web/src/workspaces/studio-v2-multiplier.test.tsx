@@ -147,9 +147,13 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (BYOK)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /Ch 16 · 4-Prompt Drawer/iu }));
     expect(await screen.findByTestId("four-prompts-drawer")).toBeTruthy();
+    expect(screen.getByTestId("prompt-numeric-qa-warning").textContent).toContain("50th chart");
     expect(getActiveAgentEntries(agent).every((e) => Boolean(e.label))).toBe(true);
 
     fireEvent.click(screen.getByTestId("prompt-tab-finding_argument"));
+    expect(screen.getByTestId("prompt-tab-finding_argument").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
     setFieldValue(screen.getByLabelText(/Popular Posts & Replies/iu), "Post 1 about SQLite");
     fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
     expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
@@ -161,6 +165,7 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (BYOK)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Run via BYOK LLM/iu }));
     expect(await screen.findByTestId("prompt-byok-completion")).toBeTruthy();
     expect(screen.getByTestId("prompt-byok-completion").textContent).toContain("grok");
+    expect(screen.getByTestId("prompt-byok-qa-reminder").textContent).toContain("50th chart");
     fireEvent.click(screen.getByRole("button", { name: /Close 4-Prompt Drawer/iu }));
   });
 });

@@ -155,6 +155,28 @@ function useMultiplierSelectionHandlers(
   return { handleSelectSource, handleShapeChange, handleGenerate };
 }
 
+function useSelfQuoteDueCandidates(publishedPosts: readonly PostDto[], nowMs: number) {
+  const selfQuoteDueQuery = useQuery({
+    queryKey: queryKeys.selfQuoteDue,
+    queryFn: fetchSelfQuoteDuePosts,
+    staleTime: 30_000,
+  });
+  const { refetch } = selfQuoteDueQuery;
+  const handleRetrySelfQuote = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const selfQuoteCandidates = useMemo(
+    () => mergeSelfQuoteCandidates(selfQuoteDueQuery.data?.posts ?? [], publishedPosts, nowMs),
+    [nowMs, publishedPosts, selfQuoteDueQuery.data?.posts],
+  );
+  return {
+    selfQuoteCandidates,
+    selfQuoteLoading: selfQuoteDueQuery.isLoading,
+    selfQuoteError: selfQuoteDueQuery.isError,
+    handleRetrySelfQuote,
+  };
+}
+
 export function useMultiplierController(
   allPosts: readonly PostDto[],
   currentDraftBody: string,
@@ -165,11 +187,7 @@ export function useMultiplierController(
     () => allPosts.filter((p) => p.status === "published"),
     [allPosts],
   );
-  const selfQuoteDueQuery = useQuery({
-    queryKey: queryKeys.selfQuoteDue,
-    queryFn: fetchSelfQuoteDuePosts,
-    staleTime: 30_000,
-  });
+  const selfQuote = useSelfQuoteDueCandidates(publishedPosts, nowMs);
   const f = useMultiplierFields(currentDraftBody);
   const multiplyMutation = useMutation({
     mutationFn: () =>
@@ -192,15 +210,11 @@ export function useMultiplierController(
   });
   const sel = useMultiplierSelectionHandlers(f, publishedPosts, multiplyMutation.mutate);
   const drafts = useMultiplierDraftHandlers(f.bestComment, f.sourcePostId, onLoadDerivative);
-  const selfQuoteCandidates = useMemo(
-    () => mergeSelfQuoteCandidates(selfQuoteDueQuery.data?.posts ?? [], publishedPosts, nowMs),
-    [nowMs, publishedPosts, selfQuoteDueQuery.data?.posts],
-  );
   return {
     publishedPosts,
     ...f,
     pending: multiplyMutation.isPending,
-    selfQuoteCandidates,
+    ...selfQuote,
     ...sel,
     ...drafts,
   };

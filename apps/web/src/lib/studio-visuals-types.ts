@@ -36,16 +36,6 @@ export interface CreateVisualAssetPayload {
   readonly numericQaVerified?: boolean;
 }
 
-export interface UpdateVisualAssetPayload {
-  readonly postId?: string | null;
-  readonly title?: string;
-  readonly specJson?: VisualAssetSpec;
-  readonly watermarkHandle?: string;
-  readonly disclaimerText?: string;
-  readonly carouselSlideOrder?: number;
-  readonly numericQaVerified?: boolean;
-}
-
 export interface V2CommentInputDto {
   readonly authorHandle?: string;
   readonly text: string;

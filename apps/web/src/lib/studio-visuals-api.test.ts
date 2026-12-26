@@ -26,11 +26,8 @@ import {
   buildContextPrompt,
   createVisualAsset,
   fetchSelfQuoteDuePosts,
-  fetchVisualAssets,
-  linkV2CommentMines,
   mineV2PostComments,
   multiplyIdea,
-  patchVisualAsset,
   syncPostRepliesFromX,
 } from "./studio-visuals-api";
 
@@ -89,10 +86,6 @@ describe("studio-visuals-api client (assets & V2)", () => {
 
   it("calls visual assets and V2 comment mining endpoints", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    fetchMock.mockResolvedValueOnce(jsonResponse({ assets: [] }));
-    await expect(fetchVisualAssets("post-1")).resolves.toStrictEqual({ assets: [] });
-    fetchMock.mockResolvedValueOnce(jsonResponse({ assets: [] }));
-    await expect(fetchVisualAssets()).resolves.toStrictEqual({ assets: [] });
     fetchMock.mockResolvedValueOnce(jsonResponse({ asset: { id: "v1" } }, 201));
     await expect(
       createVisualAsset({
@@ -102,10 +95,6 @@ describe("studio-visuals-api client (assets & V2)", () => {
         watermarkHandle: "@dev",
       }),
     ).resolves.toMatchObject({ asset: { id: "v1" } });
-    fetchMock.mockResolvedValueOnce(jsonResponse({ asset: { id: "v1", title: "Updated" } }));
-    await expect(patchVisualAsset("v1", { title: "Updated" })).resolves.toMatchObject({
-      asset: { title: "Updated" },
-    });
     fetchMock.mockResolvedValueOnce(
       jsonResponse({
         totalComments: 1,
@@ -128,10 +117,8 @@ describe("studio-visuals-api client (sync, multiplier, prompts)", () => {
     vi.restoreAllMocks();
   });
 
-  it("calls link-v2, reply sync, multiplier, self-quote, and prompt endpoints", async () => {
+  it("calls reply sync, multiplier, self-quote, and prompt endpoints", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
-    fetchMock.mockResolvedValueOnce(jsonResponse({ mines: [] }));
-    await expect(linkV2CommentMines("p1", "p2")).resolves.toStrictEqual({ mines: [] });
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true, mode: "live", data: [] }));
     await expect(syncPostRepliesFromX("12345")).resolves.toMatchObject({ ok: true });

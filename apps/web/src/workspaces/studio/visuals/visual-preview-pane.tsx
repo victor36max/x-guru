@@ -1,12 +1,7 @@
-import {
-  CHART_DIMENSION_PX,
-  type ChartQaReport,
-  type ChartSpec,
-  validateChartSpec,
-} from "@x-guru/charts";
+import { CHART_DIMENSION_PX, type ChartQaReport, type ChartSpec } from "@x-guru/charts";
 import { Button } from "@ui-sdk/react/button";
 import { useMemo } from "react";
-import { BTN_PRIMARY, BTN_SECONDARY, ENAMEL_CARD } from "../../../components/ui";
+import { BTN_PRIMARY, BTN_SECONDARY, CheckboxField, ENAMEL_CARD } from "../../../components/ui";
 
 function PreviewStageFrame({
   svgDataUrl,
@@ -103,9 +98,18 @@ function PreviewActionBar(props: {
   );
 }
 
-function PreviewQaSummary({ qaReport }: { readonly qaReport: ChartQaReport }) {
+function PreviewQaSummary({
+  qaReport,
+  numericQaConfirmed,
+  onNumericQaChange,
+}: {
+  readonly qaReport: ChartQaReport;
+  readonly numericQaConfirmed: boolean;
+  readonly onNumericQaChange: (checked: boolean | "indeterminate") => void;
+}) {
+  const numericCount = qaReport.numericItems.length;
   return (
-    <div className="space-y-1.5 rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px]">
+    <div className="space-y-2 rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-bold text-[#f8fafc]">Chart QA &amp; Numeric Audit</span>
         <span
@@ -113,8 +117,8 @@ function PreviewQaSummary({ qaReport }: { readonly qaReport: ChartQaReport }) {
             qaReport.ok ? "tnum font-bold text-[#86efac]" : "tnum font-bold text-[#fcc2c7]"
           }
         >
-          {qaReport.ok ? "Ready · 2000×2000" : "Fix Errors"} ·{" "}
-          {String(qaReport.numericItems.length)} numbers detected
+          {qaReport.ok ? "Ready · 2000×2000" : "Fix Errors"} · {String(numericCount)} numbers
+          detected
         </span>
       </div>
       {qaReport.issues.length === 0 ? (
@@ -131,6 +135,16 @@ function PreviewQaSummary({ qaReport }: { readonly qaReport: ChartQaReport }) {
           ))}
         </ul>
       )}
+      {numericCount > 0 ? (
+        <CheckboxField
+          checked={numericQaConfirmed}
+          className="flex items-start gap-2.5 rounded-[6px] border border-[#ffc20e]/60 bg-[#111b3e] p-2.5"
+          description='~2% ("every 50th chart") numeric error rule — check every number, date, and label because your name is on it.'
+          label={`Verify all ${String(numericCount)} numeric item(s) before shipping (Ch 16)`}
+          onCheckedChange={onNumericQaChange}
+          surface="enamel"
+        />
+      ) : null}
     </div>
   );
 }
@@ -138,6 +152,9 @@ function PreviewQaSummary({ qaReport }: { readonly qaReport: ChartQaReport }) {
 export interface VisualPreviewPaneProps {
   readonly svg: string;
   readonly spec: ChartSpec;
+  readonly qaReport: ChartQaReport;
+  readonly numericQaConfirmed: boolean;
+  readonly onNumericQaChange: (checked: boolean | "indeterminate") => void;
   readonly mobilePreview: boolean;
   readonly onToggleMobile: () => void;
   readonly onExportPng: () => void;
@@ -150,7 +167,7 @@ export interface VisualPreviewPaneProps {
 }
 
 export function VisualPreviewPane(props: VisualPreviewPaneProps) {
-  const qaReport = useMemo(() => validateChartSpec(props.spec), [props.spec]);
+  const { qaReport } = props;
   const svgDataUrl = useMemo(
     () => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(props.svg)}`,
     [props.svg],
@@ -187,7 +204,11 @@ export function VisualPreviewPane(props: VisualPreviewPaneProps) {
         savePending={props.savePending}
         statusMessage={props.statusMessage}
       />
-      <PreviewQaSummary qaReport={qaReport} />
+      <PreviewQaSummary
+        numericQaConfirmed={props.numericQaConfirmed}
+        onNumericQaChange={props.onNumericQaChange}
+        qaReport={qaReport}
+      />
     </div>
   );
 }

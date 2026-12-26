@@ -16,6 +16,7 @@ import {
   createByokAdapter,
   isByokProviderId,
   mineV2Comments,
+  validateByokBaseUrl,
 } from "./index.js";
 
 const dbHarness = createTestDbHarness("xguru-ai-test-");
@@ -160,10 +161,10 @@ describe("BYOK LLM adapter across 4 providers", () => {
   });
 });
 
-describe("BYOK LLM HTTP error mapping", () => {
-  it("maps non-2xx responses cleanly", async () => {
+describe("BYOK LLM HTTP error & baseUrl SSRF guard", () => {
+  it("maps non-2xx responses cleanly and blocks untrusted baseUrl exfiltration", async () => {
     const dir = makeTempDir();
-    saveLocalCredentials({ byok: { claudeApiKey: "k-c" } }, { dataDir: dir });
+    saveLocalCredentials({ byok: { claudeApiKey: "k-c", openaiApiKey: "k-o" } }, { dataDir: dir });
     const errAdapter = createByokAdapter({
       dataDir: dir,
       env: {},
@@ -175,6 +176,27 @@ describe("BYOK LLM HTTP error mapping", () => {
         messages: [{ role: "user", content: "hi" }],
       }),
     ).toMatchObject({ ok: false, mode: "http_error", statusCode: 429 });
+
+    const fetchSpy = vi.fn<typeof fetch>(() => {
+      throw new Error("Must never send stored API keys to untrusted baseUrl");
+    });
+    const guardAdapter = createByokAdapter({ dataDir: dir, env: {}, fetchFn: fetchSpy });
+    expect(
+      await guardAdapter.complete({
+        provider: "openai",
+        baseUrl: "https://evil.example/v1",
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    ).toMatchObject({ ok: false, mode: "invalid_base_url" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    expect(validateByokBaseUrl("openai", "http://api.openai.com/v1").ok).toBe(false);
+    expect(validateByokBaseUrl("openai", "https://user:pass@api.openai.com/v1").ok).toBe(false);
+    expect(validateByokBaseUrl("openai", "not-a-url").ok).toBe(false);
+    expect(validateByokBaseUrl("openai", "https://api.openai.com/v1/")).toStrictEqual({
+      ok: true,
+      baseUrl: "https://api.openai.com/v1",
+    });
   });
 });
 

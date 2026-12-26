@@ -23,6 +23,18 @@ import {
   parseNullableEnum,
 } from "../http-utils.js";
 
+export interface CreatePostRequest extends CreateScratchPostInput {
+  readonly autoSplitLinks?: boolean;
+}
+
+export interface UpsertHooksRequest {
+  readonly candidates: readonly HookCandidateInput[];
+}
+
+export interface LinkCommentMinesV2Request {
+  readonly v2PostId: string;
+}
+
 export function parsePostStatusFilter(raw: string | undefined) {
   return parseEnum(raw, POST_STATUSES, "post status");
 }
@@ -76,6 +88,7 @@ export function buildUpdatePostInput(body: Record<string, unknown>): UpdatePostI
     starterId: asNullableString(body, "starterId"),
     seriesName: asNullableString(body, "seriesName"),
     seriesPart: body["seriesPart"] === null ? null : asOptNumber(body, "seriesPart"),
+    v2BridgeReplyId: asNullableString(body, "v2BridgeReplyId"),
     rawDraft: asOptString(body, "rawDraft"),
     body: asOptString(body, "body"),
     seededFirstComment: asNullableString(body, "seededFirstComment"),

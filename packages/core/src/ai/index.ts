@@ -9,7 +9,9 @@ export {
   BYOK_PROVIDERS,
   createByokAdapter,
   isByokProviderId,
+  validateByokBaseUrl,
   type ByokAdapter,
+  type ByokBaseUrlValidation,
   type CreateByokAdapterOptions,
 } from "./byok.js";
 export {

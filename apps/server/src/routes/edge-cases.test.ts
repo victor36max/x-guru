@@ -130,3 +130,94 @@ describe("Studio BYOK fallback & lab dual-engine batches", () => {
     expect((await rt.app.request("/api/lab/batches")).status).toBe(200);
   });
 });
+
+describe("Studio tools & profile BYOK baseUrl validation", () => {
+  it("covers hooks/sendability/multiply defaults and valid/invalid profile BYOK config", async () => {
+    const rt = createLazyRuntime();
+    const okCfg = {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      baseUrl: "https://api.openai.com/v1",
+    };
+    expect(
+      (await rt.app.request(jsonReq("/api/profile", "PATCH", { byokLlmConfigJson: okCfg }))).status,
+    ).toBe(200);
+    expect(
+      (
+        await rt.app.request(
+          jsonReq("/api/profile", "PATCH", {
+            byokLlmConfigJson: { provider: "unknown", model: "x" },
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await rt.app.request(jsonReq("/api/studio/hooks/check", "POST", { line1: "Short hook" })))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await rt.app.request(
+          jsonReq("/api/studio/sendability", "POST", {
+            recipient: "a nurse",
+            reason: "she works 12-hour night shifts",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect((await rt.app.request(jsonReq("/api/studio/multiply", "POST", {}))).status).toBe(400);
+    const p = rt.ctx
+      .getDb()
+      .repos.posts.createScratchPost({ shape: "list", body: "SQLite WAL\nSimple notes." });
+    expect(
+      (await rt.app.request(jsonReq("/api/studio/multiply", "POST", { sourcePostId: p.id })))
+        .status,
+    ).toBe(200);
+  });
+});
+
+describe("Visual assets validation & lab defaults", () => {
+  it("validates visual asset specs and covers stall/matrix empty defaults", async () => {
+    const rt = createLazyRuntime();
+    const bad1 = { templateType: "table", title: "B", watermarkHandle: "@d", specJson: "bad" };
+    const bad2 = {
+      templateType: "table",
+      title: "B2",
+      watermarkHandle: "@d",
+      specJson: { items: "bad" },
+    };
+    const okSpec = {
+      templateType: "table",
+      title: "Costs",
+      watermarkHandle: "@demo",
+      specJson: { subtitle: "2026", items: ["x", { col: "AWS", cost: 480, note: null }] },
+    };
+    expect((await rt.app.request(jsonReq("/api/studio/visual-assets", "POST", bad1))).status).toBe(
+      400,
+    );
+    expect((await rt.app.request(jsonReq("/api/studio/visual-assets", "POST", bad2))).status).toBe(
+      400,
+    );
+    expect(
+      (await rt.app.request(jsonReq("/api/studio/visual-assets/missing", "PATCH", { title: "X" })))
+        .status,
+    ).toBe(404);
+    expect(
+      (await rt.app.request(jsonReq("/api/studio/visual-assets", "POST", okSpec))).status,
+    ).toBe(201);
+    expect(
+      (await rt.app.request(jsonReq("/api/lab/stall-diagnosis", "POST", { lockedShape: "table" })))
+        .status,
+    ).toBe(200);
+    expect((await rt.app.request(jsonReq("/api/lab/matrix/evaluate", "POST", {}))).status).toBe(
+      200,
+    );
+    const mixed = {
+      topics: ["A"],
+      posts: ["bad", { id: "1", topic: "A", shape: "list", views: 100 }],
+    };
+    expect((await rt.app.request(jsonReq("/api/lab/matrix/evaluate", "POST", mixed))).status).toBe(
+      200,
+    );
+  });
+});

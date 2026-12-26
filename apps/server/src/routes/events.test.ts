@@ -81,6 +81,25 @@ describe("SSE snapshot & breakout alert events", () => {
     const sseText = await sseRes.text();
     expect(sseText).toContain("event: connected");
     expect(sseText).toContain(fresh.id);
+    expect(ctx.eventBus.subscriberCount()).toBe(0);
+  });
+});
+
+describe("SSE disconnect cleanup", () => {
+  it("unsubscribes cleanly when client aborts a live SSE stream", async () => {
+    const { app, ctx } = createTestEnv(0);
+    const ac = new AbortController();
+    const liveRes = await app.request(
+      new Request("http://localhost/api/events/stream", { signal: ac.signal }),
+    );
+    const reader = liveRes.body?.getReader();
+    expect(reader).toBeDefined();
+    await reader!.read();
+    expect(ctx.eventBus.subscriberCount()).toBe(1);
+    ac.abort();
+    await reader!.cancel();
+    await delayMs(20);
+    expect(ctx.eventBus.subscriberCount()).toBe(0);
   });
 });
 

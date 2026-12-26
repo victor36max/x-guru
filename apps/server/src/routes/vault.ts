@@ -1,75 +1,112 @@
 import { evaluateProfileMatch, validateFourLineIntro } from "@x-guru/core";
 import { LIFE_INTERVIEW_STARTER_QUESTIONS, LIFE_INTERVIEW_VERBATIM_PROMPT } from "@x-guru/core/ai";
+import type {
+  CreateInterviewSessionInput,
+  CreateIntroVersionInput,
+  CreateStoryInput,
+  UpdateIntroMetricsInput,
+  UpdateStoryInput,
+} from "@x-guru/core/db";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
 import {
-  ValidationError,
   asNullableString,
   asOptBoolean,
   asOptNumber,
   asOptString,
+  asQueryString,
   asRequiredString,
   handleRouteError,
-  readJsonRecord,
+  jsonValidator,
+  parseRequiredEnum,
+  queryValidator,
 } from "../http-utils.js";
 
-function appendInterviewTurnFromBody(
-  ctx: ServerContext,
-  id: string,
-  body: Record<string, unknown>,
-) {
-  const role = asRequiredString(body, "role");
-  if (role !== "interviewer" && role !== "creator") {
-    throw new ValidationError('role must be "interviewer" or "creator".');
-  }
-  const session = ctx.getDb().repos.vault.appendInterviewTurn(id, {
-    role,
+const INTERVIEW_ROLES = ["interviewer", "creator"] as const;
+
+export interface AppendInterviewTurnRequest {
+  readonly role: "interviewer" | "creator";
+  readonly rawText: string;
+  readonly sharpenedEnglish?: string;
+  readonly languageHint?: string;
+}
+
+export interface ProfileAuditRequest {
+  readonly faceBiggerThanBackground?: boolean;
+  readonly readerBenefitBio?: boolean;
+  readonly pinnedFourLines?: boolean;
+  readonly topFivePostsMatch?: boolean;
+  readonly bioText?: string;
+}
+
+function parseCreateInterview(body: Record<string, unknown>): CreateInterviewSessionInput {
+  return {
+    title: asRequiredString(body, "title"),
+    sourceLanguage: asOptString(body, "sourceLanguage"),
+    starterQuestionIndex: asOptNumber(body, "starterQuestionIndex") ?? null,
+  };
+}
+
+function parseInterviewTurn(body: Record<string, unknown>): AppendInterviewTurnRequest {
+  return {
+    role: parseRequiredEnum(asRequiredString(body, "role"), INTERVIEW_ROLES, "role"),
     rawText: asRequiredString(body, "rawText"),
     sharpenedEnglish: asOptString(body, "sharpenedEnglish"),
     languageHint: asOptString(body, "languageHint"),
-  });
-  ctx.emitMutation("interview_sessions", "turn", session.id);
-  return session;
+  };
 }
 
-function createIntroFromBody(ctx: ServerContext, body: Record<string, unknown>) {
-  const line1Number = asRequiredString(body, "line1Number");
-  const line2Role = asRequiredString(body, "line2Role");
-  const line3Splinter = asRequiredString(body, "line3Splinter");
-  const line4Who = asRequiredString(body, "line4Who");
-  const validation = validateFourLineIntro({
-    line1: line1Number,
-    line2: line2Role,
-    line3: line3Splinter,
-    line4: line4Who,
-  });
-  const intro = ctx.getDb().repos.vault.createIntroVersion({
-    line1Number,
-    line2Role,
-    line3Splinter,
-    line4Who,
+function parseCreateStory(body: Record<string, unknown>): CreateStoryInput {
+  return {
+    interviewSessionId: asNullableString(body, "interviewSessionId"),
+    topicPillarId: asNullableString(body, "topicPillarId"),
+    title: asRequiredString(body, "title"),
+    rawNote: asRequiredString(body, "rawNote"),
+    sharpDetail: asRequiredString(body, "sharpDetail"),
+    onlyIKnowFact: asRequiredString(body, "onlyIKnowFact"),
+  };
+}
+
+function parseUpdateStory(body: Record<string, unknown>): UpdateStoryInput {
+  return {
+    topicPillarId: asNullableString(body, "topicPillarId"),
+    title: asOptString(body, "title"),
+    rawNote: asOptString(body, "rawNote"),
+    sharpDetail: asOptString(body, "sharpDetail"),
+    onlyIKnowFact: asOptString(body, "onlyIKnowFact"),
+  };
+}
+
+function parseCreateIntro(body: Record<string, unknown>): CreateIntroVersionInput {
+  return {
+    line1Number: asRequiredString(body, "line1Number"),
+    line2Role: asRequiredString(body, "line2Role"),
+    line3Splinter: asRequiredString(body, "line3Splinter"),
+    line4Who: asRequiredString(body, "line4Who"),
     durationSec: asOptNumber(body, "durationSec") ?? 0,
     xPostId: asNullableString(body, "xPostId"),
     isPinned: asOptBoolean(body, "isPinned"),
-  });
-  ctx.emitMutation("intro_versions", "create", intro.id);
-  return { intro, validation };
+  };
 }
 
-function runProfileAudit(ctx: ServerContext, body: Record<string, unknown>) {
-  const profile = ctx.getDb().repos.profile.getOrCreateProfile();
-  const pinned = ctx.getDb().repos.vault.getPinnedIntro();
-  const bioText = asOptString(body, "bioText") ?? profile.bio;
-  return evaluateProfileMatch({
-    faceBiggerThanBackground:
-      asOptBoolean(body, "faceBiggerThanBackground") ?? profile.avatarPath !== null,
-    readerBenefitBio: asOptBoolean(body, "readerBenefitBio") ?? bioText.trim().length > 0,
-    pinnedFourLines:
-      asOptBoolean(body, "pinnedFourLines") ??
-      (pinned !== undefined || profile.pinnedPostId !== null),
-    topFivePostsMatch: asOptBoolean(body, "topFivePostsMatch") ?? true,
-    bioText,
-  });
+function parseIntroMetrics(body: Record<string, unknown>): UpdateIntroMetricsInput {
+  return {
+    xPostId: asNullableString(body, "xPostId"),
+    views: asOptNumber(body, "views"),
+    replies: asOptNumber(body, "replies"),
+    bookmarks: asOptNumber(body, "bookmarks"),
+    followsGained: asOptNumber(body, "followsGained"),
+  };
+}
+
+function parseProfileAudit(body: Record<string, unknown>): ProfileAuditRequest {
+  return {
+    faceBiggerThanBackground: asOptBoolean(body, "faceBiggerThanBackground"),
+    readerBenefitBio: asOptBoolean(body, "readerBenefitBio"),
+    pinnedFourLines: asOptBoolean(body, "pinnedFourLines"),
+    topFivePostsMatch: asOptBoolean(body, "topFivePostsMatch"),
+    bioText: asOptString(body, "bioText"),
+  };
 }
 
 function createInterviewRoutes(ctx: ServerContext) {
@@ -84,30 +121,30 @@ function createInterviewRoutes(ctx: ServerContext) {
         200,
       ),
     )
-    .post("/interviews", async (c) => {
+    .post("/interviews", jsonValidator<CreateInterviewSessionInput>(parseCreateInterview), (c) => {
       try {
-        const body = await readJsonRecord(c);
-        const session = ctx.getDb().repos.vault.createInterviewSession({
-          title: asRequiredString(body, "title"),
-          sourceLanguage: asOptString(body, "sourceLanguage"),
-          starterQuestionIndex: asOptNumber(body, "starterQuestionIndex") ?? null,
-        });
+        const session = ctx.getDb().repos.vault.createInterviewSession(c.req.valid("json"));
         ctx.emitMutation("interview_sessions", "create", session.id);
         return c.json({ session }, 201);
       } catch (error) {
         return handleRouteError(c, error);
       }
     })
-    .post("/interviews/:id/turns", async (c) => {
-      try {
-        return c.json(
-          { session: appendInterviewTurnFromBody(ctx, c.req.param("id"), await readJsonRecord(c)) },
-          200,
-        );
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
+    .post(
+      "/interviews/:id/turns",
+      jsonValidator<AppendInterviewTurnRequest>(parseInterviewTurn),
+      (c) => {
+        try {
+          const session = ctx
+            .getDb()
+            .repos.vault.appendInterviewTurn(c.req.param("id"), c.req.valid("json"));
+          ctx.emitMutation("interview_sessions", "turn", session.id);
+          return c.json({ session }, 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
     .post("/interviews/:id/complete", (c) => {
       try {
         const session = ctx.getDb().repos.vault.completeInterviewSession(c.req.param("id"));
@@ -121,29 +158,35 @@ function createInterviewRoutes(ctx: ServerContext) {
 
 function createStoryRoutes(ctx: ServerContext) {
   return new Hono()
-    .get("/stories", (c) =>
-      c.json(
-        {
-          stories: ctx
-            .getDb()
-            .repos.vault.listStories({ topicPillarId: c.req.query("topicPillarId") }),
-        },
-        200,
-      ),
+    .get(
+      "/stories",
+      queryValidator((q): { readonly topicPillarId?: string } => ({
+        topicPillarId: asQueryString(q, "topicPillarId"),
+      })),
+      (c) =>
+        c.json(
+          {
+            stories: ctx
+              .getDb()
+              .repos.vault.listStories({ topicPillarId: c.req.valid("query").topicPillarId }),
+          },
+          200,
+        ),
     )
-    .post("/stories", async (c) => {
+    .post("/stories", jsonValidator<CreateStoryInput>(parseCreateStory), (c) => {
       try {
-        const body = await readJsonRecord(c);
-        const story = ctx.getDb().repos.vault.createStory({
-          interviewSessionId: asNullableString(body, "interviewSessionId"),
-          topicPillarId: asNullableString(body, "topicPillarId"),
-          title: asRequiredString(body, "title"),
-          rawNote: asRequiredString(body, "rawNote"),
-          sharpDetail: asRequiredString(body, "sharpDetail"),
-          onlyIKnowFact: asRequiredString(body, "onlyIKnowFact"),
-        });
+        const story = ctx.getDb().repos.vault.createStory(c.req.valid("json"));
         ctx.emitMutation("story_bank", "create", story.id);
         return c.json({ story }, 201);
+      } catch (error) {
+        return handleRouteError(c, error);
+      }
+    })
+    .patch("/stories/:id", jsonValidator<UpdateStoryInput>(parseUpdateStory), (c) => {
+      try {
+        const story = ctx.getDb().repos.vault.updateStory(c.req.param("id"), c.req.valid("json"));
+        ctx.emitMutation("story_bank", "update", story.id);
+        return c.json({ story }, 200);
       } catch (error) {
         return handleRouteError(c, error);
       }
@@ -158,10 +201,20 @@ function createStoryRoutes(ctx: ServerContext) {
     });
 }
 
-export function createVaultRoutes(ctx: ServerContext) {
+function createIntroVersionWithValidation(ctx: ServerContext, input: CreateIntroVersionInput) {
+  const validation = validateFourLineIntro({
+    line1: input.line1Number,
+    line2: input.line2Role,
+    line3: input.line3Splinter,
+    line4: input.line4Who,
+  });
+  const intro = ctx.getDb().repos.vault.createIntroVersion(input);
+  ctx.emitMutation("intro_versions", "create", intro.id);
+  return { intro, validation };
+}
+
+function createIntroRoutes(ctx: ServerContext) {
   return new Hono()
-    .route("/", createInterviewRoutes(ctx))
-    .route("/", createStoryRoutes(ctx))
     .get("/intros", (c) => {
       const db = ctx.getDb();
       return c.json(
@@ -172,9 +225,9 @@ export function createVaultRoutes(ctx: ServerContext) {
         200,
       );
     })
-    .post("/intros", async (c) => {
+    .post("/intros", jsonValidator<CreateIntroVersionInput>(parseCreateIntro), (c) => {
       try {
-        return c.json(createIntroFromBody(ctx, await readJsonRecord(c)), 201);
+        return c.json(createIntroVersionWithValidation(ctx, c.req.valid("json")), 201);
       } catch (error) {
         return handleRouteError(c, error);
       }
@@ -188,11 +241,51 @@ export function createVaultRoutes(ctx: ServerContext) {
         return handleRouteError(c, error);
       }
     })
-    .post("/profile-audit", async (c) => {
-      try {
-        return c.json(runProfileAudit(ctx, await readJsonRecord(c)), 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    });
+    .patch(
+      "/intros/:id/metrics",
+      jsonValidator<UpdateIntroMetricsInput>(parseIntroMetrics),
+      (c) => {
+        try {
+          const intro = ctx
+            .getDb()
+            .repos.vault.updateIntroMetrics(c.req.param("id"), c.req.valid("json"));
+          ctx.emitMutation("intro_versions", "metrics", intro.id);
+          return c.json({ intro }, 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    );
+}
+
+function createProfileAuditRoutes(ctx: ServerContext) {
+  return new Hono().post(
+    "/profile-audit",
+    jsonValidator<ProfileAuditRequest>(parseProfileAudit),
+    (c) => {
+      const input = c.req.valid("json");
+      const profile = ctx.getDb().repos.profile.getOrCreateProfile();
+      const pinned = ctx.getDb().repos.vault.getPinnedIntro();
+      const bioText = input.bioText ?? profile.bio;
+      return c.json(
+        evaluateProfileMatch({
+          faceBiggerThanBackground: input.faceBiggerThanBackground ?? profile.avatarPath !== null,
+          readerBenefitBio: input.readerBenefitBio ?? bioText.trim().length > 0,
+          pinnedFourLines:
+            input.pinnedFourLines ?? (pinned !== undefined || profile.pinnedPostId !== null),
+          topFivePostsMatch: input.topFivePostsMatch ?? true,
+          bioText,
+        }),
+        200,
+      );
+    },
+  );
+}
+
+export function createVaultRoutes(ctx: ServerContext) {
+  return new Hono()
+    .route("/", createInterviewRoutes(ctx))
+    .route("/", createStoryRoutes(ctx))
+    .route("/", createIntroRoutes(ctx))
+    .route("/", createProfileAuditRoutes(ctx));
 }

@@ -1,31 +1,89 @@
-import {
-  calculateMedian,
-  evaluatePublishGate,
-  evaluateSelfCompetitionSpacing,
-  evaluateV2Breakout,
-} from "@x-guru/core";
+import { evaluatePublishGate, evaluateSelfCompetitionSpacing } from "@x-guru/core";
+import type { UpdatePostMetricsInput } from "@x-guru/core/db";
 import { buildOfflinePublishPack, createHumanPublishConfirmationToken } from "@x-guru/core/xapi";
 import { type Context, Hono } from "hono";
-import type { ServerContext } from "../context.js";
+import {
+  type ServerContext,
+  computeRollingMedianViews,
+  evaluatePostV2Breakout,
+} from "../context.js";
 import {
   asNullableString,
   asOptBoolean,
   asOptString,
   asRequiredString,
   handleRouteError,
-  readJsonRecord,
+  jsonValidator,
 } from "../http-utils.js";
 import { buildMetricsInput } from "./posts-helpers.js";
 
-function runFiveChecksGate(ctx: ServerContext, postId: string, body: Record<string, unknown>) {
-  const checks = {
-    strangerLegible: asOptBoolean(body, "strangerLegible") === true,
-    stopForLineOne: asOptBoolean(body, "stopForLineOne") === true,
-    clearSendability: asOptBoolean(body, "clearSendability") === true,
-    onlyIKnowDetail: asOptBoolean(body, "onlyIKnowDetail") === true,
-    stayAndAnswerTwoHours: asOptBoolean(body, "stayAndAnswerTwoHours") === true,
+export interface FiveChecksGateRequest {
+  readonly strangerLegible?: boolean;
+  readonly stopForLineOne?: boolean;
+  readonly clearSendability?: boolean;
+  readonly onlyIKnowDetail?: boolean;
+  readonly stayAndAnswerTwoHours?: boolean;
+  readonly readAloudConfirmed?: boolean;
+}
+
+export interface QueueSpacingRequest {
+  readonly scheduledFor: string;
+}
+
+export interface PublishPostRequest {
+  readonly gate_passed?: boolean;
+  readonly gatePassed?: boolean;
+  readonly read_aloud_confirmed?: boolean;
+  readonly readAloudConfirmed?: boolean;
+  readonly human_confirmation_token?: string;
+  readonly humanConfirmationToken?: string;
+  readonly replyText?: string | null;
+  readonly confirmLocalPublishWhenOffline?: boolean;
+}
+
+export interface ParsedPublishRequest {
+  readonly gatePassed: boolean;
+  readonly readAloudConfirmed: boolean;
+  readonly humanConfirmationToken: string;
+  readonly replyText: string | null | undefined;
+  readonly confirmLocalPublishWhenOffline: boolean | undefined;
+}
+
+function parseGateBody(body: Record<string, unknown>) {
+  return {
+    checks: {
+      strangerLegible: asOptBoolean(body, "strangerLegible") === true,
+      stopForLineOne: asOptBoolean(body, "stopForLineOne") === true,
+      clearSendability: asOptBoolean(body, "clearSendability") === true,
+      onlyIKnowDetail: asOptBoolean(body, "onlyIKnowDetail") === true,
+      stayAndAnswerTwoHours: asOptBoolean(body, "stayAndAnswerTwoHours") === true,
+    },
+    readAloudConfirmed: asOptBoolean(body, "readAloudConfirmed") === true,
   };
-  const readAloudConfirmed = asOptBoolean(body, "readAloudConfirmed") === true;
+}
+
+function parsePublishBody(body: Record<string, unknown>): ParsedPublishRequest {
+  return {
+    gatePassed: asOptBoolean(body, "gate_passed") ?? asOptBoolean(body, "gatePassed") ?? false,
+    readAloudConfirmed:
+      asOptBoolean(body, "read_aloud_confirmed") ??
+      asOptBoolean(body, "readAloudConfirmed") ??
+      false,
+    humanConfirmationToken:
+      asOptString(body, "human_confirmation_token") ??
+      asOptString(body, "humanConfirmationToken") ??
+      "",
+    replyText: asNullableString(body, "replyText"),
+    confirmLocalPublishWhenOffline: asOptBoolean(body, "confirmLocalPublishWhenOffline"),
+  };
+}
+
+function runFiveChecksGate(
+  ctx: ServerContext,
+  postId: string,
+  parsed: ReturnType<typeof parseGateBody>,
+) {
+  const { checks, readAloudConfirmed } = parsed;
   const gateResult = evaluatePublishGate({
     strangerUnderstands: checks.strangerLegible,
     stopForFirstLine: checks.stopForLineOne,
@@ -43,9 +101,9 @@ function runFiveChecksGate(ctx: ServerContext, postId: string, body: Record<stri
   return { post, gateResult, humanConfirmationToken };
 }
 
-function runQueueSpacing(ctx: ServerContext, postId: string, body: Record<string, unknown>) {
+function runQueueSpacing(ctx: ServerContext, postId: string, scheduledFor: string) {
   const db = ctx.getDb();
-  const post = db.repos.posts.queuePostForSpacing(postId, asRequiredString(body, "scheduledFor"));
+  const post = db.repos.posts.queuePostForSpacing(postId, scheduledFor);
   const timestamps = db.repos.posts
     .listPosts({ status: "spaced_queue" })
     .map((item) => Date.parse(item.scheduledFor ?? item.createdAt))
@@ -60,29 +118,18 @@ function runQueueSpacing(ctx: ServerContext, postId: string, body: Record<string
   return { post, spacing, xApiEnabled: profile.xApiEnabled, offlinePack };
 }
 
-function buildPublishPayload(postId: string, body: Record<string, unknown>) {
-  return {
-    postId,
-    gatePassed: asOptBoolean(body, "gate_passed") ?? asOptBoolean(body, "gatePassed") ?? false,
-    readAloudConfirmed:
-      asOptBoolean(body, "read_aloud_confirmed") ??
-      asOptBoolean(body, "readAloudConfirmed") ??
-      false,
-    humanConfirmationToken:
-      asOptString(body, "human_confirmation_token") ??
-      asOptString(body, "humanConfirmationToken") ??
-      "",
-    replyText: asNullableString(body, "replyText"),
-    triggeredBy: "manual_ui" as const,
-    confirmLocalPublishWhenOffline: asOptBoolean(body, "confirmLocalPublishWhenOffline"),
-  };
-}
-
-async function handlePublishPost(ctx: ServerContext, c: Context, postId: string) {
+async function handlePublishPost(
+  ctx: ServerContext,
+  c: Context,
+  postId: string,
+  payload: ParsedPublishRequest,
+) {
   try {
-    const result = await ctx
-      .getXApi()
-      .publishGatedPost(buildPublishPayload(postId, await readJsonRecord(c)));
+    const result = await ctx.getXApi().publishGatedPost({
+      postId,
+      ...payload,
+      triggeredBy: "manual_ui" as const,
+    });
     if (!result.ok && result.mode === "gate_rejected") {
       return c.json({ error: result.error, code: "GATE_REJECTED", result }, 403);
     }
@@ -120,21 +167,13 @@ async function handlePublishPost(ctx: ServerContext, c: Context, postId: string)
 function updateMetricsAndDetectBreakout(
   ctx: ServerContext,
   postId: string,
-  body: Record<string, unknown>,
+  metrics: UpdatePostMetricsInput,
 ) {
   const db = ctx.getDb();
-  const post = db.repos.posts.updatePostMetrics(postId, buildMetricsInput(body));
+  const post = db.repos.posts.updatePostMetrics(postId, metrics);
   const published = db.repos.posts.listPosts({ status: "published" });
-  const rollingMedian = calculateMedian(published.slice(0, 30).map((p) => p.views));
-  const breakout = evaluateV2Breakout(
-    {
-      id: post.id,
-      views: post.views,
-      publishedAtMs: Date.parse(post.publishedAt ?? post.createdAt),
-    },
-    rollingMedian,
-    ctx.now().getTime(),
-  );
+  const rollingMedian = computeRollingMedianViews(published);
+  const breakout = evaluatePostV2Breakout(post, rollingMedian, ctx.now().getTime());
   ctx.emitMutation("posts", "metrics", post.id);
   if (breakout.triggered) {
     ctx.eventBus.publish("breakout.alert", {
@@ -150,25 +189,42 @@ function updateMetricsAndDetectBreakout(
 
 export function createPostLifecycleRoutes(ctx: ServerContext) {
   return new Hono()
-    .post("/:id/gate", async (c) => {
-      try {
-        return c.json(runFiveChecksGate(ctx, c.req.param("id"), await readJsonRecord(c)), 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .post("/:id/queue", async (c) => {
-      try {
-        return c.json(runQueueSpacing(ctx, c.req.param("id"), await readJsonRecord(c)), 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .post("/:id/publish", (c) => handlePublishPost(ctx, c, c.req.param("id")))
-    .patch("/:id/metrics", async (c) => {
+    .post(
+      "/:id/gate",
+      jsonValidator<FiveChecksGateRequest, ReturnType<typeof parseGateBody>>(parseGateBody),
+      (c) => {
+        try {
+          return c.json(runFiveChecksGate(ctx, c.req.param("id"), c.req.valid("json")), 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
+    .post(
+      "/:id/queue",
+      jsonValidator<QueueSpacingRequest>((body) => ({
+        scheduledFor: asRequiredString(body, "scheduledFor"),
+      })),
+      (c) => {
+        try {
+          return c.json(
+            runQueueSpacing(ctx, c.req.param("id"), c.req.valid("json").scheduledFor),
+            200,
+          );
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
+    .post(
+      "/:id/publish",
+      jsonValidator<PublishPostRequest, ParsedPublishRequest>(parsePublishBody),
+      (c) => handlePublishPost(ctx, c, c.req.param("id"), c.req.valid("json")),
+    )
+    .patch("/:id/metrics", jsonValidator<UpdatePostMetricsInput>(buildMetricsInput), (c) => {
       try {
         return c.json(
-          updateMetricsAndDetectBreakout(ctx, c.req.param("id"), await readJsonRecord(c)),
+          updateMetricsAndDetectBreakout(ctx, c.req.param("id"), c.req.valid("json")),
           200,
         );
       } catch (error) {

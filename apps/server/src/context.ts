@@ -6,8 +6,8 @@ import {
   evaluateV2Breakout,
 } from "@x-guru/core";
 import { type ByokAdapter, createByokAdapter } from "@x-guru/core/ai";
-import { type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
-import { type XApiClient, createXApiClient } from "@x-guru/core/xapi";
+import { type PostRow, type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
+import { type CredentialsStoreOptions, type XApiClient, createXApiClient } from "@x-guru/core/xapi";
 import { type ServerEventBus, createServerEventBus } from "./events-bus.js";
 
 export interface ServerContextOptions {
@@ -50,9 +50,30 @@ export interface ServerContext {
   readonly now: () => Date;
   readonly dataDir: string | undefined;
   readonly env: Record<string, string | undefined> | undefined;
+  readonly credOpts: CredentialsStoreOptions;
   readonly computeLiveSnapshot: () => LiveSnapshot;
   readonly emitMutation: (entity: string, action: string, id?: string) => void;
   readonly close: () => void;
+}
+
+export function computeRollingMedianViews(published: readonly PostRow[]): number {
+  return calculateMedian(published.slice(0, 30).map((post) => post.views));
+}
+
+export function evaluatePostV2Breakout(
+  post: PostRow,
+  rollingMedianViews: number,
+  nowMs: number,
+): V2BreakoutEvaluation {
+  return evaluateV2Breakout(
+    {
+      id: post.id,
+      views: post.views,
+      publishedAtMs: Date.parse(post.publishedAt ?? post.createdAt),
+    },
+    rollingMedianViews,
+    nowMs,
+  );
 }
 
 function mapActiveAuditions(
@@ -90,19 +111,9 @@ function buildLiveSnapshot(db: XguruDatabaseHandle, nowDate: Date): LiveSnapshot
   const profile = db.repos.profile.getOrCreateProfile();
   const activeAuditions = mapActiveAuditions(db, profile.followerCount, nowIso, nowMs);
   const published = db.repos.posts.listPosts({ status: "published" });
-  const rollingMedian = calculateMedian(published.slice(0, 30).map((p) => p.views));
+  const rollingMedian = computeRollingMedianViews(published);
   const breakoutAlerts = published
-    .map((post) =>
-      evaluateV2Breakout(
-        {
-          id: post.id,
-          views: post.views,
-          publishedAtMs: Date.parse(post.publishedAt ?? post.createdAt),
-        },
-        rollingMedian,
-        nowMs,
-      ),
-    )
+    .map((post) => evaluatePostV2Breakout(post, rollingMedian, nowMs))
     .filter((ev) => ev.triggered && ev.urgency !== "expired_past_48h");
 
   return {
@@ -125,6 +136,7 @@ function openContextDb(options: ServerContextOptions): XguruDatabaseHandle {
 
 function buildLazyClients(
   options: ServerContextOptions,
+  credOpts: CredentialsStoreOptions,
   getDb: () => XguruDatabaseHandle,
   nowFn: () => Date,
 ) {
@@ -134,8 +146,7 @@ function buildLazyClients(
     getXApi: (): XApiClient => {
       xApiClient ??= createXApiClient({
         handle: getDb(),
-        dataDir: options.dataDir,
-        env: options.env,
+        ...credOpts,
         fetchFn: options.fetchFn,
         now: nowFn,
       });
@@ -143,8 +154,7 @@ function buildLazyClients(
     },
     getByok: (): ByokAdapter => {
       byokAdapter ??= createByokAdapter({
-        dataDir: options.dataDir,
-        env: options.env,
+        ...credOpts,
         fetchFn: options.fetchFn,
       });
       return byokAdapter;
@@ -154,6 +164,7 @@ function buildLazyClients(
 
 export function createServerContext(options: ServerContextOptions = {}): ServerContext {
   const nowFn = options.now ?? (() => new Date());
+  const credOpts: CredentialsStoreOptions = { dataDir: options.dataDir, env: options.env };
   let dbHandle: XguruDatabaseHandle | null = options.dbHandle ?? null;
   const ownsDb = options.dbHandle === undefined;
 
@@ -161,7 +172,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
     dbHandle ??= openContextDb(options);
     return dbHandle;
   };
-  const { getXApi, getByok } = buildLazyClients(options, getDb, nowFn);
+  const { getXApi, getByok } = buildLazyClients(options, credOpts, getDb, nowFn);
   const eventBus = createServerEventBus({
     getSqlite: () => dbHandle?.sqlite ?? null,
     now: nowFn,
@@ -176,6 +187,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
     now: nowFn,
     dataDir: options.dataDir,
     env: options.env,
+    credOpts,
     computeLiveSnapshot: () => buildLiveSnapshot(getDb(), nowFn()),
     emitMutation: (entity, action, id) => {
       eventBus.publish("db.changed", { source: "in_process", entity, action, id: id ?? null });

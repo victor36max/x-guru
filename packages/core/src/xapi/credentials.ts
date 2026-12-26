@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveDataDir } from "../node.js";
+import { isPlainRecord } from "./client-helpers.js";
 import type {
   ByokSecretCredentials,
   CredentialsStatus,
@@ -13,10 +14,6 @@ export const DEFAULT_CREDENTIALS_FILENAME = "credentials.json";
 export interface CredentialsStoreOptions {
   readonly dataDir?: string;
   readonly env?: Record<string, string | undefined>;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readOptionalString(record: Record<string, unknown>, key: string): string | undefined {
@@ -123,6 +120,43 @@ export function loadLocalCredentials(options: CredentialsStoreOptions = {}): Loc
   };
 }
 
+function mergeSecretField(
+  existingValue: string | undefined,
+  patchValue: string | undefined,
+): string | undefined {
+  if (patchValue === undefined) {
+    return existingValue;
+  }
+  const trimmed = patchValue.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function mergeXApiCredentials(
+  existing: XApiCredentials | undefined,
+  patch: XApiCredentials | undefined,
+): XApiCredentials {
+  return {
+    bearerToken: mergeSecretField(existing?.bearerToken, patch?.bearerToken),
+    oauthAccessToken: mergeSecretField(existing?.oauthAccessToken, patch?.oauthAccessToken),
+    apiKey: mergeSecretField(existing?.apiKey, patch?.apiKey),
+    apiSecret: mergeSecretField(existing?.apiSecret, patch?.apiSecret),
+    accessToken: mergeSecretField(existing?.accessToken, patch?.accessToken),
+    accessTokenSecret: mergeSecretField(existing?.accessTokenSecret, patch?.accessTokenSecret),
+  };
+}
+
+function mergeByokCredentials(
+  existing: ByokSecretCredentials | undefined,
+  patch: ByokSecretCredentials | undefined,
+): ByokSecretCredentials {
+  return {
+    grokApiKey: mergeSecretField(existing?.grokApiKey, patch?.grokApiKey),
+    claudeApiKey: mergeSecretField(existing?.claudeApiKey, patch?.claudeApiKey),
+    openaiApiKey: mergeSecretField(existing?.openaiApiKey, patch?.openaiApiKey),
+    geminiApiKey: mergeSecretField(existing?.geminiApiKey, patch?.geminiApiKey),
+  };
+}
+
 export function saveLocalCredentials(
   patch: LocalCredentialsFile,
   options: CredentialsStoreOptions = {},
@@ -142,14 +176,8 @@ export function saveLocalCredentials(
   }
 
   const next: LocalCredentialsFile = {
-    xapi: {
-      ...existing.xapi,
-      ...patch.xapi,
-    },
-    byok: {
-      ...existing.byok,
-      ...patch.byok,
-    },
+    xapi: mergeXApiCredentials(existing.xapi, patch.xapi),
+    byok: mergeByokCredentials(existing.byok, patch.byok),
     updatedAt: new Date().toISOString(),
   };
 

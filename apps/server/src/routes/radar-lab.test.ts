@@ -122,6 +122,54 @@ describe("Lab batches, repair, and experiments (/api/lab)", () => {
   });
 });
 
+describe("Lab stall diagnosis & 3x10 topic-shape matrix (/api/lab)", () => {
+  it("evaluates stall diagnosis and Cover-the-Topics winning shape detection", async () => {
+    const { app, ctx } = createTestServer();
+    const stallBody = {
+      lockedShape: "list",
+      daysSinceStallDetected: 10,
+      previousTwoWeekImpressions: 200_000,
+      previousTwoWeekFollows: 200,
+      currentTwoWeekImpressions: 200_000,
+      currentTwoWeekFollows: 80,
+      newTopicTests: [
+        { topic: "T1", postCount: 3, medianViews: 100, succeeded: false },
+        { topic: "T2", postCount: 3, medianViews: 90, succeeded: false },
+        { topic: "T3", postCount: 3, medianViews: 85, succeeded: false },
+      ],
+    };
+    await expect(
+      (await app.request(jsonReq("/api/lab/stall-diagnosis", "POST", stallBody))).json(),
+    ).resolves.toMatchObject({ state: "change_shape", canChangeShape: true });
+
+    const topics = ctx
+      .getDb()
+      .repos.profile.setTopicPillars([{ slot: 1, label: "SQLite", category: "money" }]);
+    const p1 = ctx.getDb().repos.posts.createScratchPost({
+      topicPillarId: topics[0]?.id,
+      shape: "list",
+      body: "List 1",
+    });
+    ctx.getDb().repos.posts.publishPost(p1.id);
+    ctx.getDb().repos.posts.updatePostMetrics(p1.id, { views: 5000 });
+    expect((await app.request("/api/lab/matrix?daysTesting=5")).status).toBe(200);
+
+    const matrixBody = {
+      topics: ["SQLite", "Tools"],
+      posts: [
+        { id: "1", topic: "SQLite", shape: "list", views: 9000 },
+        { id: "2", topic: "Tools", shape: "list", views: 8000 },
+        { id: "3", topic: "SQLite", shape: "list", views: 7000 },
+        { id: "4", topic: "Tools", shape: "table", views: 4000 },
+        { id: "5", topic: "SQLite", shape: "ranking", views: 3000 },
+      ],
+    };
+    await expect(
+      (await app.request(jsonReq("/api/lab/matrix/evaluate", "POST", matrixBody))).json(),
+    ).resolves.toMatchObject({ winner: { status: "winner_found", winningShape: "list" } });
+  });
+});
+
 describe("Lab health audits & off-platform conversions (/api/lab)", () => {
   it("saves 5-number health audits and off-platform conversion entries", async () => {
     const { app } = createTestServer();
@@ -132,7 +180,7 @@ describe("Lab health audits & off-platform conversions (/api/lab)", () => {
     };
     expect((await app.request(jsonReq("/api/lab/health", "POST", healthBody))).status).toBe(201);
     expect((await app.request("/api/lab/health")).status).toBe(200);
-    const convBody = { destinationUrl: "https://gosupersonic.sh", clicks: 25, signups: 3 };
+    const convBody = { destinationUrl: "https://example.com/product", clicks: 25, signups: 3 };
     expect((await app.request(jsonReq("/api/lab/conversions", "POST", convBody))).status).toBe(201);
     expect((await app.request("/api/lab/conversions")).status).toBe(200);
   });

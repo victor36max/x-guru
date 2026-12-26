@@ -1,12 +1,15 @@
 import {
   CRITIC_TRIAGE_BUCKETS,
+  type CriticTriageBucket,
   REPLY_SCAFFOLD_IDS,
+  type ReplyScaffoldId,
   detectAiSlop,
   evaluateReplyCap,
   lintReply,
   triageCriticComment,
   validateMovingTrainQuote,
 } from "@x-guru/core";
+import type { UpsertCrmContactInput } from "@x-guru/core/db";
 import { buildQuoteIntentUrl, buildReplyIntentUrl } from "@x-guru/core/xapi";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
@@ -15,21 +18,55 @@ import {
   asOptBoolean,
   asOptNumber,
   asOptString,
+  asQueryString,
   asRequiredString,
   handleRouteError,
+  jsonValidator,
   parseNullableEnum,
-  readJsonRecord,
+  queryValidator,
 } from "../http-utils.js";
 
-function logReplyFromBody(ctx: ServerContext, body: Record<string, unknown>) {
-  const targetHandle = asRequiredString(body, "targetHandle");
-  const replyBody = asRequiredString(body, "replyBody");
-  const targetXPostId = asNullableString(body, "targetXPostId");
-  const logged = ctx.getDb().repos.engagement.logReply({
-    targetHandle,
-    targetXPostId,
+export interface LintReplyRequest {
+  readonly text: string;
+  readonly parentPostText?: string;
+  readonly targetXPostId?: string;
+}
+
+export interface LogReplyRequest {
+  readonly targetHandle: string;
+  readonly targetXPostId?: string | null;
+  readonly targetPostUrl?: string | null;
+  readonly replyBody: string;
+  readonly scaffoldUsed?: ReplyScaffoldId | null;
+  readonly isMutual?: boolean;
+  readonly isStrangerRoom?: boolean;
+  readonly isMovingTrain?: boolean;
+  readonly criticTriageBucket?: CriticTriageBucket | null;
+  readonly sourcePostId?: string | null;
+  readonly dwellSeconds?: number | null;
+}
+
+export interface TriageClassifyRequest {
+  readonly commentText: string;
+  readonly isAbusiveOverride?: boolean;
+}
+
+export interface QuoteCoachRequest {
+  readonly quoteText: string;
+  readonly quotePostUrl?: string;
+  readonly sourceAgeMinutes?: number;
+  readonly sourceIsClimbing?: boolean;
+  readonly topic?: string;
+  readonly topicHasPulse?: boolean;
+  readonly canStayForFirst20Replies?: boolean;
+}
+
+function parseLogReplyBody(body: Record<string, unknown>): LogReplyRequest {
+  return {
+    targetHandle: asRequiredString(body, "targetHandle"),
+    targetXPostId: asNullableString(body, "targetXPostId"),
     targetPostUrl: asNullableString(body, "targetPostUrl"),
-    replyBody,
+    replyBody: asRequiredString(body, "replyBody"),
     scaffoldUsed: parseNullableEnum(
       asNullableString(body, "scaffoldUsed"),
       REPLY_SCAFFOLD_IDS,
@@ -45,6 +82,12 @@ function logReplyFromBody(ctx: ServerContext, body: Record<string, unknown>) {
     ),
     sourcePostId: asNullableString(body, "sourcePostId"),
     dwellSeconds: asOptNumber(body, "dwellSeconds") ?? null,
+  };
+}
+
+function logReply(ctx: ServerContext, input: LogReplyRequest) {
+  const logged = ctx.getDb().repos.engagement.logReply({
+    ...input,
     repliedAt: ctx.now().toISOString(),
   });
   ctx.emitMutation("reply_log", "log", logged.reply.id);
@@ -53,42 +96,48 @@ function logReplyFromBody(ctx: ServerContext, body: Record<string, unknown>) {
     capStatus: logged.capStatus,
   });
   const intentUrl =
-    typeof targetXPostId === "string" && targetXPostId.length > 0
-      ? buildReplyIntentUrl({ inReplyTo: targetXPostId, text: replyBody })
+    typeof input.targetXPostId === "string" && input.targetXPostId.length > 0
+      ? buildReplyIntentUrl({ inReplyTo: input.targetXPostId, text: input.replyBody })
       : null;
   return { ...logged, intentUrl };
 }
 
 function createReplyRoutes(ctx: ServerContext) {
   return new Hono()
-    .get("/replies/cap", (c) => {
-      const date = c.req.query("date") ?? ctx.now().toISOString().slice(0, 10);
-      const summary = ctx.getDb().repos.engagement.getDailyReplyCount(date);
-      return c.json({ ...summary, evaluation: evaluateReplyCap(summary.count) }, 200);
-    })
-    .post("/replies/lint", async (c) => {
-      try {
-        const body = await readJsonRecord(c);
-        const text = asRequiredString(body, "text");
-        const targetPostId = asOptString(body, "targetXPostId");
+    .get(
+      "/replies/cap",
+      queryValidator((q): { readonly date?: string } => ({ date: asQueryString(q, "date") })),
+      (c) => {
+        const date = c.req.valid("query").date ?? ctx.now().toISOString().slice(0, 10);
+        const summary = ctx.getDb().repos.engagement.getDailyReplyCount(date);
+        return c.json({ ...summary, evaluation: evaluateReplyCap(summary.count) }, 200);
+      },
+    )
+    .post(
+      "/replies/lint",
+      jsonValidator<LintReplyRequest>((body) => ({
+        text: asRequiredString(body, "text"),
+        parentPostText: asOptString(body, "parentPostText"),
+        targetXPostId: asOptString(body, "targetXPostId"),
+      })),
+      (c) => {
+        const input = c.req.valid("json");
         return c.json(
           {
-            lint: lintReply(text),
-            aiSlop: detectAiSlop(text, { parentPostText: asOptString(body, "parentPostText") }),
+            lint: lintReply(input.text),
+            aiSlop: detectAiSlop(input.text, { parentPostText: input.parentPostText }),
             intentUrl:
-              targetPostId === undefined
+              input.targetXPostId === undefined
                 ? null
-                : buildReplyIntentUrl({ inReplyTo: targetPostId, text }),
+                : buildReplyIntentUrl({ inReplyTo: input.targetXPostId, text: input.text }),
           },
           200,
         );
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .post("/replies/log", async (c) => {
+      },
+    )
+    .post("/replies/log", jsonValidator<LogReplyRequest>(parseLogReplyBody), (c) => {
       try {
-        return c.json(logReplyFromBody(ctx, await readJsonRecord(c)), 201);
+        return c.json(logReply(ctx, c.req.valid("json")), 201);
       } catch (error) {
         return handleRouteError(c, error);
       }
@@ -107,23 +156,26 @@ function createCrmRoutes(ctx: ServerContext) {
         200,
       );
     })
-    .put("/crm", async (c) => {
-      try {
-        const body = await readJsonRecord(c);
-        const contact = ctx.getDb().repos.engagement.upsertCrmContact({
-          handle: asRequiredString(body, "handle"),
-          displayName: asNullableString(body, "displayName"),
-          isMutual: asOptBoolean(body, "isMutual"),
-          isDailyReplyTarget: asOptBoolean(body, "isDailyReplyTarget"),
-          topicPillarId: asNullableString(body, "topicPillarId"),
-          buildingWhatNotes: asOptString(body, "buildingWhatNotes"),
-        });
-        ctx.emitMutation("audience_crm", "upsert", contact.id);
-        return c.json({ contact }, 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
+    .put(
+      "/crm",
+      jsonValidator<UpsertCrmContactInput>((body) => ({
+        handle: asRequiredString(body, "handle"),
+        displayName: asNullableString(body, "displayName"),
+        isMutual: asOptBoolean(body, "isMutual"),
+        isDailyReplyTarget: asOptBoolean(body, "isDailyReplyTarget"),
+        topicPillarId: asNullableString(body, "topicPillarId"),
+        buildingWhatNotes: asOptString(body, "buildingWhatNotes"),
+      })),
+      (c) => {
+        try {
+          const contact = ctx.getDb().repos.engagement.upsertCrmContact(c.req.valid("json"));
+          ctx.emitMutation("audience_crm", "upsert", contact.id);
+          return c.json({ contact }, 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
     .post("/crm/:handle/zero-pitch-dm", (c) => {
       try {
         const contact = ctx
@@ -137,57 +189,83 @@ function createCrmRoutes(ctx: ServerContext) {
     });
 }
 
-function coachQuoteFromBody(body: Record<string, unknown>) {
-  const quoteText = asRequiredString(body, "quoteText");
-  const quotePostUrl = asOptString(body, "quotePostUrl");
-  const validation = validateMovingTrainQuote({
-    sourceAgeMinutes: asOptNumber(body, "sourceAgeMinutes") ?? 30,
-    sourceIsClimbing: asOptBoolean(body, "sourceIsClimbing") ?? true,
-    topic: asOptString(body, "topic") ?? "building",
-    topicHasPulse: asOptBoolean(body, "topicHasPulse"),
-    quoteText,
-    canStayForFirst20Replies: asOptBoolean(body, "canStayForFirst20Replies") ?? true,
-  });
-  return {
-    validation,
-    intentUrl:
-      quotePostUrl === undefined ? null : buildQuoteIntentUrl({ quotePostUrl, text: quoteText }),
-  };
+function createTriageRoutes(ctx: ServerContext) {
+  return new Hono()
+    .get(
+      "/triage",
+      queryValidator((q): { readonly bucket?: CriticTriageBucket } => ({
+        bucket:
+          parseNullableEnum(
+            asQueryString(q, "bucket"),
+            CRITIC_TRIAGE_BUCKETS,
+            "critic triage bucket",
+          ) ?? undefined,
+      })),
+      (c) =>
+        c.json(
+          { items: ctx.getDb().repos.engagement.listCriticTriage(c.req.valid("query").bucket) },
+          200,
+        ),
+    )
+    .post(
+      "/triage/classify",
+      jsonValidator<TriageClassifyRequest>((body) => ({
+        commentText: asRequiredString(body, "commentText"),
+        isAbusiveOverride: asOptBoolean(body, "isAbusiveOverride"),
+      })),
+      (c) => {
+        const input = c.req.valid("json");
+        return c.json(
+          triageCriticComment({
+            text: input.commentText,
+            isAbusiveOverride: input.isAbusiveOverride,
+          }),
+          200,
+        );
+      },
+    );
+}
+
+function createQuoteCoachRoutes() {
+  return new Hono().post(
+    "/quote-coach",
+    jsonValidator<QuoteCoachRequest>((body) => ({
+      quoteText: asRequiredString(body, "quoteText"),
+      quotePostUrl: asOptString(body, "quotePostUrl"),
+      sourceAgeMinutes: asOptNumber(body, "sourceAgeMinutes"),
+      sourceIsClimbing: asOptBoolean(body, "sourceIsClimbing"),
+      topic: asOptString(body, "topic"),
+      topicHasPulse: asOptBoolean(body, "topicHasPulse"),
+      canStayForFirst20Replies: asOptBoolean(body, "canStayForFirst20Replies"),
+    })),
+    (c) => {
+      const input = c.req.valid("json");
+      const validation = validateMovingTrainQuote({
+        sourceAgeMinutes: input.sourceAgeMinutes ?? 30,
+        sourceIsClimbing: input.sourceIsClimbing ?? true,
+        topic: input.topic ?? "building",
+        topicHasPulse: input.topicHasPulse,
+        quoteText: input.quoteText,
+        canStayForFirst20Replies: input.canStayForFirst20Replies ?? true,
+      });
+      return c.json(
+        {
+          validation,
+          intentUrl:
+            input.quotePostUrl === undefined
+              ? null
+              : buildQuoteIntentUrl({ quotePostUrl: input.quotePostUrl, text: input.quoteText }),
+        },
+        200,
+      );
+    },
+  );
 }
 
 export function createRadarRoutes(ctx: ServerContext) {
   return new Hono()
     .route("/", createReplyRoutes(ctx))
     .route("/", createCrmRoutes(ctx))
-    .get("/triage", (c) => {
-      try {
-        const bucket =
-          parseNullableEnum(c.req.query("bucket"), CRITIC_TRIAGE_BUCKETS, "critic triage bucket") ??
-          undefined;
-        return c.json({ items: ctx.getDb().repos.engagement.listCriticTriage(bucket) }, 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .post("/triage/classify", async (c) => {
-      try {
-        const body = await readJsonRecord(c);
-        return c.json(
-          triageCriticComment({
-            text: asRequiredString(body, "commentText"),
-            isAbusiveOverride: asOptBoolean(body, "isAbusiveOverride"),
-          }),
-          200,
-        );
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .post("/quote-coach", async (c) => {
-      try {
-        return c.json(coachQuoteFromBody(await readJsonRecord(c)), 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    });
+    .route("/", createTriageRoutes(ctx))
+    .route("/", createQuoteCoachRoutes());
 }

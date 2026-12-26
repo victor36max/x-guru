@@ -29,16 +29,17 @@ export async function fetchProfile(
   reqOptions: XApiRequestOptions,
 ): Promise<XApiResult<XApiProfileSnapshot>> {
   const normalized = normalizeHandle(rawHandle);
+  const encodedHandle = encodeURIComponent(normalized);
   const estimate = buildXApiEstimate(rt, {
     operation: "get_profile",
     handle: normalized,
     forceRefresh: reqOptions.forceRefresh,
   });
-  const blocked = guardXApiOperation(estimate, reqOptions, `https://x.com/${normalized}`);
+  const blocked = guardXApiOperation(estimate, reqOptions, `https://x.com/${encodedHandle}`);
   if (blocked !== null) {
     return blocked;
   }
-  const endpoint = `/users/by/username/${normalized}`;
+  const endpoint = `/users/by/username/${encodedHandle}`;
   const result = await executeCachedGet<XApiProfileSnapshot | null>(rt, {
     endpoint,
     urlPath: `${endpoint}?user.fields=description,profile_image_url,pinned_tweet_id,public_metrics,verified,verified_type`,
@@ -69,10 +70,12 @@ export function fetchUserPosts(
   userId: string,
   reqOptions: XApiRequestOptions & { readonly maxResults?: number },
 ): Promise<XApiResult<readonly XApiPostSnapshot[]>> {
+  const trimmedUserId = userId.trim();
+  const encodedUserId = encodeURIComponent(trimmedUserId);
   const maxResults = clampMaxResults(reqOptions.maxResults, 5, 100, 20);
   const estimate = buildXApiEstimate(rt, {
     operation: "get_user_posts",
-    userId,
+    userId: trimmedUserId,
     maxResults,
     forceRefresh: reqOptions.forceRefresh,
   });
@@ -80,10 +83,10 @@ export function fetchUserPosts(
   if (blocked !== null) {
     return Promise.resolve(blocked);
   }
-  const endpoint = `/users/${userId}/tweets?max_results=${String(maxResults)}`;
+  const endpoint = `/users/${encodedUserId}/tweets?max_results=${String(maxResults)}`;
   return executeCachedGet<readonly XApiPostSnapshot[]>(rt, {
     endpoint,
-    urlPath: `/users/${userId}/tweets?max_results=${String(maxResults)}&exclude=retweets,replies&tweet.fields=created_at,public_metrics,conversation_id,author_id`,
+    urlPath: `/users/${encodedUserId}/tweets?max_results=${String(maxResults)}&exclude=retweets,replies&tweet.fields=created_at,public_metrics,conversation_id,author_id`,
     cacheKey: `GET:${endpoint}`,
     ttlSeconds: X_API_CACHE_TTL_SECONDS.userPosts,
     triggeredBy: reqOptions.triggeredBy ?? "manual_ui",
@@ -138,7 +141,11 @@ export async function runProfileAndPostsSync(
     maxResults,
     forceRefresh: reqOptions.forceRefresh,
   });
-  const blocked = guardXApiOperation(estimate, reqOptions, `https://x.com/${normalized}`);
+  const blocked = guardXApiOperation(
+    estimate,
+    reqOptions,
+    `https://x.com/${encodeURIComponent(normalized)}`,
+  );
   if (blocked !== null) {
     return blocked;
   }

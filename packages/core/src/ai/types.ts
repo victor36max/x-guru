@@ -40,7 +40,7 @@ export interface ByokCompletionResult {
 
 export interface ByokCompletionError {
   readonly ok: false;
-  readonly mode: "unconfigured" | "http_error" | "invalid_response";
+  readonly mode: "unconfigured" | "invalid_base_url" | "http_error" | "invalid_response";
   readonly provider: ByokProviderId;
   readonly error: string;
   readonly statusCode?: number;

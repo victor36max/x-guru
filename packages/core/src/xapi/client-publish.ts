@@ -2,11 +2,12 @@ import type { PostRow, XApiLedgerRow } from "../db/schema.js";
 import type { XApiTrigger } from "../db/types.js";
 import { verifyHumanPublishConfirmationToken } from "./client-helpers.js";
 import { type HttpRuntime, executePostTweet } from "./client-http.js";
-import { buildOfflinePublishPack } from "./intents.js";
+import { buildOfflinePublishPack, buildReplyIntentUrl } from "./intents.js";
 import type {
   OfflinePublishPack,
   PublishGatedPostData,
   PublishGatedPostInput,
+  ReplyPublishFailure,
   XApiCallEstimate,
   XApiFailureResult,
   XApiResult,
@@ -97,9 +98,12 @@ async function postOptionalReply(
   parentTweetId: string,
   triggeredBy: XApiTrigger,
   ledgerEntries: XApiLedgerRow[],
-): Promise<string | null> {
+): Promise<{
+  readonly replyXPostId: string | null;
+  readonly replyError: ReplyPublishFailure | null;
+}> {
   if (replyText === null || parentTweetId.length === 0) {
-    return null;
+    return { replyXPostId: null, replyError: null };
   }
   const replyRes = await executePostTweet(rt, {
     text: replyText,
@@ -109,12 +113,40 @@ async function postOptionalReply(
   });
   if (replyRes.ok) {
     ledgerEntries.push(replyRes.ledgerEntry);
-    return replyRes.tweetId;
+    return { replyXPostId: replyRes.tweetId, replyError: null };
   }
   if (replyRes.ledgerEntry !== undefined) {
     ledgerEntries.push(replyRes.ledgerEntry);
   }
-  return null;
+  const fallbackReplyIntentUrl = buildReplyIntentUrl({
+    inReplyTo: parentTweetId,
+    text: replyText,
+  });
+  return {
+    replyXPostId: null,
+    replyError: {
+      mode: replyRes.mode,
+      error: replyRes.error,
+      statusCode: replyRes.statusCode,
+      fallbackReplyIntentUrl,
+      copyReplyText: replyText,
+      instructions: `Main post published (${parentTweetId}), but Reply #1 failed (${replyRes.error}). Post Reply #1 manually via the reply intent URL or copied text.`,
+    },
+  };
+}
+
+function buildMainFailure(
+  mainRes: Extract<Awaited<ReturnType<typeof executePostTweet>>, { readonly ok: false }>,
+  estimate: XApiCallEstimate,
+): XApiFailureResult {
+  return {
+    ok: false,
+    mode: mainRes.mode,
+    error: mainRes.error,
+    statusCode: mainRes.statusCode,
+    estimate,
+    ledgerEntries: mainRes.ledgerEntry === undefined ? [] : [mainRes.ledgerEntry],
+  };
 }
 
 async function publishLivePair(
@@ -131,17 +163,10 @@ async function publishLivePair(
     triggeredBy,
   });
   if (!mainRes.ok) {
-    return {
-      ok: false,
-      mode: mainRes.mode,
-      error: mainRes.error,
-      statusCode: mainRes.statusCode,
-      estimate,
-      ledgerEntries: mainRes.ledgerEntry === undefined ? [] : [mainRes.ledgerEntry],
-    };
+    return buildMainFailure(mainRes, estimate);
   }
   const ledgerEntries: XApiLedgerRow[] = [mainRes.ledgerEntry];
-  const replyXPostId = await postOptionalReply(
+  const { replyXPostId, replyError } = await postOptionalReply(
     rt,
     replyText,
     mainRes.tweetId,
@@ -151,12 +176,22 @@ async function publishLivePair(
   const published = rt.handle.repos.posts.publishPost(post.id, {
     publishedAt: rt.currentIso(),
     xPostId: mainRes.tweetId.length > 0 ? mainRes.tweetId : null,
-    v2BridgeReplyId: replyXPostId,
   });
+  const nextPack =
+    replyError?.fallbackReplyIntentUrl === undefined
+      ? offlinePack
+      : { ...offlinePack, replyIntentUrl: replyError.fallbackReplyIntentUrl };
   return {
     ok: true,
     mode: "live",
-    data: { post: published, xPostId: published.xPostId, replyXPostId, offlinePack },
+    data: {
+      post: published,
+      xPostId: published.xPostId,
+      replyXPostId,
+      partialFailure: replyError !== null,
+      replyError,
+      offlinePack: nextPack,
+    },
     ledgerEntries,
     estimate,
   };

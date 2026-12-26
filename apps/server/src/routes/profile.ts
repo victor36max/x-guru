@@ -5,8 +5,14 @@ import {
   PLAN_TIERS,
   TOPIC_PILLAR_CATEGORIES,
 } from "@x-guru/core";
+import { isByokProviderId, validateByokBaseUrl } from "@x-guru/core/ai";
 import type { TopicPillarInput, UpdateProfileInput } from "@x-guru/core/db";
-import { getCredentialsStatus, saveLocalCredentials } from "@x-guru/core/xapi";
+import {
+  type ByokSecretCredentials,
+  type XApiCredentials,
+  getCredentialsStatus,
+  saveLocalCredentials,
+} from "@x-guru/core/xapi";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
 import {
@@ -17,9 +23,18 @@ import {
   asOptString,
   handleRouteError,
   isPlainRecord,
+  jsonValidator,
   parseEnum,
-  readJsonRecord,
 } from "../http-utils.js";
+
+export interface SetTopicsRequest {
+  readonly topics: readonly TopicPillarInput[];
+}
+
+export interface SaveCredentialsRequest {
+  readonly xapi?: XApiCredentials;
+  readonly byok?: ByokSecretCredentials;
+}
 
 function parseByokConfig(raw: unknown): ByokLlmConfig | null | undefined {
   if (raw === undefined || raw === null) {
@@ -33,7 +48,18 @@ function parseByokConfig(raw: unknown): ByokLlmConfig | null | undefined {
   if (provider === undefined || model === undefined) {
     throw new ValidationError("byokLlmConfigJson requires provider and model.");
   }
-  return { provider, model, baseUrl: asOptString(raw, "baseUrl") };
+  if (!isByokProviderId(provider)) {
+    throw new ValidationError(`Unsupported BYOK provider: ${provider}`);
+  }
+  const rawBaseUrl = asOptString(raw, "baseUrl");
+  if (rawBaseUrl !== undefined && rawBaseUrl.trim().length > 0) {
+    const validated = validateByokBaseUrl(provider, rawBaseUrl);
+    if (!validated.ok) {
+      throw new ValidationError(validated.error);
+    }
+    return { provider, model, baseUrl: validated.baseUrl };
+  }
+  return { provider, model };
 }
 
 function parseAvailabilityWindows(raw: unknown): AvailabilityWindow[] | undefined {
@@ -99,31 +125,38 @@ function buildProfilePatch(body: Record<string, unknown>): UpdateProfileInput {
   };
 }
 
-function saveCredentialsFromBody(ctx: ServerContext, body: Record<string, unknown>) {
+function pickOptFields<K extends string>(
+  raw: Record<string, unknown>,
+  keys: readonly K[],
+): Partial<Record<K, string>> {
+  const result: Partial<Record<K, string>> = {};
+  for (const key of keys) {
+    const value = asOptString(raw, key);
+    if (value !== undefined) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+const XAPI_CRED_KEYS = [
+  "bearerToken",
+  "oauthAccessToken",
+  "apiKey",
+  "apiSecret",
+  "accessToken",
+  "accessTokenSecret",
+] as const;
+
+const BYOK_CRED_KEYS = ["grokApiKey", "claudeApiKey", "openaiApiKey", "geminiApiKey"] as const;
+
+function parseCredentialsBody(body: Record<string, unknown>): SaveCredentialsRequest {
   const xapiRec = isPlainRecord(body["xapi"]) ? body["xapi"] : undefined;
   const byokRec = isPlainRecord(body["byok"]) ? body["byok"] : undefined;
-  saveLocalCredentials(
-    {
-      xapi:
-        xapiRec === undefined
-          ? undefined
-          : {
-              bearerToken: asOptString(xapiRec, "bearerToken"),
-              oauthAccessToken: asOptString(xapiRec, "oauthAccessToken"),
-            },
-      byok:
-        byokRec === undefined
-          ? undefined
-          : {
-              grokApiKey: asOptString(byokRec, "grokApiKey"),
-              claudeApiKey: asOptString(byokRec, "claudeApiKey"),
-              openaiApiKey: asOptString(byokRec, "openaiApiKey"),
-              geminiApiKey: asOptString(byokRec, "geminiApiKey"),
-            },
-    },
-    { dataDir: ctx.dataDir, env: ctx.env },
-  );
-  return getCredentialsStatus({ dataDir: ctx.dataDir, env: ctx.env });
+  return {
+    xapi: xapiRec === undefined ? undefined : pickOptFields(xapiRec, XAPI_CRED_KEYS),
+    byok: byokRec === undefined ? undefined : pickOptFields(byokRec, BYOK_CRED_KEYS),
+  };
 }
 
 export function createProfileRoutes(ctx: ServerContext) {
@@ -134,35 +167,39 @@ export function createProfileRoutes(ctx: ServerContext) {
         {
           profile: db.repos.profile.getOrCreateProfile(),
           topics: db.repos.profile.listTopicPillars({ activeOnly: true }),
-          credentials: getCredentialsStatus({ dataDir: ctx.dataDir, env: ctx.env }),
+          credentials: getCredentialsStatus(ctx.credOpts),
         },
         200,
       );
     })
-    .patch("/", async (c) => {
+    .patch("/", jsonValidator<UpdateProfileInput>(buildProfilePatch), (c) => {
       try {
-        const profile = ctx
-          .getDb()
-          .repos.profile.updateProfile(buildProfilePatch(await readJsonRecord(c)));
+        const profile = ctx.getDb().repos.profile.updateProfile(c.req.valid("json"));
         ctx.emitMutation("account_profile", "update", profile.id);
         return c.json({ profile }, 200);
       } catch (error) {
         return handleRouteError(c, error);
       }
     })
-    .put("/topics", async (c) => {
+    .put(
+      "/topics",
+      jsonValidator<SetTopicsRequest, TopicPillarInput[]>((body) =>
+        parseTopicInputs(body["topics"]),
+      ),
+      (c) => {
+        try {
+          const topics = ctx.getDb().repos.profile.setTopicPillars(c.req.valid("json"));
+          ctx.emitMutation("topic_pillars", "replace");
+          return c.json({ topics }, 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
+    .put("/credentials", jsonValidator<SaveCredentialsRequest>(parseCredentialsBody), (c) => {
       try {
-        const body = await readJsonRecord(c);
-        const topics = ctx.getDb().repos.profile.setTopicPillars(parseTopicInputs(body["topics"]));
-        ctx.emitMutation("topic_pillars", "replace");
-        return c.json({ topics }, 200);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
-    .put("/credentials", async (c) => {
-      try {
-        return c.json({ credentials: saveCredentialsFromBody(ctx, await readJsonRecord(c)) }, 200);
+        saveLocalCredentials(c.req.valid("json"), ctx.credOpts);
+        return c.json({ credentials: getCredentialsStatus(ctx.credOpts) }, 200);
       } catch (error) {
         return handleRouteError(c, error);
       }

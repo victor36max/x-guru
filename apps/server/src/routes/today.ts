@@ -1,4 +1,9 @@
-import { QUEST_DAY_STATUSES, THIRTY_DAY_QUESTS, evaluateQuestProgress } from "@x-guru/core";
+import {
+  QUEST_DAY_STATUSES,
+  type QuestDayStatus,
+  THIRTY_DAY_QUESTS,
+  evaluateQuestProgress,
+} from "@x-guru/core";
 import type { UpdateDailySprintInput } from "@x-guru/core/db";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
@@ -12,11 +17,26 @@ import {
   asStringArray,
   handleRouteError,
   isPlainRecord,
+  jsonValidator,
   parseRequiredEnum,
-  readJsonRecord,
 } from "../http-utils.js";
 
-function buildSprintPatch(body: Record<string, unknown>): UpdateDailySprintInput {
+export interface UpdateSprintRequest extends UpdateDailySprintInput {
+  readonly sprintDate?: string;
+}
+
+export interface AddTomorrowLineRequest {
+  readonly sprintDate?: string;
+  readonly line: string;
+}
+
+export interface UpdateQuestDayRequest {
+  readonly status: QuestDayStatus;
+  readonly notes?: string | null;
+  readonly evidencePostId?: string | null;
+}
+
+function buildSprintPatch(body: Record<string, unknown>): UpdateSprintRequest {
   const slotsRaw = body["slotsJson"];
   const slotsJson = isPlainRecord(slotsRaw)
     ? {
@@ -32,6 +52,7 @@ function buildSprintPatch(body: Record<string, unknown>): UpdateDailySprintInput
 
   const linesRaw = body["tomorrowThreeLinesJson"];
   return {
+    sprintDate: asOptString(body, "sprintDate"),
     block1Completed: asOptBoolean(body, "block1Completed"),
     block2Completed: asOptBoolean(body, "block2Completed"),
     block3Completed: asOptBoolean(body, "block3Completed"),
@@ -75,54 +96,56 @@ function buildQuestListPayload(ctx: ServerContext) {
   return { summary: evaluateQuestProgress(completedDays), days };
 }
 
-function updateQuestDayFromBody(ctx: ServerContext, rawDay: string, body: Record<string, unknown>) {
-  const dayNumber = Number(rawDay);
-  if (!Number.isInteger(dayNumber)) {
-    throw new ValidationError("Quest day must be an integer between 1 and 30.");
-  }
-  const updated = ctx.getDb().repos.operations.updateQuestDay(dayNumber, {
+function parseQuestDayBody(body: Record<string, unknown>): UpdateQuestDayRequest {
+  return {
     status: parseRequiredEnum(asRequiredString(body, "status"), QUEST_DAY_STATUSES, "quest status"),
     notes: asNullableString(body, "notes"),
     evidencePostId: asNullableString(body, "evidencePostId"),
-  });
-  ctx.emitMutation("quest_progress", "update", String(dayNumber));
-  return updated;
+  };
 }
 
 export function createTodayRoutes(ctx: ServerContext) {
   return new Hono()
     .get("/", (c) => c.json(buildTodayPayload(ctx), 200))
-    .patch("/sprint", async (c) => {
+    .patch("/sprint", jsonValidator<UpdateSprintRequest>(buildSprintPatch), (c) => {
       try {
-        const body = await readJsonRecord(c);
-        const date = asOptString(body, "sprintDate") ?? ctx.now().toISOString().slice(0, 10);
-        const sprint = ctx.getDb().repos.operations.updateDailySprint(date, buildSprintPatch(body));
+        const { sprintDate, ...patch } = c.req.valid("json");
+        const date = sprintDate ?? ctx.now().toISOString().slice(0, 10);
+        const sprint = ctx.getDb().repos.operations.updateDailySprint(date, patch);
         ctx.emitMutation("daily_sprints", "update", sprint.id);
         return c.json({ sprint }, 200);
       } catch (error) {
         return handleRouteError(c, error);
       }
     })
-    .post("/tomorrow-lines", async (c) => {
-      try {
-        const body = await readJsonRecord(c);
-        const date = asOptString(body, "sprintDate") ?? ctx.now().toISOString().slice(0, 10);
-        const sprint = ctx
-          .getDb()
-          .repos.operations.addTomorrowLine(date, asRequiredString(body, "line"));
-        ctx.emitMutation("daily_sprints", "add_tomorrow_line", sprint.id);
-        return c.json({ sprint }, 201);
-      } catch (error) {
-        return handleRouteError(c, error);
-      }
-    })
+    .post(
+      "/tomorrow-lines",
+      jsonValidator<AddTomorrowLineRequest>((body) => ({
+        sprintDate: asOptString(body, "sprintDate"),
+        line: asRequiredString(body, "line"),
+      })),
+      (c) => {
+        try {
+          const { sprintDate, line } = c.req.valid("json");
+          const date = sprintDate ?? ctx.now().toISOString().slice(0, 10);
+          const sprint = ctx.getDb().repos.operations.addTomorrowLine(date, line);
+          ctx.emitMutation("daily_sprints", "add_tomorrow_line", sprint.id);
+          return c.json({ sprint }, 201);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    )
     .get("/quest", (c) => c.json(buildQuestListPayload(ctx), 200))
-    .patch("/quest/:day", async (c) => {
+    .patch("/quest/:day", jsonValidator<UpdateQuestDayRequest>(parseQuestDayBody), (c) => {
       try {
-        return c.json(
-          { day: updateQuestDayFromBody(ctx, c.req.param("day"), await readJsonRecord(c)) },
-          200,
-        );
+        const dayNumber = Number(c.req.param("day"));
+        if (!Number.isInteger(dayNumber)) {
+          throw new ValidationError("Quest day must be an integer between 1 and 30.");
+        }
+        const day = ctx.getDb().repos.operations.updateQuestDay(dayNumber, c.req.valid("json"));
+        ctx.emitMutation("quest_progress", "update", String(dayNumber));
+        return c.json({ day }, 200);
       } catch (error) {
         return handleRouteError(c, error);
       }

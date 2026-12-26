@@ -53,8 +53,8 @@ describe("x.com/intent deep-link builders", () => {
     expect(
       buildQuoteIntentUrl({ quotePostUrl: "https://x.com/alice/status/999", text: "3x faster." }),
     ).toContain("url=https%3A%2F%2Fx.com%2Falice%2Fstatus%2F999");
-    expect(buildFollowIntentUrl("@Victor36Max_")).toBe(
-      "https://x.com/intent/follow?screen_name=victor36max_",
+    expect(buildFollowIntentUrl("@DemoBuilder")).toBe(
+      "https://x.com/intent/follow?screen_name=demobuilder",
     );
     expect(buildSearchIntentUrl("indie hacker")).toBe("https://x.com/search?q=indie+hacker&f=live");
     expect(buildSearchIntentUrl("indie hacker", false)).toBe("https://x.com/search?q=indie+hacker");
@@ -83,7 +83,10 @@ describe("BYO credentials store in ~/.x-guru/", () => {
     );
     expect(statSync(savedPath).mode & 0o777).toBe(0o600);
     saveLocalCredentials(
-      { byok: { claudeApiKey: "ant-5555", geminiApiKey: "gem-7777" } },
+      {
+        xapi: { bearerToken: undefined, oauthAccessToken: "user-tok-5432" },
+        byok: { grokApiKey: undefined, claudeApiKey: "ant-5555", geminiApiKey: "gem-7777" },
+      },
       { dataDir: dir },
     );
 

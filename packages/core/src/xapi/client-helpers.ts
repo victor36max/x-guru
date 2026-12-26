@@ -158,23 +158,46 @@ function makeGetPlan(
   };
 }
 
+function resolveCachedProfileUserId(
+  cache: XApiResponseCache,
+  profileCacheKey: string | null,
+  nowIso: string,
+  skipCache: boolean,
+): string | null {
+  if (skipCache || profileCacheKey === null) {
+    return null;
+  }
+  const cachedProfile = cache.get<unknown>(profileCacheKey, nowIso);
+  if (cachedProfile === null) {
+    return null;
+  }
+  return parseProfilePayload(cachedProfile.payload)?.id ?? null;
+}
+
 function planSyncProfileAndPosts(
   input: EstimateOperationInput,
   cache: XApiResponseCache,
   nowIso: string,
   skipCache: boolean,
 ): XApiPlannedEndpoint[] {
-  const normalized = normalizeHandle(input.handle ?? "unknown");
+  const encodedHandle = encodeURIComponent(normalizeHandle(input.handle ?? "unknown"));
   const maxResults = clampMaxResults(input.maxResults, 5, 100, 20);
-  const postsKey =
-    input.userId !== undefined && input.userId.length > 0
-      ? `GET:/users/${input.userId}/tweets?max_results=${String(maxResults)}`
-      : null;
+  const profilePlan = makeGetPlan(`/users/by/username/${encodedHandle}`, cache, nowIso, skipCache);
+  const explicitUserId = input.userId?.trim();
+  const resolvedUserId =
+    explicitUserId !== undefined && explicitUserId.length > 0
+      ? explicitUserId
+      : resolveCachedProfileUserId(cache, profilePlan.cacheKey, nowIso, skipCache);
+  const postsEndpoint =
+    resolvedUserId === null
+      ? `/users/:id/tweets?max_results=${String(maxResults)}`
+      : `/users/${encodeURIComponent(resolvedUserId)}/tweets?max_results=${String(maxResults)}`;
+  const postsKey = resolvedUserId === null ? null : `GET:${postsEndpoint}`;
   return [
-    makeGetPlan(`/users/by/username/${normalized}`, cache, nowIso, skipCache),
+    profilePlan,
     {
       method: "GET",
-      endpoint: `/users/:id/tweets?max_results=${String(maxResults)}`,
+      endpoint: postsEndpoint,
       cacheKey: postsKey,
       estimatedUnits: 1,
       cached: !skipCache && postsKey !== null && cache.hasFresh(postsKey, nowIso),
@@ -206,7 +229,7 @@ function planSingleGetEndpoint(
 ): XApiPlannedEndpoint {
   if (input.operation === "get_profile") {
     return makeGetPlan(
-      `/users/by/username/${normalizeHandle(input.handle ?? "unknown")}`,
+      `/users/by/username/${encodeURIComponent(normalizeHandle(input.handle ?? "unknown"))}`,
       cache,
       nowIso,
       skipCache,
@@ -214,8 +237,9 @@ function planSingleGetEndpoint(
   }
   if (input.operation === "get_user_posts") {
     const max = clampMaxResults(input.maxResults, 5, 100, 20);
+    const encodedUserId = encodeURIComponent((input.userId ?? "unknown").trim());
     return makeGetPlan(
-      `/users/${(input.userId ?? "unknown").trim()}/tweets?max_results=${String(max)}`,
+      `/users/${encodedUserId}/tweets?max_results=${String(max)}`,
       cache,
       nowIso,
       skipCache,

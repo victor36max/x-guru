@@ -1,5 +1,6 @@
 import { DbConstraintError, EntityNotFoundError } from "@x-guru/core/db";
 import type { Context } from "hono";
+import { validator } from "hono/validator";
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -13,14 +14,6 @@ export class ValidationError extends Error {
     this.name = "ValidationError";
     this.code = code;
   }
-}
-
-export async function readJsonRecord(c: Context): Promise<Record<string, unknown>> {
-  const raw: unknown = await c.req.json();
-  if (!isPlainRecord(raw)) {
-    throw new ValidationError("Request body must be a JSON object.");
-  }
-  return raw;
 }
 
 export function asRequiredString(record: Record<string, unknown>, key: string): string {
@@ -63,6 +56,35 @@ export function asStringArray(record: Record<string, unknown>, key: string): str
     return [];
   }
   return (value as readonly unknown[]).filter((item): item is string => typeof item === "string");
+}
+
+export function asQueryString(
+  query: Record<string, string | string[]>,
+  key: string,
+): string | undefined {
+  const value = query[key];
+  if (typeof value === "string") {
+    return value.length > 0 ? value : undefined;
+  }
+  if (Array.isArray(value) && value.length > 0 && typeof value[0] === "string") {
+    return value[0].length > 0 ? value[0] : undefined;
+  }
+  return undefined;
+}
+
+export function parsePositiveIntQuery(
+  raw: string | undefined,
+  label: string,
+  min = 1,
+): number | undefined {
+  if (raw === undefined || raw.trim().length === 0) {
+    return undefined;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < min) {
+    throw new ValidationError(`Invalid ${label}: must be an integer >= ${String(min)}.`);
+  }
+  return parsed;
 }
 
 export function parseEnum<T extends string>(
@@ -115,4 +137,30 @@ export function handleRouteError(c: Context, error: unknown) {
   }
   const message = error instanceof Error ? error.message : "Internal server error";
   return c.json({ error: message, code: "INTERNAL_ERROR" }, 500);
+}
+
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- TIn sets Hono validator("json") inferred hc<AppType> client input type
+export function jsonValidator<TIn extends object, TOut = TIn>(
+  parse: (record: Record<string, unknown>) => TOut,
+) {
+  return validator("json", (value: TIn, c) => {
+    try {
+      if (!isPlainRecord(value)) {
+        throw new ValidationError("Request body must be a JSON object.");
+      }
+      return parse(value);
+    } catch (error) {
+      return handleRouteError(c, error);
+    }
+  });
+}
+
+export function queryValidator<TOut>(parse: (query: Record<string, string | string[]>) => TOut) {
+  return validator("query", (value, c) => {
+    try {
+      return parse(value);
+    } catch (error) {
+      return handleRouteError(c, error);
+    }
+  });
 }

@@ -29,27 +29,27 @@ function jsonResp(payload: unknown, status = 200): Promise<Response> {
 
 const MOCK_PROFILE_DATA = {
   id: "u-77",
-  username: "victor36max_",
-  name: "Victor",
+  username: "demo_builder",
+  name: "Alex Demo",
   description: "Building local-first tools.",
   pinned_tweet_id: "t-1",
   verified: true,
   verified_type: "blue",
-  public_metrics: { followers_count: 67, following_count: 137, tweet_count: 12 },
+  public_metrics: { followers_count: 240, following_count: 180, tweet_count: 42 },
 };
 
 const MOCK_POST_DATA = [
   {
     id: "t-1",
-    text: "First real post with 67 followers.",
+    text: "First real post from a synthetic creator fixture.",
     created_at: "2026-12-26T11:30:00.000Z",
     public_metrics: {
-      impression_count: 268,
-      like_count: 12,
-      reply_count: 4,
-      retweet_count: 1,
-      quote_count: 0,
-      bookmark_count: 3,
+      impression_count: 410,
+      like_count: 18,
+      reply_count: 5,
+      retweet_count: 2,
+      quote_count: 1,
+      bookmark_count: 6,
     },
   },
 ];
@@ -94,9 +94,10 @@ function resolveMockXApiResponse(url: string): Promise<Response> {
   return Promise.resolve(new Response("Not found", { status: 404 }));
 }
 
-function makeMockXApiFetch() {
+function makeMockXApiFetch(seenUrls?: string[]) {
   return vi.fn<typeof fetch>((input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    seenUrls?.push(url);
     return resolveMockXApiResponse(url);
   });
 }
@@ -106,7 +107,7 @@ function createGatedPost(handle: ReturnType<typeof dbHarness.createTestDb>) {
     body: "Main body.",
     splitLinkReply: "https://example.com",
   });
-  handle.repos.posts.recordFiveChecksGate(
+  const gated = handle.repos.posts.recordFiveChecksGate(
     post.id,
     {
       strangerLegible: true,
@@ -118,9 +119,28 @@ function createGatedPost(handle: ReturnType<typeof dbHarness.createTestDb>) {
     true,
   );
   return {
-    post,
-    token: createHumanPublishConfirmationToken(post.id, post.body, post.splitLinkReply),
+    post: gated,
+    token: createHumanPublishConfirmationToken(gated.id, gated.body, gated.splitLinkReply),
   };
+}
+
+function createLiveClient(seenUrls?: string[]) {
+  const handle = dbHarness.createTestDb();
+  const dir = makeTempDir();
+  saveLocalCredentials(
+    { xapi: { bearerToken: "b-9999", oauthAccessToken: "u-8888" } },
+    { dataDir: dir },
+  );
+  const fetchSpy = makeMockXApiFetch(seenUrls);
+  const client = createXApiClient({
+    handle,
+    dataDir: dir,
+    env: {},
+    fetchFn: fetchSpy,
+    now: () => new Date("2026-12-26T12:00:00.000Z"),
+  });
+  client.setMasterToggle(true);
+  return { handle, client, fetchSpy };
 }
 
 afterEach(() => {
@@ -142,11 +162,11 @@ describe("X API client offline mode (Master Toggle OFF)", () => {
     const client = createXApiClient({ handle, dataDir: makeTempDir(), env: {}, fetchFn: fetchSpy });
 
     expect(client.getStatus().xApiEnabled).toBe(false);
-    expect(await client.getProfileByHandle("@victor36max_")).toMatchObject({
+    expect(await client.getProfileByHandle("@demo_builder")).toMatchObject({
       ok: false,
       mode: "offline",
     });
-    expect(await client.syncProfileAndPosts("@victor36max_")).toMatchObject({
+    expect(await client.syncProfileAndPosts("@demo_builder")).toMatchObject({
       ok: false,
       mode: "offline",
     });
@@ -168,37 +188,28 @@ describe("X API client offline mode (Master Toggle OFF)", () => {
 });
 
 describe("X API client live sync, estimate, and cache", () => {
-  it("estimates calls before fetching, caches in SQLite, and writes x_api_ledger", async () => {
-    const handle = dbHarness.createTestDb();
-    const dir = makeTempDir();
-    saveLocalCredentials(
-      { xapi: { bearerToken: "b-9999", oauthAccessToken: "u-8888" } },
-      { dataDir: dir },
-    );
-    const fetchSpy = makeMockXApiFetch();
-    const client = createXApiClient({
-      handle,
-      dataDir: dir,
-      env: {},
-      fetchFn: fetchSpy,
-      now: () => new Date("2026-12-26T12:00:00.000Z"),
-    });
-    client.setMasterToggle(true);
+  it("estimates calls, caches in SQLite, and serves cached sync at 0 remaining budget", async () => {
+    const { handle, client, fetchSpy } = createLiveClient();
 
     expect(
-      client.estimateOperation({ operation: "sync_profile_and_posts", handle: "victor36max_" }),
-    ).toMatchObject({ estimatedCalls: 2, withinBudget: true });
-    expect(await client.syncProfileAndPosts("victor36max_", { dryRun: true })).toMatchObject({
+      client.estimateOperation({ operation: "sync_profile_and_posts", handle: "demo_builder" }),
+    ).toMatchObject({ estimatedCalls: 2, billableCalls: 2, cacheHits: 0, withinBudget: true });
+    expect(await client.syncProfileAndPosts("demo_builder", { dryRun: true })).toMatchObject({
       ok: false,
       mode: "dry_run",
     });
     expect(fetchSpy).not.toHaveBeenCalled();
 
-    expect(await client.syncProfileAndPosts("victor36max_", { triggeredBy: "cli" })).toMatchObject({
+    expect(await client.syncProfileAndPosts("demo_builder", { triggeredBy: "cli" })).toMatchObject({
       ok: true,
       mode: "live",
     });
-    expect(await client.syncProfileAndPosts("victor36max_", { triggeredBy: "mcp" })).toMatchObject({
+
+    handle.repos.profile.updateProfile({ dailyCreditBudget: 2 });
+    expect(
+      client.estimateOperation({ operation: "sync_profile_and_posts", handle: "demo_builder" }),
+    ).toMatchObject({ cacheHits: 2, billableCalls: 0, remainingBudget: 0, withinBudget: true });
+    expect(await client.syncProfileAndPosts("demo_builder", { triggeredBy: "mcp" })).toMatchObject({
       ok: true,
       mode: "cache",
     });
@@ -207,26 +218,20 @@ describe("X API client live sync, estimate, and cache", () => {
   });
 });
 
-describe("X API moving trains, replies, and budget", () => {
-  it("filters >2h stations, fetches replies, and blocks once daily credit budget is reached", async () => {
-    const handle = dbHarness.createTestDb();
-    const dir = makeTempDir();
-    saveLocalCredentials({ xapi: { bearerToken: "b-9999" } }, { dataDir: dir });
-    const client = createXApiClient({
-      handle,
-      dataDir: dir,
-      env: {},
-      fetchFn: makeMockXApiFetch(),
-      now: () => new Date("2026-12-26T12:00:00.000Z"),
-    });
-    client.setMasterToggle(true);
+describe("X API moving trains, replies, URL encoding, and budget", () => {
+  it("encodes path parameters, filters >2h stations, fetches replies, and enforces daily budget", async () => {
+    const seenUrls: string[] = [];
+    const { handle, client } = createLiveClient(seenUrls);
+
+    await client.getProfileByHandle("user/with?bad");
+    expect(seenUrls[0]).toContain("/users/by/username/user%2Fwith%3Fbad");
 
     expect(await client.searchMovingTrains("sqlite")).toMatchObject({
       ok: true,
       data: [{ id: "mt-fresh", ageMinutes: 30 }],
     });
     expect(await client.getPostReplies("t-1")).toMatchObject({ ok: true, data: [{ id: "r-1" }] });
-    handle.repos.profile.updateProfile({ dailyCreditBudget: 2 });
+    handle.repos.profile.updateProfile({ dailyCreditBudget: 3 });
     expect(await client.searchMovingTrains("over-budget")).toMatchObject({
       ok: false,
       mode: "budget_exceeded",

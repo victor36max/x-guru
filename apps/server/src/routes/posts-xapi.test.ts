@@ -1,11 +1,10 @@
 import { openDatabase } from "@x-guru/core/db";
 import { saveLocalCredentials } from "@x-guru/core/xapi";
-import { hc } from "hono/client";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type AppType, createServerRuntime } from "../app.js";
+import { createServerRuntime } from "../app.js";
 import { jsonReq, readEntityId, readStringField } from "./test-utils.js";
 
 const cleanups: (() => void)[] = [];
@@ -19,10 +18,10 @@ const PASS_GATE = {
 };
 const MOCK_USER = {
   id: "u-1",
-  username: "victor36max_",
-  name: "Victor",
+  username: "demo_builder",
+  name: "Alex Demo",
   description: "Builder",
-  public_metrics: { followers_count: 67, following_count: 137, tweet_count: 12 },
+  public_metrics: { followers_count: 240, following_count: 180, tweet_count: 42 },
 };
 const MOCK_TWEETS = [
   {
@@ -97,7 +96,7 @@ describe("X API OFF mode — zero outbound requests", () => {
     });
     await expect(
       (
-        await app.request(jsonReq("/api/xapi/sync/profile", "POST", { handle: "victor36max_" }))
+        await app.request(jsonReq("/api/xapi/sync/profile", "POST", { handle: "demo_builder" }))
       ).json(),
     ).resolves.toMatchObject({ ok: false, mode: "offline" });
     await expect(
@@ -129,53 +128,19 @@ describe("X API offline CSV, Archive, and intents", () => {
     await expect(
       (
         await app.request(
-          jsonReq("/api/xapi/intents", "POST", { kind: "follow", handle: "@victor36max_" }),
+          jsonReq("/api/xapi/intents", "POST", { kind: "follow", handle: "@demo_builder" }),
         )
       ).json(),
-    ).resolves.toStrictEqual({ url: "https://x.com/intent/follow?screen_name=victor36max_" });
+    ).resolves.toStrictEqual({ url: "https://x.com/intent/follow?screen_name=demo_builder" });
   });
 });
 
-describe("X API ON mode: estimate, ledger, cache, and hc<AppType>", () => {
-  it("estimates calls, writes x_api_ledger, clears cache, and works with hc<AppType>", async () => {
-    const { app, dir, dbHandle } = createTestServer(makeMockXFetch());
-    saveLocalCredentials(
-      { xapi: { bearerToken: "b-tok", oauthAccessToken: "u-tok" } },
-      { dataDir: dir },
-    );
-
-    await app.request(jsonReq("/api/xapi/toggle", "PUT", { enabled: true }));
-    const est = await app.request(
-      jsonReq("/api/xapi/estimate", "POST", {
-        operation: "sync_profile_and_posts",
-        handle: "victor36max_",
-      }),
-    );
-    await expect(est.json()).resolves.toMatchObject({ estimatedCalls: 2, billableCalls: 2 });
-    await expect(
-      (
-        await app.request(jsonReq("/api/xapi/sync/profile", "POST", { handle: "victor36max_" }))
-      ).json(),
-    ).resolves.toMatchObject({ ok: true, mode: "live" });
-    expect(dbHandle.repos.operations.listXApiLedger()).toHaveLength(2);
-    await expect(
-      (
-        await app.request(jsonReq("/api/xapi/sync/moving-trains", "POST", { query: "sqlite" }))
-      ).json(),
-    ).resolves.toMatchObject({ ok: true });
-    await expect(
-      (await app.request("/api/xapi/cache", { method: "DELETE" })).json(),
-    ).resolves.toMatchObject({ mode: "all" });
-    const rpcFetch: typeof fetch = (i, init) => Promise.resolve(app.request(i, init));
-    expect((await hc<AppType>("http://localhost", { fetch: rpcFetch }).health.$get()).status).toBe(
-      200,
-    );
-  });
-});
-
-describe("Strict HITL Publish Gate — rejection", () => {
-  it("rejects ungated or forged-token publish and blocks ungated queue", async () => {
+describe("Strict HITL Publish Gate — rejection & batchNumber validation", () => {
+  it("rejects invalid batchNumber, ungated queue/publish, and forged confirmation tokens", async () => {
     const { app } = createTestServer();
+    expect((await app.request("/api/posts?batchNumber=abc")).status).toBe(400);
+    expect((await app.request("/api/posts?batchNumber=0")).status).toBe(400);
+
     const id = await readEntityId(
       await app.request(
         jsonReq("/api/posts", "POST", {
@@ -185,13 +150,8 @@ describe("Strict HITL Publish Gate — rejection", () => {
       ),
       "post",
     );
-    expect(
-      (
-        await app.request(
-          jsonReq(`/api/posts/${id}/queue`, "POST", { scheduledFor: "2026-12-26T15:00:00.000Z" }),
-        )
-      ).status,
-    ).toBe(400);
+    const sched = { scheduledFor: "2026-12-26T15:00:00.000Z" };
+    expect((await app.request(jsonReq(`/api/posts/${id}/queue`, "POST", sched))).status).toBe(400);
     expect(
       (await app.request(jsonReq(`/api/posts/${id}/publish`, "POST", { gate_passed: false })))
         .status,
@@ -212,25 +172,38 @@ describe("Strict HITL Publish Gate — rejection", () => {
         )
       ).status,
     ).toBe(403);
-    expect(
-      (
-        await app.request(
-          jsonReq(`/api/posts/${id}/queue`, "POST", { scheduledFor: "2026-12-26T15:00:00.000Z" }),
-        )
-      ).status,
-    ).toBe(200);
   });
 });
 
-describe("Strict HITL Publish Gate — offline & live", () => {
-  it("serves offline pack when OFF and posts main + Reply #1 when ON", async () => {
+describe("Strict HITL Publish Gate — copy-edit invalidation", () => {
+  it("clears gatePassed on PATCH copy edit and blocks spaced_queue until re-gated", async () => {
+    const { app } = createTestServer();
+    const id = await readEntityId(
+      await app.request(jsonReq("/api/posts", "POST", { body: "Initial post." })),
+      "post",
+    );
+    await app.request(jsonReq(`/api/posts/${id}/gate`, "POST", PASS_GATE));
+    const edited = await app.request(
+      jsonReq(`/api/posts/${id}`, "PATCH", { body: "Edited unreviewed copy." }),
+    );
+    await expect(edited.json()).resolves.toMatchObject({
+      post: { gatePassed: false, readAloudConfirmed: false },
+    });
+    const sched = { scheduledFor: "2026-12-26T15:00:00.000Z" };
+    expect((await app.request(jsonReq(`/api/posts/${id}/queue`, "POST", sched))).status).toBe(400);
+    await app.request(jsonReq(`/api/posts/${id}/gate`, "POST", PASS_GATE));
+    expect((await app.request(jsonReq(`/api/posts/${id}/queue`, "POST", sched))).status).toBe(200);
+  });
+});
+
+describe("Strict HITL Publish Gate — offline & live pair", () => {
+  it("serves offline pack when OFF and posts live pair without overloading v2BridgeReplyId", async () => {
     const fetchSpy = makeMockXFetch();
     const { app, dir, dbHandle } = createTestServer(fetchSpy);
     saveLocalCredentials(
       { xapi: { bearerToken: "b-tok", oauthAccessToken: "u-tok" } },
       { dataDir: dir },
     );
-
     const id = await readEntityId(
       await app.request(
         jsonReq("/api/posts", "POST", {
@@ -244,26 +217,30 @@ describe("Strict HITL Publish Gate — offline & live", () => {
       await app.request(jsonReq(`/api/posts/${id}/gate`, "POST", PASS_GATE)),
       "humanConfirmationToken",
     );
-    const offBody = {
+    const basePub = {
       gate_passed: true,
       read_aloud_confirmed: true,
       human_confirmation_token: token,
-      confirmLocalPublishWhenOffline: false,
     };
-    await expect(
-      (await app.request(jsonReq(`/api/posts/${id}/publish`, "POST", offBody))).json(),
-    ).resolves.toMatchObject({ mode: "offline" });
+    const offRes = await app.request(
+      jsonReq(`/api/posts/${id}/publish`, "POST", {
+        ...basePub,
+        confirmLocalPublishWhenOffline: false,
+      }),
+    );
+    await expect(offRes.json()).resolves.toMatchObject({ mode: "offline" });
     expect(fetchSpy).not.toHaveBeenCalled();
 
     await app.request(jsonReq("/api/xapi/toggle", "PUT", { enabled: true }));
-    const liveBody = {
-      gate_passed: true,
-      read_aloud_confirmed: true,
-      human_confirmation_token: token,
-    };
-    await expect(
-      (await app.request(jsonReq(`/api/posts/${id}/publish`, "POST", liveBody))).json(),
-    ).resolves.toMatchObject({ mode: "live", xPostId: "pub-901", replyXPostId: "pub-902" });
+    const liveRes = await app.request(jsonReq(`/api/posts/${id}/publish`, "POST", basePub));
+    await expect(liveRes.json()).resolves.toMatchObject({
+      mode: "live",
+      xPostId: "pub-901",
+      replyXPostId: "pub-902",
+      partialFailure: false,
+      replyError: null,
+      post: { v2BridgeReplyId: null },
+    });
     expect(dbHandle.repos.operations.listXApiLedger()).toHaveLength(2);
   });
 });

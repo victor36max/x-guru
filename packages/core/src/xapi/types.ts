@@ -164,10 +164,21 @@ export interface PublishGatedPostInput {
   readonly confirmLocalPublishWhenOffline?: boolean;
 }
 
+export interface ReplyPublishFailure {
+  readonly mode: "missing_credentials" | "http_error";
+  readonly error: string;
+  readonly statusCode?: number;
+  readonly fallbackReplyIntentUrl: string | null;
+  readonly copyReplyText: string;
+  readonly instructions: string;
+}
+
 export interface PublishGatedPostData {
   readonly post: PostRow;
   readonly xPostId: string | null;
   readonly replyXPostId: string | null;
+  readonly partialFailure: boolean;
+  readonly replyError: ReplyPublishFailure | null;
   readonly offlinePack: OfflinePublishPack;
 }
 

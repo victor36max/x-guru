@@ -41,6 +41,7 @@ export {
   formatMenuBarTooltip,
   formatRemainingCompact,
   formatReplyCapBadge,
+  isEligibleAuditionItem,
   pickPrimaryAudition,
 } from "./hud-format.js";
 export {
@@ -51,7 +52,6 @@ export {
 export {
   type DesktopResolvedPaths,
   type ResolveDesktopPathsOptions,
-  asUnpackedAsarPath,
   resolveDesktopPaths,
 } from "./paths.js";
 export { renderQuickCaptureHtml } from "./quick-capture-html.js";

@@ -1,19 +1,19 @@
 import { contextBridge, ipcRenderer } from "electron";
+import {
+  DESKTOP_NAVIGATE_CHANNEL,
+  DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
+  DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
+  DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
+  DESKTOP_SAFE_SECRETS_STATUS_CHANNEL,
+} from "./desktop-controller-types.js";
 import type { DesktopSafeSecretsStatus } from "./safe-secrets.js";
-import type {
-  DesktopWorkspaceRoute,
-  QuickCaptureContext,
-  QuickCaptureResult,
-  QuickCaptureSubmitPayload,
+import {
+  type DesktopWorkspaceRoute,
+  type QuickCaptureContext,
+  type QuickCaptureResult,
+  type QuickCaptureSubmitPayload,
+  isPlainRecord,
 } from "./types.js";
-
-const CHANNELS = {
-  submitQuickCapture: "xguru:quick-capture:submit",
-  getQuickCaptureContext: "xguru:quick-capture:context",
-  closeQuickCapture: "xguru:quick-capture:close",
-  navigate: "xguru:navigate",
-  getSafeSecretsStatus: "xguru:safe-secrets:status",
-} as const;
 
 export interface DesktopPreloadBridge {
   readonly isDesktop: true;
@@ -25,13 +25,9 @@ export interface DesktopPreloadBridge {
   getSafeSecretsStatus(): Promise<DesktopSafeSecretsStatus>;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function parseQuickCaptureResult(raw: unknown): QuickCaptureResult {
   if (
-    isRecord(raw) &&
+    isPlainRecord(raw) &&
     typeof raw["ok"] === "boolean" &&
     (raw["target"] === "tomorrow_line" || raw["target"] === "story_bank") &&
     typeof raw["message"] === "string"
@@ -54,7 +50,7 @@ function parseQuickCaptureResult(raw: unknown): QuickCaptureResult {
 
 function parseQuickCaptureContext(raw: unknown): QuickCaptureContext {
   if (
-    isRecord(raw) &&
+    isPlainRecord(raw) &&
     typeof raw["tomorrowLinesCount"] === "number" &&
     typeof raw["dailyReplyCount"] === "number" &&
     typeof raw["xApiEnabled"] === "boolean" &&
@@ -77,7 +73,7 @@ function parseQuickCaptureContext(raw: unknown): QuickCaptureContext {
 
 function parseSafeSecretsStatus(raw: unknown): DesktopSafeSecretsStatus {
   if (
-    isRecord(raw) &&
+    isPlainRecord(raw) &&
     typeof raw["available"] === "boolean" &&
     typeof raw["filePath"] === "string" &&
     Array.isArray(raw["keyNames"])
@@ -103,17 +99,17 @@ export function createDesktopPreloadBridge(
     isDesktop: true,
     platform,
     submitQuickCapture: async (payload) =>
-      parseQuickCaptureResult(await invoke(CHANNELS.submitQuickCapture, payload)),
+      parseQuickCaptureResult(await invoke(DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT, payload)),
     getQuickCaptureContext: async () =>
-      parseQuickCaptureContext(await invoke(CHANNELS.getQuickCaptureContext)),
+      parseQuickCaptureContext(await invoke(DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT)),
     closeQuickCapture: async () => {
-      await invoke(CHANNELS.closeQuickCapture);
+      await invoke(DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE);
     },
     navigate: async (route) => {
-      await invoke(CHANNELS.navigate, route);
+      await invoke(DESKTOP_NAVIGATE_CHANNEL, route);
     },
     getSafeSecretsStatus: async () =>
-      parseSafeSecretsStatus(await invoke(CHANNELS.getSafeSecretsStatus)),
+      parseSafeSecretsStatus(await invoke(DESKTOP_SAFE_SECRETS_STATUS_CHANNEL)),
   };
 }
 

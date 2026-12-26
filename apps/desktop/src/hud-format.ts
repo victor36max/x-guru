@@ -35,12 +35,19 @@ export function formatRemainingCompact(remainingMs: number): string {
   return `${String(seconds)}s`;
 }
 
+export function isEligibleAuditionItem(item: DesktopAuditionItem): boolean {
+  return item.audition.checks.isOriginal && item.audition.checks.isSmallAccount;
+}
+
 export function pickPrimaryAudition(
   auditions: readonly DesktopAuditionItem[],
   nowMs: number,
 ): { readonly item: DesktopAuditionItem; readonly remainingMs: number } | null {
   let best: { readonly item: DesktopAuditionItem; readonly remainingMs: number } | null = null;
   for (const item of auditions) {
+    if (!isEligibleAuditionItem(item)) {
+      continue;
+    }
     const endsAtMs = Date.parse(item.auditionEndsAt);
     if (Number.isNaN(endsAtMs)) {
       continue;

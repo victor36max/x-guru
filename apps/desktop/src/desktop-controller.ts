@@ -1,6 +1,7 @@
 import {
   type ControllerRuntime,
   ensureMainWindow,
+  focusOrCreateMainWindow,
   handleLiveStateUpdate,
   navigateWindow,
   persistSprintBlockCompletion,
@@ -10,6 +11,7 @@ import {
   removeIpcHandlers,
   submitQuickCapture,
   toggleQuickCaptureWindow,
+  verifyQuickCapturePreload,
 } from "./desktop-controller-runtime.js";
 import {
   DESKTOP_NAVIGATE_CHANNEL,
@@ -54,9 +56,7 @@ async function startRuntime(rt: ControllerRuntime) {
   });
   rt.serverUrl = `http://127.0.0.1:${String(rt.server.port)}`;
   registerIpcHandlers(rt);
-  rt.tray = rt.adapter.createTray(() => {
-    void toggleQuickCaptureWindow(rt);
-  });
+  rt.tray = rt.adapter.createTray();
   const shortcutRegistered = rt.adapter.registerGlobalShortcut(
     rt.adapter.quickCaptureAccelerator,
     () => {
@@ -136,16 +136,17 @@ function buildControllerRuntime(adapter: DesktopPlatformAdapter): ControllerRunt
     sprintTimer: createSprintTimer({
       blockDurationMs: adapter.sprintBlockDurationMs,
       now: nowFn,
-      onBlockComplete: ({ blockNumber, allSixtyMinutesDone }) => {
+      onBlockComplete: ({ blockNumber, completedBlocks, allSixtyMinutesDone }) => {
         const sprintDate =
           rt.liveState?.sprint?.sprintDate ?? new Date(nowFn()).toISOString().slice(0, 10);
         rt.notifications.notifySprintBlockComplete({
           sprintDate,
           blockNumber,
+          completedBlocks,
           allSixtyMinutesDone,
           offlineAnchor: rt.liveState?.offlineAnchor ?? "",
         });
-        void persistSprintBlockCompletion(rt, blockNumber, allSixtyMinutesDone);
+        void persistSprintBlockCompletion(rt, blockNumber);
         refreshTrayHud(rt);
       },
     }),
@@ -159,6 +160,7 @@ function buildControllerRuntime(adapter: DesktopPlatformAdapter): ControllerRunt
     liveState: null,
     lastHudTitle: "",
     lastTooltip: "",
+    lastTrayMenuSignature: "",
     stopped: false,
   };
   return rt;
@@ -169,7 +171,11 @@ export function createDesktopController(adapter: DesktopPlatformAdapter): Deskto
   return {
     start: () => startRuntime(rt),
     navigate: (route) => navigateWindow(rt, route),
+    focusMainWindow: () => {
+      focusOrCreateMainWindow(rt);
+    },
     toggleQuickCapture: () => toggleQuickCaptureWindow(rt),
+    verifyQuickCapturePreload: () => verifyQuickCapturePreload(rt),
     closeQuickCapture: () => {
       if (rt.quickCaptureWindow !== null && !rt.quickCaptureWindow.isDestroyed()) {
         rt.quickCaptureWindow.hide();

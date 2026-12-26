@@ -36,10 +36,18 @@ afterEach(() => {
 });
 
 function createFakeWindow() {
-  const win: ManagedWindow & { urls: string[]; visible: boolean; destroyed: boolean } = {
+  const win: ManagedWindow & {
+    urls: string[];
+    visible: boolean;
+    destroyed: boolean;
+    focusCalls: number;
+    preloadResult: boolean;
+  } = {
     urls: [],
     visible: false,
     destroyed: false,
+    focusCalls: 0,
+    preloadResult: true,
     loadURL: (url: string) => {
       win.urls.push(url);
       return Promise.resolve();
@@ -50,13 +58,17 @@ function createFakeWindow() {
     hide: () => {
       win.visible = false;
     },
-    focus: () => {},
+    focus: () => {
+      win.focusCalls += 1;
+    },
     close: () => {
       win.visible = false;
       win.destroyed = true;
     },
     isVisible: () => win.visible && !win.destroyed,
     isDestroyed: () => win.destroyed,
+    waitForLoad: () => Promise.resolve(),
+    executeJavaScript: () => Promise.resolve(win.preloadResult),
   };
   return win;
 }
@@ -77,11 +89,13 @@ function buildTray(refs: HarnessRefs): ManagedTray {
   return {
     setTitle: (title) => {
       refs.state.lastTrayTitle = title;
+      refs.state.setTitleCalls += 1;
     },
     setToolTip: () => {},
     setContextMenu: (items, onAction) => {
       refs.state.lastTrayMenu = items;
       refs.state.trayActionHandler = onAction;
+      refs.state.setContextMenuCalls += 1;
     },
     destroy: () => {},
   };
@@ -122,8 +136,10 @@ function buildAdapter(
     sprintBlockDurationMs: 10_000,
     tickIntervalMs: 0,
     startLocalServer: startLocalTestServer,
-    createMainWindow: ({ initialUrl, onExternalUrl }) => {
+    createMainWindow: ({ initialUrl, onExternalUrl, onClosed }) => {
       refs.state.externalHandler = onExternalUrl;
+      refs.state.mainClosedHandler = onClosed;
+      refs.mainWindow.destroyed = false;
       void refs.mainWindow.loadURL(initialUrl);
       return refs.mainWindow;
     },
@@ -157,10 +173,13 @@ function buildAdapter(
 const INITIAL_HARNESS_STATE = () => ({
   clock: Date.parse("2026-12-27T10:00:00.000Z"),
   lastTrayTitle: "",
+  setTitleCalls: 0,
+  setContextMenuCalls: 0,
   lastTrayMenu: [] as readonly TrayMenuAction[],
   trayActionHandler: null as ((item: TrayMenuAction) => void) | null,
   shortcutHandler: null as (() => void) | null,
   externalHandler: null as ((url: string) => void) | null,
+  mainClosedHandler: null as (() => void) | null,
   quitCalled: false,
 });
 
@@ -187,8 +206,24 @@ function createHarness() {
   return { adapter: buildAdapter(dataDir, webDistDir, refs), ...refs, triggerTrayItem };
 }
 
+function assertFocusPreservesUrl(
+  controller: ReturnType<typeof createDesktopController>,
+  h: ReturnType<typeof createHarness>,
+  serverUrl: string,
+) {
+  const urlCount = h.mainWindow.urls.length;
+  const focusBefore = h.mainWindow.focusCalls;
+  controller.focusMainWindow();
+  expect(h.mainWindow.urls).toHaveLength(urlCount);
+  expect(h.mainWindow.focusCalls).toBe(focusBefore + 1);
+  h.mainWindow.close();
+  h.state.mainClosedHandler?.();
+  controller.focusMainWindow();
+  expect(h.mainWindow.urls.at(-1)).toBe(`${serverUrl}/`);
+}
+
 describe("DesktopController workspaces & external links", () => {
-  it("boots local server + SPA, serves all 5 workspaces, and guards external URLs", async () => {
+  it("boots local server + SPA, serves all 5 workspaces, guards links, and focuses without reload", async () => {
     const h = createHarness();
     const controller = createDesktopController(h.adapter);
     const started = await controller.start();
@@ -206,8 +241,11 @@ describe("DesktopController workspaces & external links", () => {
       expect(h.openedExternalUrls).toStrictEqual(["https://x.com/intent/tweet?text=hi"]);
       h.state.shortcutHandler?.();
       expect(h.quickCaptureWindow.isVisible()).toBe(true);
+      expect(await controller.verifyQuickCapturePreload()).toBe(true);
       h.state.shortcutHandler?.();
       expect(h.quickCaptureWindow.isVisible()).toBe(false);
+      await controller.navigate("/studio");
+      assertFocusPreservesUrl(controller, h, started.serverUrl);
     } finally {
       await controller.stop();
       await controller.stop();
@@ -253,45 +291,6 @@ describe("DesktopController Quick Capture IPC", () => {
       expect(await h.ipcHandlers.get(DESKTOP_SAFE_SECRETS_STATUS_CHANNEL)?.(null)).toMatchObject({
         available: true,
       });
-    } finally {
-      await controller.stop();
-    }
-  });
-});
-
-describe("DesktopController tray, sprint timer & notifications", () => {
-  it("handles tray sprint controls, notifications click routing, and quit action", async () => {
-    const h = createHarness();
-    const controller = createDesktopController(h.adapter);
-    const started = await controller.start();
-    try {
-      h.triggerTrayItem("sprint-start-1");
-      expect(h.state.lastTrayTitle).toContain("B1 10s");
-      h.state.clock += 10_000;
-      controller.tick();
-      expect(h.notifications.some((n) => n.payload.category === "sprint_transition")).toBe(true);
-      h.notifications[0]?.onClick("/studio");
-      expect(h.mainWindow.urls.at(-1)).toBe(`${started.serverUrl}/studio`);
-
-      controller.startSprintBlock(2);
-      h.triggerTrayItem("sprint-stop");
-      expect(h.state.lastTrayTitle).not.toContain("B2");
-
-      h.triggerTrayItem("quick-capture");
-      expect(h.quickCaptureWindow.isVisible()).toBe(true);
-      controller.closeQuickCapture();
-      h.triggerTrayItem("nav-radar");
-
-      controller.startSprintBlock(2);
-      h.state.clock += 10_000;
-      controller.tick();
-      controller.startSprintBlock(3);
-      h.state.clock += 10_000;
-      controller.tick();
-      expect(h.notifications.some((n) => n.payload.category === "offline_anchor")).toBe(true);
-
-      h.triggerTrayItem("quit");
-      expect(h.state.quitCalled).toBe(true);
     } finally {
       await controller.stop();
     }

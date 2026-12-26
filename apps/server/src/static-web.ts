@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 import type { Hono } from "hono";
 
@@ -37,6 +37,19 @@ function isWithinRoot(rootDir: string, candidatePath: string): boolean {
   return candidatePath === rootDir || candidatePath.startsWith(`${rootDir}${sep}`);
 }
 
+function isContainedRealFile(rootDir: string, candidatePath: string): boolean {
+  if (!isRegularFile(candidatePath)) {
+    return false;
+  }
+  try {
+    const realRoot = realpathSync(rootDir);
+    const realCandidate = realpathSync(candidatePath);
+    return isWithinRoot(realRoot, realCandidate);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves a request pathname to a safe file inside `webDistDir`, falling back
  * to `index.html` for client-side SPA routes while never intercepting `/api` or `/health`.
@@ -66,7 +79,7 @@ export function resolveStaticAssetPath(webDistDir: string, requestPathname: stri
   const indexPath = join(rootDir, "index.html");
 
   if (relative.length === 0) {
-    return isRegularFile(indexPath) ? indexPath : null;
+    return isContainedRealFile(rootDir, indexPath) ? indexPath : null;
   }
 
   const candidate = resolve(rootDir, relative);
@@ -74,12 +87,12 @@ export function resolveStaticAssetPath(webDistDir: string, requestPathname: stri
     return null;
   }
 
-  if (isRegularFile(candidate)) {
+  if (isContainedRealFile(rootDir, candidate)) {
     return candidate;
   }
 
   // Only fall back to SPA index.html for extensionless routes (e.g. /studio, /radar, /vault, /lab).
-  if (extname(relative).length === 0 && isRegularFile(indexPath)) {
+  if (extname(relative).length === 0 && isContainedRealFile(rootDir, indexPath)) {
     return indexPath;
   }
 
@@ -92,6 +105,7 @@ export function attachStaticWebRoutes<TApp extends Hono>(app: TApp, webDistDir: 
     return app;
   }
 
+  const indexPath = join(rootDir, "index.html");
   app.get("*", (c) => {
     const url = new URL(c.req.url);
     const assetPath = resolveStaticAssetPath(rootDir, url.pathname);
@@ -101,7 +115,7 @@ export function attachStaticWebRoutes<TApp extends Hono>(app: TApp, webDistDir: 
 
     const body = readFileSync(assetPath);
     const contentType = getStaticContentType(assetPath);
-    const isImmutableAsset = url.pathname.startsWith("/assets/");
+    const isImmutableAsset = url.pathname.startsWith("/assets/") && assetPath !== indexPath;
     return new Response(body, {
       status: 200,
       headers: {

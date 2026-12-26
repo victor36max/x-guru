@@ -1,10 +1,11 @@
+import { isEligibleAuditionItem } from "./hud-format.js";
 import type { DesktopAuditionItem, DesktopLiveState, DesktopNotificationPayload } from "./types.js";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const AUDITION_VIEW_TARGET = 200;
 
-function emitUnique(
+export function pushUniqueNotification(
   sentKeys: Set<string>,
   emitted: DesktopNotificationPayload[],
   payload: DesktopNotificationPayload,
@@ -25,7 +26,7 @@ function evaluateSingleAudition(
   const preview = item.bodyPreview.trim() || "Your original post";
 
   if (item.views >= AUDITION_VIEW_TARGET) {
-    emitUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `audition:cleared:${item.postId}`,
       category: "audition_checkpoint",
       title: "200-View Audition Door Cleared",
@@ -35,7 +36,7 @@ function evaluateSingleAudition(
   }
 
   if (remainingMs > FIFTEEN_MINUTES_MS && remainingMs <= ONE_HOUR_MS) {
-    emitUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `audition:halfway:${item.postId}`,
       category: "audition_checkpoint",
       title: "2h Audition Checkpoint — 60m Left",
@@ -45,7 +46,7 @@ function evaluateSingleAudition(
   }
 
   if (remainingMs > 0 && remainingMs <= FIFTEEN_MINUTES_MS) {
-    emitUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `audition:final15:${item.postId}`,
       category: "audition_checkpoint",
       title: "2h Audition Closing — 15m Left",
@@ -55,7 +56,7 @@ function evaluateSingleAudition(
   }
 
   if (remainingMs === 0) {
-    emitUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `audition:ended:${item.postId}`,
       category: "audition_checkpoint",
       title: "2h Audition Window Complete",
@@ -75,6 +76,9 @@ export function evaluateAuditionCheckpoints(
   const currentActiveIds = new Set<string>();
 
   for (const item of state.snapshot.activeAuditions) {
+    if (!isEligibleAuditionItem(item)) {
+      continue;
+    }
     const endsAtMs = Date.parse(item.auditionEndsAt);
     if (Number.isNaN(endsAtMs)) {
       continue;
@@ -88,7 +92,7 @@ export function evaluateAuditionCheckpoints(
 
   for (const prevId of previousAuditionIds) {
     if (!currentActiveIds.has(prevId)) {
-      emitUnique(sentKeys, emitted, {
+      pushUniqueNotification(sentKeys, emitted, {
         id: `audition:ended:${prevId}`,
         category: "audition_checkpoint",
         title: "2h Audition Window Complete",

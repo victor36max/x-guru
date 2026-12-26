@@ -56,6 +56,8 @@ function stageNativeDeps() {
     dereference: true,
   });
 
+  // electron-builder's Bun collector validates better-sqlite3's declared `node-addon-api`
+  // production dependency inside `out/stage` before applying the `files` allowlist.
   try {
     const nodeAddonApiRoot = resolvePackageRoot("node-addon-api", [
       betterSqliteRoot,

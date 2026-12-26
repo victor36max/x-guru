@@ -64,6 +64,24 @@ export function wrapBrowserWindow(win: BrowserWindow): ManagedWindow {
     },
     isVisible: () => !win.isDestroyed() && win.isVisible(),
     isDestroyed: () => win.isDestroyed(),
+    waitForLoad: () => {
+      if (win.isDestroyed()) {
+        return Promise.resolve();
+      }
+      if (!win.webContents.isLoading() && win.webContents.getURL().length > 0) {
+        return Promise.resolve();
+      }
+      return new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          resolve();
+        }, 5000);
+        win.webContents.once("did-finish-load", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    },
+    executeJavaScript: (code) => win.webContents.executeJavaScript(code, true),
   };
 }
 
@@ -139,6 +157,14 @@ export function createElectronQuickCaptureWindow(
     },
   });
 
+  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(options.htmlContent)}`;
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event, url) => {
+    if (url !== dataUrl) {
+      event.preventDefault();
+    }
+  });
+
   win.on("blur", () => {
     if (!smokeMode && !win.isDestroyed()) {
       win.hide();
@@ -146,7 +172,6 @@ export function createElectronQuickCaptureWindow(
   });
   win.on("closed", options.onClosed);
 
-  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(options.htmlContent)}`;
   void win.loadURL(dataUrl).catch(() => {
     // Ignore ERR_ABORTED if quick-capture closes before load finishes.
   });

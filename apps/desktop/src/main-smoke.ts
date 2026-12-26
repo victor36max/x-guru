@@ -9,6 +9,7 @@ export interface SmokeReport {
   readonly electronVersion: string | undefined;
   readonly port: number;
   readonly shortcutRegistered: boolean;
+  readonly quickCapturePreloadVerified: boolean;
   readonly hudTitle: string;
   readonly routeStatuses: Readonly<Record<string, number>>;
   readonly tomorrowResult: Awaited<ReturnType<DesktopController["submitQuickCapture"]>>;
@@ -47,6 +48,7 @@ async function verifyWorkspaceRoutes(
 
 async function runQuickCaptureSmoke(controller: DesktopController) {
   await controller.toggleQuickCapture();
+  const quickCapturePreloadVerified = await controller.verifyQuickCapturePreload();
   const tomorrowResult = await controller.submitQuickCapture({
     target: "tomorrow_line",
     line: "Smoke test concrete line for tomorrow",
@@ -59,7 +61,7 @@ async function runQuickCaptureSmoke(controller: DesktopController) {
     onlyIKnowFact: "Passed 5 workspaces + HUD + hotkey in one smoke run",
   });
   controller.closeQuickCapture();
-  return { tomorrowResult, storyResult };
+  return { quickCapturePreloadVerified, tomorrowResult, storyResult };
 }
 
 function writeSmokeReport(report: SmokeReport): void {
@@ -79,27 +81,33 @@ export async function runSmokeVerification(
     readonly shortcutRegistered: boolean;
   },
   exitApp: (code: number) => void,
+  platform: NodeJS.Platform = process.platform,
 ): Promise<SmokeReport> {
   const [routeStatuses, healthRes] = await Promise.all([
     verifyWorkspaceRoutes(controller, started.serverUrl),
     fetch(`${started.serverUrl}/health`),
   ]);
-  const { tomorrowResult, storyResult } = await runQuickCaptureSmoke(controller);
+  const { quickCapturePreloadVerified, tomorrowResult, storyResult } =
+    await runQuickCaptureSmoke(controller);
   const hudTitle = controller.getHudTitle();
   const safeSecrets = await controller.getSafeSecretsStatus();
+  const shortcutOk = platform !== "darwin" || started.shortcutRegistered;
 
   const report: SmokeReport = {
     ok:
       healthRes.status === 200 &&
       Object.values(routeStatuses).every((status) => status === 200) &&
+      shortcutOk &&
+      quickCapturePreloadVerified &&
       tomorrowResult.ok &&
       storyResult.ok &&
       hudTitle.includes("/80"),
-    platform: process.platform,
+    platform,
     arch: process.arch,
     electronVersion: process.versions.electron,
     port: started.port,
     shortcutRegistered: started.shortcutRegistered,
+    quickCapturePreloadVerified,
     hudTitle,
     routeStatuses,
     tomorrowResult,

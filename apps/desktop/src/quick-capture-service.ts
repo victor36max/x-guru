@@ -1,13 +1,10 @@
-import type {
-  QuickCaptureResult,
-  QuickCaptureStoryPayload,
-  QuickCaptureSubmitPayload,
-  QuickCaptureTomorrowLinePayload,
+import {
+  type QuickCaptureResult,
+  type QuickCaptureStoryPayload,
+  type QuickCaptureSubmitPayload,
+  type QuickCaptureTomorrowLinePayload,
+  isPlainRecord,
 } from "./types.js";
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readServerError(payload: unknown, fallbackStatus: number): string {
   if (isPlainRecord(payload) && typeof payload["error"] === "string") {

@@ -80,3 +80,7 @@ export interface QuickCaptureContext {
 
 export type DesktopAuditionItem = LiveAuditionItem;
 export type DesktopLiveSnapshot = LiveSnapshot;
+
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

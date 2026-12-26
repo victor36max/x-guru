@@ -17,10 +17,6 @@ export interface DesktopResolvedPaths {
   readonly appDir: string;
 }
 
-export function asUnpackedAsarPath(filePath: string): string {
-  return filePath.replace(/app\.asar([\\/])/u, "app.asar.unpacked$1");
-}
-
 function firstExistingPath(candidates: readonly string[]): string | undefined {
   for (const candidate of candidates) {
     if (candidate.length > 0 && existsSync(candidate)) {

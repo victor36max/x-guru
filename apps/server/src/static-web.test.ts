@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -44,6 +44,14 @@ describe("@x-guru/server static web hosting — paths & MIME", () => {
     expect(resolveStaticAssetPath(distDir, "/index%00.html")).toBeNull();
     expect(resolveStaticAssetPath(distDir, "/../package.json")).toBeNull();
     expect(resolveStaticAssetPath(distDir, "/assets/missing.js")).toBeNull();
+
+    // Symlink escaping webDistDir must be rejected
+    const outsideDir = mkdtempSync(join(tmpdir(), "xguru-outside-"));
+    tempDirs.push(outsideDir);
+    const outsideFile = join(outsideDir, "secret.txt");
+    writeFileSync(outsideFile, "secret", "utf8");
+    symlinkSync(outsideFile, join(distDir, "assets", "escape.txt"));
+    expect(resolveStaticAssetPath(distDir, "/assets/escape.txt")).toBeNull();
   });
 });
 
@@ -72,6 +80,10 @@ describe("@x-guru/server static web hosting — HTTP serving", () => {
     const assetRes = await app.request("/assets/app.js");
     expect(assetRes.status).toBe(200);
     expect(assetRes.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    // Extensionless /assets/* SPA fallback must NOT receive immutable caching
+    const assetFallbackRes = await app.request("/assets/spa-route");
+    expect(assetFallbackRes.status).toBe(200);
+    expect(assetFallbackRes.headers.get("Cache-Control")).toBe("no-cache");
     expect((await app.request("/assets/does-not-exist.js")).status).toBe(404);
     expect((await app.request("/health")).status).toBe(200);
     expect((await app.request("/api/does-not-exist")).status).toBe(404);

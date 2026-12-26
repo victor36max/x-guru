@@ -16,6 +16,7 @@ import {
   buildTrayMenuModel,
   formatMenuBarTitle,
   formatMenuBarTooltip,
+  isEligibleAuditionItem,
 } from "./hud-format.js";
 import type { DesktopNotificationEngine } from "./notifications.js";
 import { renderQuickCaptureHtml } from "./quick-capture-html.js";
@@ -48,13 +49,13 @@ export interface ControllerRuntime {
   liveState: DesktopLiveState | null;
   lastHudTitle: string;
   lastTooltip: string;
+  lastTrayMenuSignature: string;
   stopped: boolean;
 }
 
 export async function persistSprintBlockCompletion(
   rt: ControllerRuntime,
   blockNumber: 1 | 2 | 3,
-  allSixtyMinutesDone: boolean,
 ): Promise<void> {
   if (rt.serverUrl.length === 0) {
     return;
@@ -65,9 +66,6 @@ export async function persistSprintBlockCompletion(
       : blockNumber === 2
         ? { block2Completed: true }
         : { block3Completed: true };
-  if (allSixtyMinutesDone) {
-    patch["offlineAnchorCompleted"] = false;
-  }
   try {
     await rt.fetchFn(`${rt.serverUrl}/api/today/sprint`, {
       method: "PATCH",
@@ -114,6 +112,36 @@ export async function navigateWindow(
   win.focus();
 }
 
+export function focusOrCreateMainWindow(rt: ControllerRuntime): void {
+  if (rt.mainWindow !== null && !rt.mainWindow.isDestroyed()) {
+    rt.mainWindow.show();
+    rt.mainWindow.focus();
+    return;
+  }
+  if (rt.serverUrl.length === 0) {
+    return;
+  }
+  const win = ensureMainWindow(rt, "/");
+  win.show();
+  win.focus();
+}
+
+const QUICK_CAPTURE_PRELOAD_PROBE_SCRIPT =
+  '(() => !window.xguruDesktop || window.xguruDesktop.isDesktop !== true ? Promise.resolve(false) : window.xguruDesktop.getQuickCaptureContext().then((ctx) => typeof ctx?.dailyReplyCount === "number" && typeof ctx?.tomorrowLinesCount === "number", () => false))()';
+
+export async function verifyQuickCapturePreload(rt: ControllerRuntime): Promise<boolean> {
+  const win = rt.quickCaptureWindow;
+  if (win === null || win.isDestroyed() || win.executeJavaScript === undefined) {
+    return false;
+  }
+  try {
+    await win.waitForLoad?.();
+    return (await win.executeJavaScript(QUICK_CAPTURE_PRELOAD_PROBE_SCRIPT)) === true;
+  } catch {
+    return false;
+  }
+}
+
 export function toggleQuickCaptureWindow(rt: ControllerRuntime): Promise<void> {
   if (
     rt.quickCaptureWindow !== null &&
@@ -143,19 +171,26 @@ export function refreshTrayHud(rt: ControllerRuntime): void {
   const title = formatMenuBarTitle(rt.liveState, sprintState, nowMs);
   const tooltip = formatMenuBarTooltip(rt.liveState, sprintState, nowMs);
 
+  const titleChanged = title !== rt.lastHudTitle;
   rt.lastHudTitle = title;
   if (rt.tray === null) {
     return;
   }
-  rt.tray.setTitle(title);
+  if (titleChanged) {
+    rt.tray.setTitle(title);
+  }
   if (tooltip !== rt.lastTooltip) {
     rt.lastTooltip = tooltip;
     rt.tray.setToolTip(tooltip);
   }
   const menuItems = buildTrayMenuModel(rt.liveState, sprintState, nowMs);
-  rt.tray.setContextMenu(menuItems, (item) => {
-    handleTrayAction(rt, item);
-  });
+  const menuSignature = JSON.stringify(menuItems);
+  if (menuSignature !== rt.lastTrayMenuSignature) {
+    rt.lastTrayMenuSignature = menuSignature;
+    rt.tray.setContextMenu(menuItems, (item) => {
+      handleTrayAction(rt, item);
+    });
+  }
 }
 
 function handleTrayAction(rt: ControllerRuntime, item: TrayMenuAction): void {
@@ -185,19 +220,14 @@ function handleTrayAction(rt: ControllerRuntime, item: TrayMenuAction): void {
 export function handleLiveStateUpdate(rt: ControllerRuntime, nextState: DesktopLiveState): void {
   rt.liveState = nextState;
   if (nextState.sprint !== null) {
-    const done: (1 | 2 | 3)[] = [];
-    if (nextState.sprint.block1Completed) {
-      done.push(1);
-    }
-    if (nextState.sprint.block2Completed) {
-      done.push(2);
-    }
-    if (nextState.sprint.block3Completed) {
-      done.push(3);
-    }
-    if (done.length > 0) {
-      rt.sprintTimer.syncCompletedBlocks(done);
-    }
+    const { block1Completed, block2Completed, block3Completed, sprintDate } = nextState.sprint;
+    const done = ([1, 2, 3] as const).filter(
+      (n) =>
+        (n === 1 && block1Completed) ||
+        (n === 2 && block2Completed) ||
+        (n === 3 && block3Completed),
+    );
+    rt.sprintTimer.syncCompletedBlocks(done, sprintDate);
   }
   rt.notifications.evaluateState(nextState, rt.nowFn());
   refreshTrayHud(rt);
@@ -208,7 +238,8 @@ export function readQuickCaptureContext(rt: ControllerRuntime): QuickCaptureCont
     tomorrowLinesCount: rt.liveState?.sprint?.tomorrowLinesCount ?? 0,
     dailyReplyCount: rt.liveState?.snapshot.dailyReplyCap.count ?? 0,
     xApiEnabled: rt.liveState?.snapshot.xApiEnabled ?? false,
-    activeAuditionCount: rt.liveState?.snapshot.activeAuditions.length ?? 0,
+    activeAuditionCount:
+      rt.liveState?.snapshot.activeAuditions.filter(isEligibleAuditionItem).length ?? 0,
   };
 }
 

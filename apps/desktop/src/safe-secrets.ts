@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isPlainRecord } from "./types.js";
 
 export const DESKTOP_SECRETS_FILENAME = "desktop-secrets.enc.json";
 
@@ -28,10 +29,6 @@ export interface DesktopSafeSecretsStore {
 interface EncryptedSecretsEnvelope {
   readonly version: 1;
   readonly entries: Record<string, string>;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function readEnvelope(filePath: string): EncryptedSecretsEnvelope {

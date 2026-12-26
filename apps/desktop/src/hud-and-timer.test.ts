@@ -8,9 +8,10 @@ import {
   formatMenuBarTooltip,
   formatRemainingCompact,
   formatReplyCapBadge,
+  isEligibleAuditionItem,
   pickPrimaryAudition,
 } from "./hud-format.js";
-import { asUnpackedAsarPath, resolveDesktopPaths } from "./paths.js";
+import { resolveDesktopPaths } from "./paths.js";
 import { renderQuickCaptureHtml } from "./quick-capture-html.js";
 import { createSprintTimer } from "./sprint-timer.js";
 import { createTrayIconDataUrl, createTrayIconPngBuffer } from "./tray-icon.js";
@@ -27,7 +28,14 @@ afterEach(() => {
   }
 });
 
-function makeAudition(postId: string, auditionEndsAt: string, views: number): DesktopAuditionItem {
+function makeAudition(
+  postId: string,
+  auditionEndsAt: string,
+  views: number,
+  checksOverride?: { readonly isOriginal?: boolean; readonly isSmallAccount?: boolean },
+): DesktopAuditionItem {
+  const isOriginal = checksOverride?.isOriginal ?? true;
+  const isSmallAccount = checksOverride?.isSmallAccount ?? true;
   return {
     postId,
     bodyPreview: `Preview ${postId}`,
@@ -36,15 +44,15 @@ function makeAudition(postId: string, auditionEndsAt: string, views: number): De
     views,
     audition: {
       state: "active",
-      eligible: true,
+      eligible: isOriginal && isSmallAccount,
       targetFeedPosition: 16,
       ageHours: 1,
       remainingWindowMs: 60_000,
       remainingViewsToCap: Math.max(0, 200 - views),
       likeToViewRate: 0.1,
       checks: {
-        isOriginal: true,
-        isSmallAccount: true,
+        isOriginal,
+        isSmallAccount,
         isWithinWindow: true,
         isUnderViewCap: views < 200,
       },
@@ -82,6 +90,8 @@ function makeActiveHudFixture() {
       timestamp: "2026-12-27T10:00:00.000Z",
       xApiEnabled: true,
       activeAuditions: [
+        makeAudition("p-non-original", "2026-12-27T10:15:00.000Z", 20, { isOriginal: false }),
+        makeAudition("p-over-50k", "2026-12-27T10:20:00.000Z", 30, { isSmallAccount: false }),
         makeAudition("p-invalid", "not-a-date", 10),
         makeAudition("p-later", "2026-12-27T11:45:00.000Z", 40),
         makeAudition("p-soon", "2026-12-27T10:42:00.000Z", 118),
@@ -136,6 +146,8 @@ describe("HUD compact badges & active audition", () => {
       completedBlocks: [1],
     };
 
+    expect(isEligibleAuditionItem(state.snapshot.activeAuditions[0]!)).toBe(false);
+    expect(isEligibleAuditionItem(state.snapshot.activeAuditions[1]!)).toBe(false);
     expect(pickPrimaryAudition(state.snapshot.activeAuditions, nowMs)?.item.postId).toBe("p-soon");
     expect(formatMenuBarTitle(null, IDLE_SPRINT, nowMs)).toBe("0/80");
     expect(formatMenuBarTitle(state, sprint, nowMs)).toBe("2h 42m00s · B2 15m00s · 68/80 !");
@@ -150,7 +162,7 @@ describe("HUD compact badges & active audition", () => {
   });
 });
 
-describe("HUD idle state & sprint timer", () => {
+describe("HUD idle state", () => {
   it("formats idle tooltip, friction reply cap, and idle tray menu", () => {
     const nowMs = Date.parse("2026-12-27T10:00:00.000Z");
     expect(formatMenuBarTooltip(null, IDLE_SPRINT, nowMs)).toContain("Connecting");
@@ -168,8 +180,10 @@ describe("HUD idle state & sprint timer", () => {
       buildTrayMenuModel(null, IDLE_SPRINT, nowMs).some((i) => i.id === "sprint-start-1"),
     ).toBe(true);
   });
+});
 
-  it("tracks 20/20/20 sprint timer blocks and fires 60-min completion", () => {
+describe("20/20/20 sprint timer", () => {
+  it("tracks blocks, replaces synced completions on uncheck, and resets on midnight rollover", () => {
     let clock = 1_000_000;
     const events: {
       readonly blockNumber: 1 | 2 | 3;
@@ -189,7 +203,12 @@ describe("HUD idle state & sprint timer", () => {
     expect(timer.tick().remainingMs).toBe(10_000);
     clock += 10_000;
     expect(timer.tick().completedBlocks).toStrictEqual([1]);
-    timer.syncCompletedBlocks([2]);
+    timer.syncCompletedBlocks([1, 2], "2026-12-27");
+    expect(timer.getState().completedBlocks).toStrictEqual([1, 2]);
+    // Server uncheck replaces completed set accurately
+    timer.syncCompletedBlocks([1], "2026-12-27");
+    expect(timer.getState().completedBlocks).toStrictEqual([1]);
+    timer.syncCompletedBlocks([1, 2], "2026-12-27");
     timer.startBlock(3);
     expect(timer.stop().active).toBe(false);
     timer.startBlock(3);
@@ -197,10 +216,18 @@ describe("HUD idle state & sprint timer", () => {
     expect(timer.tick().completedBlocks).toStrictEqual([1, 2, 3]);
     expect(events[1]?.allSixtyMinutesDone).toBe(true);
     expect(timer.getState().completedBlocks).toStrictEqual([1, 2, 3]);
+
+    // Midnight rollover resets completed blocks so Day 2 Block 1 does not falsely complete 60m
+    timer.syncCompletedBlocks([], "2026-12-28");
+    expect(timer.getState().completedBlocks).toStrictEqual([]);
+    timer.startBlock(1);
+    clock += 20_000;
+    expect(timer.tick().completedBlocks).toStrictEqual([1]);
+    expect(events.at(-1)?.allSixtyMinutesDone).toBe(false);
   });
 });
 
-describe("Tray icon, paths, and Quick-Capture HTML", () => {
+describe("Tray icon & Quick-Capture HTML", () => {
   it("generates monochrome PNG tray icon and Midnight Transit Quick-Capture HTML", () => {
     const png = createTrayIconPngBuffer(18);
     expect(png.subarray(0, 8)).toStrictEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -208,15 +235,23 @@ describe("Tray icon, paths, and Quick-Capture HTML", () => {
 
     const html = renderQuickCaptureHtml();
     expect(html).toContain("#0b1230");
+    expect(html).toContain("#3b5998");
+    expect(html).toContain("#1e5bff");
+    expect(html).toContain("#e21d2d");
+    expect(html).toContain("aria-busy");
+    expect(html).toContain("Saving...");
+    expect(html).toContain("aria-invalid");
+    expect(html).toContain(".btn-secondary:hover");
+    expect(html).toContain(".btn-primary:active");
+    expect(html).toContain(".tab:disabled");
     expect(html).toContain("Tomorrow's 3 Lines");
     expect(html).toContain("Story Bank");
     expect(html).toContain("No Drafts");
   });
+});
 
+describe("Desktop path resolution", () => {
   it("resolves desktop paths for dev, packaged ASAR, and env overrides", () => {
-    expect(asUnpackedAsarPath("/Apps/X-Guru.app/Contents/Resources/app.asar/node_modules")).toBe(
-      "/Apps/X-Guru.app/Contents/Resources/app.asar.unpacked/node_modules",
-    );
     const root = mkdtempSync(join(tmpdir(), "xguru-paths-"));
     tempDirs.push(root);
     const customWeb = join(root, "custom-web");

@@ -56,6 +56,12 @@ function MockBrowserWindow(this: Record<string, unknown>, options: Record<string
         st.willNavigateHandler = fn;
       }
     },
+    once: (_ev: string, fn: () => void) => {
+      fn();
+    },
+    isLoading: () => false,
+    getURL: () => st.loadedUrls.at(-1) ?? "",
+    executeJavaScript: () => Promise.resolve(true),
   };
   this["loadURL"] = (u: string) => {
     st.loadedUrls.push(u);
@@ -138,7 +144,7 @@ vi.mock("electron", () => ({
 
 import { createElectronPlatformAdapter, isElectronRuntime } from "./main.js";
 
-describe("Electron runtime & BrowserWindow security", () => {
+describe("Electron runtime detection", () => {
   it("detects Electron runtime only outside Vitest", () => {
     expect(isElectronRuntime({ ...process.versions, electron: "45.8.2" }, {})).toBe(true);
     expect(isElectronRuntime({ ...process.versions, electron: "45.8.2" }, { VITEST: "true" })).toBe(
@@ -146,7 +152,9 @@ describe("Electron runtime & BrowserWindow security", () => {
     );
     expect(isElectronRuntime(process.versions, {})).toBe(false);
   });
+});
 
+describe("BrowserWindow security & Quick Capture guards", () => {
   it("configures BrowserWindow sandbox, external link guard, and Quick Capture window", () => {
     const adapter = createElectronPlatformAdapter();
     const externalClicks: string[] = [];
@@ -181,7 +189,14 @@ describe("Electron runtime & BrowserWindow security", () => {
       htmlContent: "<html>QC</html>",
       onClosed: () => {},
     });
-    hoisted.windowStates.at(-1)?.events.get("blur")?.();
+    const createdQc = hoisted.windowStates.at(-1);
+    expect(createdQc?.windowOpenHandler?.({ url: "https://evil.example" })).toStrictEqual({
+      action: "deny",
+    });
+    const qcPrevent = vi.fn<() => void>();
+    createdQc?.willNavigateHandler?.({ preventDefault: qcPrevent }, "https://evil.example");
+    expect(qcPrevent).toHaveBeenCalledOnce();
+    createdQc?.events.get("blur")?.();
     qcWin.close();
   });
 });
@@ -189,7 +204,7 @@ describe("Electron runtime & BrowserWindow security", () => {
 describe("Electron Tray, Notifications & async safeStorage", () => {
   it("wires Tray HUD, Notification click routing, IPC, shortcuts, and async safeStorage", async () => {
     const adapter = createElectronPlatformAdapter();
-    const tray = adapter.createTray(() => {});
+    const tray = adapter.createTray();
     tray?.setTitle("14/80");
     tray?.setToolTip("X-Guru HUD");
     tray?.setContextMenu(

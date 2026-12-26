@@ -23,6 +23,8 @@ export interface ManagedWindow {
   close(): void;
   isVisible(): boolean;
   isDestroyed(): boolean;
+  waitForLoad?(): Promise<void>;
+  executeJavaScript?(code: string): Promise<unknown>;
 }
 
 export interface ManagedTray {
@@ -59,7 +61,7 @@ export interface DesktopPlatformAdapter {
     readonly htmlContent: string;
     readonly onClosed: () => void;
   }): ManagedWindow;
-  createTray(onToggleQuickCapture: () => void): ManagedTray | null;
+  createTray(): ManagedTray | null;
   showNotification(
     payload: DesktopNotificationPayload,
     onClick: (route: DesktopWorkspaceRoute) => void,
@@ -80,7 +82,9 @@ export interface DesktopController {
     readonly shortcutRegistered: boolean;
   }>;
   navigate(route: DesktopWorkspaceRoute): Promise<void>;
+  focusMainWindow(): void;
   toggleQuickCapture(): Promise<void>;
+  verifyQuickCapturePreload(): Promise<boolean>;
   closeQuickCapture(): void;
   startSprintBlock(blockNumber: 1 | 2 | 3): void;
   stopSprintBlock(): void;

@@ -11,6 +11,7 @@ import {
   shell,
 } from "electron";
 import {
+  type DesktopController,
   type DesktopPlatformAdapter,
   type ManagedTray,
   createDesktopController,
@@ -127,24 +128,48 @@ export function isElectronRuntime(
   return typeof versions.electron === "string" && env["VITEST"] === undefined;
 }
 
+export interface ElectronAppLifecycleHost {
+  on(event: "activate", listener: () => void): unknown;
+  on(event: "before-quit", listener: (event: { preventDefault(): void }) => void): unknown;
+  on(event: "window-all-closed", listener: () => void): unknown;
+  quit(): void;
+}
+
+export function bindElectronAppLifecycle(
+  appHost: ElectronAppLifecycleHost,
+  controller: Pick<DesktopController, "focusMainWindow" | "stop">,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  let quitting = false;
+
+  appHost.on("activate", () => {
+    controller.focusMainWindow();
+  });
+
+  appHost.on("before-quit", (event) => {
+    if (quitting) {
+      return;
+    }
+    event.preventDefault();
+    quitting = true;
+    void controller.stop().finally(() => {
+      appHost.quit();
+    });
+  });
+
+  appHost.on("window-all-closed", () => {
+    if (platform !== "darwin") {
+      appHost.quit();
+    }
+  });
+}
+
 /* v8 ignore start -- Direct Electron boot is verified by macOS Electron smoke test */
 async function bootElectronApp(): Promise<void> {
   const controller = createDesktopController(createElectronPlatformAdapter());
   const started = await controller.start();
 
-  app.on("activate", () => {
-    void controller.navigate("/");
-  });
-  app.on("before-quit", () => {
-    void controller.stop();
-  });
-  app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") {
-      void controller.stop().finally(() => {
-        app.quit();
-      });
-    }
-  });
+  bindElectronAppLifecycle(app, controller);
 
   if (process.env["XGURU_DESKTOP_SMOKE"] === "1") {
     try {

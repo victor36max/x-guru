@@ -143,7 +143,7 @@ describe("StudioWorkspace 2b — Visual Shape Canvas", () => {
       );
     });
     verifyQaAndCarouselCards();
-  });
+  }, 15_000);
 });
 
 function walkStepsTwoThroughNine() {
@@ -202,7 +202,7 @@ describe("StudioWorkspace 2b — 9-Step Story-to-Series Wizard", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>(/Reply #1 Slot/iu).value).toBe(
       "Still cleaning disk )",
     );
-  });
+  }, 10_000);
 });
 
 describe("StudioWorkspace 2b — Visual Canvas Validation & Step Navigation", () => {

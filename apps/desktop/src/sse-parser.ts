@@ -1,5 +1,5 @@
 import type { LiveSnapshot } from "@x-guru/server";
-import type { SpacedQueueReminderItem, SprintBlockSnapshot } from "./types.js";
+import { type SpacedQueueReminderItem, type SprintBlockSnapshot, isPlainRecord } from "./types.js";
 
 export interface ParsedSseFrame {
   readonly id?: string;
@@ -10,10 +10,6 @@ export interface ParsedSseFrame {
 export interface SseFrameAccumulator {
   push(chunk: string): ParsedSseFrame[];
   reset(): void;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function isLiveSnapshot(value: unknown): value is LiveSnapshot {

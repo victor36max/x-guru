@@ -17,13 +17,14 @@ export interface SprintTimerController {
   stop(): ActiveSprintTimerState;
   tick(nowMs?: number): ActiveSprintTimerState;
   getState(nowMs?: number): ActiveSprintTimerState;
-  syncCompletedBlocks(blocks: readonly (1 | 2 | 3)[]): ActiveSprintTimerState;
+  syncCompletedBlocks(blocks: readonly (1 | 2 | 3)[], sprintDate?: string): ActiveSprintTimerState;
 }
 
 interface InternalTimerState {
   active: boolean;
   blockNumber: 1 | 2 | 3;
   endsAtMs: number | null;
+  sprintDate: string | null;
   readonly completed: Set<1 | 2 | 3>;
 }
 
@@ -69,6 +70,7 @@ export function createSprintTimer(options: SprintTimerOptions = {}): SprintTimer
     active: false,
     blockNumber: 1,
     endsAtMs: null,
+    sprintDate: null,
     completed: new Set<1 | 2 | 3>(),
   };
 
@@ -91,7 +93,11 @@ export function createSprintTimer(options: SprintTimerOptions = {}): SprintTimer
     getState(explicitNowMs) {
       return snapshotTimer(state, explicitNowMs ?? nowFn());
     },
-    syncCompletedBlocks(blocks) {
+    syncCompletedBlocks(blocks, sprintDate) {
+      if (sprintDate !== undefined) {
+        state.sprintDate = sprintDate;
+      }
+      state.completed.clear();
       for (const item of blocks) {
         state.completed.add(item);
       }

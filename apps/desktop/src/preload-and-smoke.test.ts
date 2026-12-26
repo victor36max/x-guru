@@ -62,8 +62,38 @@ describe("Sandboxed preload bridge", () => {
   });
 });
 
+function createFakeSmokeController(): DesktopController {
+  return {
+    start: vi.fn<DesktopController["start"]>(),
+    navigate: vi.fn<DesktopController["navigate"]>(() => Promise.resolve()),
+    focusMainWindow: vi.fn<DesktopController["focusMainWindow"]>(),
+    toggleQuickCapture: vi.fn<DesktopController["toggleQuickCapture"]>(() => Promise.resolve()),
+    verifyQuickCapturePreload: vi.fn<DesktopController["verifyQuickCapturePreload"]>(() =>
+      Promise.resolve(true),
+    ),
+    closeQuickCapture: vi.fn<DesktopController["closeQuickCapture"]>(),
+    startSprintBlock: vi.fn<DesktopController["startSprintBlock"]>(),
+    stopSprintBlock: vi.fn<DesktopController["stopSprintBlock"]>(),
+    tick: vi.fn<DesktopController["tick"]>(),
+    getHudTitle: () => "0/80",
+    getLiveState: () => null,
+    getQuickCaptureContext: () => ({
+      tomorrowLinesCount: 1,
+      dailyReplyCount: 0,
+      xApiEnabled: false,
+      activeAuditionCount: 0,
+    }),
+    submitQuickCapture: vi.fn<DesktopController["submitQuickCapture"]>(() =>
+      Promise.resolve({ ok: true, target: "tomorrow_line", message: "Saved" }),
+    ),
+    getSafeSecretsStatus: () =>
+      Promise.resolve({ available: true, filePath: "/tmp/s", keyNames: [] }),
+    stop: vi.fn<DesktopController["stop"]>(() => Promise.resolve()),
+  };
+}
+
 describe("Electron smoke runner", () => {
-  it("runs runSmokeVerification and writes a structured JSON smoke report", async () => {
+  it("writes a JSON smoke report and gates report.ok on darwin shortcut registration", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "xguru-smoke-unit-"));
     const reportPath = join(tempDir, "smoke.json");
     const originalFetch = globalThis.fetch;
@@ -73,37 +103,27 @@ describe("Electron smoke runner", () => {
     vi.stubEnv("XGURU_DESKTOP_SMOKE_REPORT", reportPath);
     try {
       const exitApp = vi.fn<(code: number) => void>();
-      const fakeController: DesktopController = {
-        start: vi.fn<DesktopController["start"]>(),
-        navigate: vi.fn<DesktopController["navigate"]>(() => Promise.resolve()),
-        toggleQuickCapture: vi.fn<DesktopController["toggleQuickCapture"]>(() => Promise.resolve()),
-        closeQuickCapture: vi.fn<DesktopController["closeQuickCapture"]>(),
-        startSprintBlock: vi.fn<DesktopController["startSprintBlock"]>(),
-        stopSprintBlock: vi.fn<DesktopController["stopSprintBlock"]>(),
-        tick: vi.fn<DesktopController["tick"]>(),
-        getHudTitle: () => "0/80",
-        getLiveState: () => null,
-        getQuickCaptureContext: () => ({
-          tomorrowLinesCount: 1,
-          dailyReplyCount: 0,
-          xApiEnabled: false,
-          activeAuditionCount: 0,
-        }),
-        submitQuickCapture: vi.fn<DesktopController["submitQuickCapture"]>(() =>
-          Promise.resolve({ ok: true, target: "tomorrow_line", message: "Saved" }),
-        ),
-        getSafeSecretsStatus: () =>
-          Promise.resolve({ available: true, filePath: "/tmp/s", keyNames: [] }),
-        stop: vi.fn<DesktopController["stop"]>(() => Promise.resolve()),
-      };
+      const fakeController = createFakeSmokeController();
       const report = await runSmokeVerification(
         fakeController,
         { serverUrl: "http://127.0.0.1:4444", port: 4444, shortcutRegistered: true },
         exitApp,
+        "darwin",
       );
       expect(report.ok).toBe(true);
+      expect(report.quickCapturePreloadVerified).toBe(true);
       expect(exitApp).toHaveBeenCalledWith(0);
       expect(readFileSync(reportPath, "utf8")).toContain('"hudTitle": "0/80"');
+
+      const failedShortcutExit = vi.fn<(code: number) => void>();
+      const failedReport = await runSmokeVerification(
+        fakeController,
+        { serverUrl: "http://127.0.0.1:4444", port: 4444, shortcutRegistered: false },
+        failedShortcutExit,
+        "darwin",
+      );
+      expect(failedReport.ok).toBe(false);
+      expect(failedShortcutExit).toHaveBeenCalledWith(1);
     } finally {
       globalThis.fetch = originalFetch;
       vi.unstubAllEnvs();

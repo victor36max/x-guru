@@ -1,4 +1,4 @@
-import { evaluateAuditionCheckpoints } from "./notifications-audition.js";
+import { evaluateAuditionCheckpoints, pushUniqueNotification } from "./notifications-audition.js";
 import type { DesktopLiveState, DesktopNotificationPayload, SprintBlockSnapshot } from "./types.js";
 
 export type NotificationDispatcher = (notification: DesktopNotificationPayload) => void;
@@ -8,6 +8,7 @@ export interface DesktopNotificationEngine {
   notifySprintBlockComplete(event: {
     readonly sprintDate: string;
     readonly blockNumber: 1 | 2 | 3;
+    readonly completedBlocks?: readonly (1 | 2 | 3)[];
     readonly allSixtyMinutesDone: boolean;
     readonly offlineAnchor: string;
   }): readonly DesktopNotificationPayload[];
@@ -22,16 +23,36 @@ function buildOfflineAnchorBody(offlineAnchor: string): string {
   return "Step away from impressions. Protect your attention until tomorrow's 60-minute sprint.";
 }
 
-function pushUnique(
-  sentKeys: Set<string>,
-  emitted: DesktopNotificationPayload[],
-  payload: DesktopNotificationPayload,
-): void {
-  if (sentKeys.has(payload.id)) {
-    return;
+function findNextRemainingBlock(
+  blockNumber: 1 | 2 | 3,
+  completedBlocks: readonly (1 | 2 | 3)[],
+): 1 | 2 | 3 | null {
+  const done = new Set<1 | 2 | 3>([...completedBlocks, blockNumber]);
+  for (const candidate of [1, 2, 3] as const) {
+    if (candidate > blockNumber && !done.has(candidate)) {
+      return candidate;
+    }
   }
-  sentKeys.add(payload.id);
-  emitted.push(payload);
+  for (const candidate of [1, 2, 3] as const) {
+    if (!done.has(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function listCompletedBlocks(sprint: SprintBlockSnapshot): (1 | 2 | 3)[] {
+  const blocks: (1 | 2 | 3)[] = [];
+  if (sprint.block1Completed) {
+    blocks.push(1);
+  }
+  if (sprint.block2Completed) {
+    blocks.push(2);
+  }
+  if (sprint.block3Completed) {
+    blocks.push(3);
+  }
+  return blocks;
 }
 
 function evaluateBreakoutAlerts(
@@ -43,7 +64,7 @@ function evaluateBreakoutAlerts(
     if (!alert.triggered || alert.urgency === "expired_past_48h") {
       continue;
     }
-    pushUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `breakout:${alert.postId}`,
       category: "v2_breakout",
       title: `V2 Breakout Alert (${alert.multiplier.toFixed(1)}x median)`,
@@ -68,7 +89,7 @@ function evaluateSpacedQueueReminders(
       continue;
     }
     const preview = item.bodyPreview.trim() || "Gated post";
-    pushUnique(sentKeys, emitted, {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `spaced:${item.id}:${item.scheduledFor}`,
       category: "spaced_queue_reminder",
       title: "Spaced Queue Post Ready to Ship",
@@ -84,21 +105,34 @@ function evaluateServerBlockTransitions(
   sentKeys: Set<string>,
   emitted: DesktopNotificationPayload[],
 ): void {
-  if (!prev.block1Completed && next.block1Completed && !next.block2Completed) {
-    pushUnique(sentKeys, emitted, {
-      id: `sprint:transition:${next.sprintDate}:1`,
-      category: "sprint_transition",
-      title: "20-Min Sprint Block 1 Complete",
-      body: "Morning block locked in. Next up at lunch: Block 2 (20/20/20 cadence).",
-      route: "/",
-    });
+  const completed = listCompletedBlocks(next);
+  if (completed.length === 3) {
+    return;
   }
-  if (!prev.block2Completed && next.block2Completed && !next.block3Completed) {
-    pushUnique(sentKeys, emitted, {
-      id: `sprint:transition:${next.sprintDate}:2`,
+  const transitions: readonly {
+    readonly block: 1 | 2 | 3;
+    readonly becameDone: boolean;
+    readonly label: string;
+  }[] = [
+    { block: 1, becameDone: !prev.block1Completed && next.block1Completed, label: "Morning" },
+    { block: 2, becameDone: !prev.block2Completed && next.block2Completed, label: "Lunch" },
+    { block: 3, becameDone: !prev.block3Completed && next.block3Completed, label: "Evening" },
+  ];
+
+  for (const item of transitions) {
+    if (!item.becameDone) {
+      continue;
+    }
+    const nextBlock = findNextRemainingBlock(item.block, completed);
+    const nextCopy =
+      nextBlock === null
+        ? "Return for your next 20-minute block (20/20/20 cadence)."
+        : `Return for Block ${String(nextBlock)} (20/20/20 cadence).`;
+    pushUniqueNotification(sentKeys, emitted, {
+      id: `sprint:transition:${next.sprintDate}:${String(item.block)}`,
       category: "sprint_transition",
-      title: "20-Min Sprint Block 2 Complete",
-      body: "Lunch block locked in. One final 20-minute evening block remains.",
+      title: `20-Min Sprint Block ${String(item.block)} Complete`,
+      body: `${item.label} block locked in. ${nextCopy}`,
       route: "/",
     });
   }
@@ -111,11 +145,10 @@ function evaluateSprintTransitionsFromServer(
   sentKeys: Set<string>,
   emitted: DesktopNotificationPayload[],
 ): void {
-  if (nextSprint === null) {
+  if (nextSprint === null || prevSprint === null) {
     return;
   }
-  const sameDayPrev =
-    prevSprint !== null && prevSprint.sprintDate === nextSprint.sprintDate ? prevSprint : null;
+  const sameDayPrev = prevSprint.sprintDate === nextSprint.sprintDate ? prevSprint : null;
   if (sameDayPrev !== null) {
     evaluateServerBlockTransitions(sameDayPrev, nextSprint, sentKeys, emitted);
   }
@@ -127,8 +160,8 @@ function evaluateSprintTransitionsFromServer(
     sameDayPrev.block2Completed &&
     sameDayPrev.block3Completed;
 
-  if (allDone && !wasAllDone) {
-    pushUnique(sentKeys, emitted, {
+  if (allDone && !wasAllDone && !nextSprint.offlineAnchorCompleted) {
+    pushUniqueNotification(sentKeys, emitted, {
       id: `offline_anchor:${nextSprint.sprintDate}`,
       category: "offline_anchor",
       title: "60 minutes done — offline anchor time",
@@ -141,6 +174,7 @@ function evaluateSprintTransitionsFromServer(
 function buildLocalSprintNotification(event: {
   readonly sprintDate: string;
   readonly blockNumber: 1 | 2 | 3;
+  readonly completedBlocks?: readonly (1 | 2 | 3)[];
   readonly allSixtyMinutesDone: boolean;
   readonly offlineAnchor: string;
 }): DesktopNotificationPayload {
@@ -153,12 +187,19 @@ function buildLocalSprintNotification(event: {
       route: "/",
     };
   }
-  const nextBlock = event.blockNumber < 3 ? event.blockNumber + 1 : 3;
+  const nextBlock = findNextRemainingBlock(
+    event.blockNumber,
+    event.completedBlocks ?? [event.blockNumber],
+  );
+  const body =
+    nextBlock === null
+      ? "20 minutes elapsed. Step back before your next 20-minute block (20/20/20 cadence)."
+      : `20 minutes elapsed. Step back and return for Block ${String(nextBlock)} (20/20/20 cadence).`;
   return {
     id: `sprint:transition:${event.sprintDate}:${String(event.blockNumber)}`,
     category: "sprint_transition",
     title: `20-Min Sprint Block ${String(event.blockNumber)} Complete`,
-    body: `20 minutes elapsed. Step back and return for Block ${String(nextBlock)} (20/20/20 cadence).`,
+    body,
     route: "/",
   };
 }
@@ -197,7 +238,7 @@ export function createDesktopNotificationEngine(
     },
     notifySprintBlockComplete(event) {
       const emitted: DesktopNotificationPayload[] = [];
-      pushUnique(sentKeys, emitted, buildLocalSprintNotification(event));
+      pushUniqueNotification(sentKeys, emitted, buildLocalSprintNotification(event));
       return emitAll(emitted);
     },
     reset() {

@@ -1,0 +1,220 @@
+import { openDatabase } from "@x-guru/core/db";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { createServerRuntime } from "../app.js";
+import { jsonReq, readEntityId } from "./test-utils.js";
+
+const cleanups: (() => void)[] = [];
+
+function createTestServer() {
+  const dir = mkdtempSync(join(tmpdir(), "xguru-srv-ws-"));
+  const dbHandle = openDatabase({ dbPath: join(dir, "xguru.db") });
+  const runtime = createServerRuntime({
+    dbHandle,
+    dataDir: dir,
+    env: {},
+    now: () => new Date("2026-12-26T12:00:00.000Z"),
+    ssePollIntervalMs: 0,
+  });
+  cleanups.push(() => {
+    runtime.close();
+    dbHandle.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return runtime;
+}
+
+afterEach(() => {
+  while (cleanups.length > 0) {
+    cleanups.pop()?.();
+  }
+});
+
+describe("Profile routes (/api/profile)", () => {
+  it("updates profile, rejects untrusted BYOK baseUrl, and sets topic pillars", async () => {
+    const { app } = createTestServer();
+    expect((await app.request("/api/profile")).status).toBe(200);
+    const patch = await app.request(
+      jsonReq("/api/profile", "PATCH", {
+        handle: "demo_builder",
+        planTier: "premium_plus",
+        followerCount: 240,
+      }),
+    );
+    await expect(patch.json()).resolves.toMatchObject({ profile: { handle: "demo_builder" } });
+    const badByok = {
+      provider: "openai",
+      model: "gpt-4o-mini",
+      baseUrl: "https://evil.example/v1",
+    };
+    expect(
+      (await app.request(jsonReq("/api/profile", "PATCH", { byokLlmConfigJson: badByok }))).status,
+    ).toBe(400);
+    const topics = [
+      { slot: 1, label: "Local-first", category: "money" },
+      { slot: 2, label: "Building", category: "love" },
+    ];
+    expect((await app.request(jsonReq("/api/profile/topics", "PUT", { topics }))).status).toBe(200);
+  });
+});
+
+describe("Profile credentials partial merge (/api/profile/credentials)", () => {
+  it("preserves existing sibling credentials across partial PUT updates", async () => {
+    const { app } = createTestServer();
+    await app.request(
+      jsonReq("/api/profile/credentials", "PUT", {
+        xapi: { bearerToken: "secret-1234" },
+        byok: { grokApiKey: "xai-1111" },
+      }),
+    );
+    const partialCreds = await app.request(
+      jsonReq("/api/profile/credentials", "PUT", {
+        xapi: { oauthAccessToken: "oauth-5678" },
+        byok: { claudeApiKey: "ant-2222" },
+      }),
+    );
+    await expect(partialCreds.json()).resolves.toMatchObject({
+      credentials: {
+        maskedBearerToken: "••••1234",
+        maskedUserToken: "••••5678",
+        byokProvidersConfigured: ["grok", "claude"],
+      },
+    });
+  });
+});
+
+describe("Today routes (/api/today)", () => {
+  it("tracks 60-min sprint, tomorrow lines, and Day 1-30 quest progress", async () => {
+    const { app } = createTestServer();
+    expect((await app.request("/api/today")).status).toBe(200);
+    expect(
+      (await app.request(jsonReq("/api/today/sprint", "PATCH", { block1Completed: true }))).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(
+          jsonReq("/api/today/tomorrow-lines", "POST", { line: "Deleted 4 services." }),
+        )
+      ).status,
+    ).toBe(201);
+    expect((await app.request("/api/today/quest")).status).toBe(200);
+    expect(
+      (await app.request(jsonReq("/api/today/quest/1", "PATCH", { status: "completed" }))).status,
+    ).toBe(200);
+  });
+});
+
+describe("Studio core routes (/api/studio)", () => {
+  it("runs lint, starters, bilingual cleaner, V2 miner, and prompts", async () => {
+    const { app } = createTestServer();
+    expect(
+      (await app.request(jsonReq("/api/studio/lint", "POST", { text: "I paid $400 for a desk." })))
+        .status,
+    ).toBe(200);
+    const startersRes = await app.request("/api/studio/starters?category=from_your_life");
+    expect(startersRes.status).toBe(200);
+    await expect(startersRes.text()).resolves.toContain('"from_your_life"');
+
+    await expect(
+      (
+        await app.request(
+          jsonReq("/api/studio/bilingual/clean", "POST", { rawText: "i paid $400 #growth 🚀" }),
+        )
+      ).json(),
+    ).resolves.toMatchObject({ mode: "deterministic_offline" });
+    await expect(
+      (
+        await app.request(
+          jsonReq("/api/studio/v2/mine", "POST", {
+            comments: ["You forgot Poland!", "This is wrong because rent is 2x."],
+          }),
+        )
+      ).json(),
+    ).resolves.toMatchObject({ youForgotCount: 1, thisIsWrongCount: 1 });
+    expect(
+      (
+        await app.request(
+          jsonReq("/api/studio/prompts/life_interview", "POST", { starterQuestionIndex: 1 }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await app.request(
+          jsonReq("/api/studio/prompts/attacking_hook", "POST", { firstLine: "Big news" }),
+        )
+      ).status,
+    ).toBe(200);
+  });
+});
+
+describe("Studio BYOK baseUrl SSRF guard (/api/studio)", () => {
+  it("rejects per-request baseUrl overrides on bilingual cleaner and prompts", async () => {
+    const { app } = createTestServer();
+    const evilClean = {
+      rawText: "rough",
+      useByok: true,
+      provider: "openai",
+      baseUrl: "https://evil.example/v1",
+    };
+    const evilPrompt = {
+      executeWithByok: true,
+      provider: "openai",
+      baseUrl: "https://evil.example/v1",
+    };
+    expect(
+      (await app.request(jsonReq("/api/studio/bilingual/clean", "POST", evilClean))).status,
+    ).toBe(400);
+    expect(
+      (await app.request(jsonReq("/api/studio/prompts/reading_numbers", "POST", evilPrompt)))
+        .status,
+    ).toBe(400);
+  });
+});
+
+describe("Vault interviews & stories (/api/vault)", () => {
+  it("manages interviews and story bank CRUD including updateStory", async () => {
+    const { app } = createTestServer();
+    const ivId = await readEntityId(
+      await app.request(jsonReq("/api/vault/interviews", "POST", { title: "Session 1" })),
+      "session",
+    );
+    expect(
+      (
+        await app.request(
+          jsonReq(`/api/vault/interviews/${ivId}/turns`, "POST", {
+            role: "creator",
+            rawText: "Quit in 2024",
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await app.request(`/api/vault/interviews/${ivId}/complete`, { method: "POST" })).status,
+    ).toBe(200);
+    const stId = await readEntityId(
+      await app.request(
+        jsonReq("/api/vault/stories", "POST", {
+          title: "WAL",
+          rawNote: "n",
+          sharpDetail: "5s timeout",
+          onlyIKnowFact: "2 worktrees",
+        }),
+      ),
+      "story",
+    );
+    await expect(
+      (
+        await app.request(
+          jsonReq(`/api/vault/stories/${stId}`, "PATCH", { sharpDetail: "5000ms busy_timeout" }),
+        )
+      ).json(),
+    ).resolves.toMatchObject({ story: { sharpDetail: "5000ms busy_timeout" } });
+    expect((await app.request("/api/vault/stories")).status).toBe(200);
+    expect((await app.request(`/api/vault/stories/${stId}`, { method: "DELETE" })).status).toBe(
+      200,
+    );
+  });
+});

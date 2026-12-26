@@ -74,16 +74,38 @@ function createScratchPostRow(db: XguruDb, input: CreateScratchPostInput = {}): 
 }
 
 function updatePostRow(db: XguruDb, id: string, patch: UpdatePostInput): PostRow {
-  return requireEntity(
-    db
-      .update(posts)
-      .set({ ...patch, updatedAt: nowIso() })
-      .where(eq(posts.id, id))
-      .returning()
-      .get(),
-    "post",
-    id,
-  );
+  return writeTransaction(db, (tx) => {
+    const existing = requireEntity(
+      tx.select().from(posts).where(eq(posts.id, id)).get(),
+      "post",
+      id,
+    );
+    const copyChanged =
+      (patch.body !== undefined && patch.body !== existing.body) ||
+      (patch.splitLinkReply !== undefined && patch.splitLinkReply !== existing.splitLinkReply) ||
+      (patch.seededFirstComment !== undefined &&
+        patch.seededFirstComment !== existing.seededFirstComment);
+    const gateReset = copyChanged
+      ? {
+          gatePassed: false,
+          readAloudConfirmed: false,
+          fiveChecksJson: null,
+          ...(existing.status === "spaced_queue" && patch.status === undefined
+            ? { status: "scratch_24h" as const, scheduledFor: null }
+            : {}),
+        }
+      : {};
+    return requireEntity(
+      tx
+        .update(posts)
+        .set({ ...patch, ...gateReset, updatedAt: nowIso() })
+        .where(eq(posts.id, id))
+        .returning()
+        .get(),
+      "post",
+      id,
+    );
+  });
 }
 
 function recordFiveChecksGateRow(

@@ -10,6 +10,8 @@ export default defineConfig({
     "db/schema": "src/db/schema.ts",
     "rules/analytics/index": "src/rules/analytics/index.ts",
     "rules/writing/index": "src/rules/writing/index.ts",
+    "xapi/index": "src/xapi/index.ts",
+    "ai/index": "src/ai/index.ts",
   },
   format: ["esm"],
   dts: false,

@@ -7,7 +7,16 @@ import {
 } from "@x-guru/core";
 import type { HookCandidateDto, PostDto } from "../../lib";
 
-export type StudioTabId = "composer" | "hooks" | "intro" | "list_cleaner" | "queue";
+export type StudioTabId =
+  | "composer"
+  | "hooks"
+  | "intro"
+  | "list_cleaner"
+  | "visual_canvas"
+  | "story_series"
+  | "v2_studio"
+  | "multiplier"
+  | "queue";
 
 export interface HookSlotDraft {
   readonly slot: 1 | 2 | 3 | 4 | 5;
@@ -24,6 +33,9 @@ export interface StudioDraftState {
   readonly storyId: string | null;
   readonly starterId: string | null;
   readonly hookArchetype: HookArchetypeId | null;
+  readonly parentPostId: string | null;
+  readonly seriesName: string | null;
+  readonly seriesPart: number | null;
   readonly rawDraft: string;
   readonly body: string;
   readonly replyText: string;
@@ -52,6 +64,9 @@ export function buildEmptyDraft(): StudioDraftState {
     storyId: null,
     starterId: null,
     hookArchetype: null,
+    parentPostId: null,
+    seriesName: null,
+    seriesPart: null,
     rawDraft: "",
     body: "",
     replyText: "",
@@ -95,6 +110,9 @@ export function draftFromPost(
     storyId: post.storyId,
     starterId: post.starterId,
     hookArchetype: post.hookArchetype,
+    parentPostId: post.parentPostId,
+    seriesName: post.seriesName ?? null,
+    seriesPart: post.seriesPart ?? null,
     rawDraft: post.rawDraft,
     body: post.body,
     replyText: hasSplit ? (post.splitLinkReply ?? "") : (post.seededFirstComment ?? ""),

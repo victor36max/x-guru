@@ -12,6 +12,7 @@ import {
   mockClipboard,
   strField,
 } from "./studio-test-fixtures";
+import { handleStudioVisualsAndV2Routes } from "./studio-visuals-mock";
 import {
   extractUrl,
   jsonResponse,
@@ -267,6 +268,7 @@ export function setupStudioFetch(options?: StudioMockOptions) {
     const method = init?.method ?? "GET";
     const body = parseJsonBody(init?.body);
     const hit =
+      handleStudioVisualsAndV2Routes(state, url, method, body) ??
       handlePostCollection(state, url, method, body) ??
       handlePostGateAndQueue(state, url, method, body) ??
       handleSinglePostCrud(state, url, method, body) ??

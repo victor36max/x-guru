@@ -50,6 +50,8 @@ export const queryKeys = {
   posts: ["posts"] as const,
   conversions: ["lab", "conversions"] as const,
   crm: ["radar", "crm"] as const,
+  visualAssets: ["studio", "visual-assets"] as const,
+  selfQuoteDue: ["posts", "self-quote-due"] as const,
 };
 
 export class ApiRequestError extends Error {

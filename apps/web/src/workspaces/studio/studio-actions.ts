@@ -9,7 +9,17 @@ import {
   replaceFirstLine,
 } from "./studio-state";
 
-const VALID_TABS: readonly StudioTabId[] = ["composer", "hooks", "intro", "list_cleaner", "queue"];
+const VALID_TABS: readonly StudioTabId[] = [
+  "composer",
+  "hooks",
+  "intro",
+  "list_cleaner",
+  "visual_canvas",
+  "story_series",
+  "v2_studio",
+  "multiplier",
+  "queue",
+];
 const isStudioTab = (value: string): value is StudioTabId =>
   (VALID_TABS as readonly string[]).includes(value);
 
@@ -155,6 +165,38 @@ export function useStudioViewCallbacks(
   };
 }
 
+function buildGeneratedDraft(prev: StudioDraftState, patch: Partial<StudioDraftState>) {
+  return mergeDraftPatch({ ...buildEmptyDraft(), topicPillarId: prev.topicPillarId }, patch);
+}
+
+function useListTransferCallbacks(
+  setDraft: React.Dispatch<React.SetStateAction<StudioDraftState>>,
+  applyAndSwitch: (patch: Partial<StudioDraftState>, message: string) => void,
+) {
+  const onUpdateListBody = useCallback(
+    (body: string) => {
+      setDraft((prev) => mergeDraftPatch(prev, { body }));
+    },
+    [setDraft],
+  );
+  const onUpdateOmission = useCallback(
+    (deliberateOmission: string) => {
+      setDraft((p) => ({ ...p, deliberateOmission }));
+    },
+    [setDraft],
+  );
+  const onLoadList = useCallback(
+    (body: string, deliberateOmission: string) => {
+      applyAndSwitch(
+        { shape: "list", body, deliberateOmission },
+        "Loaded bookmarkable list into Composer.",
+      );
+    },
+    [applyAndSwitch],
+  );
+  return { onUpdateListBody, onUpdateOmission, onLoadList };
+}
+
 export function useStudioTransferCallbacks(
   setDraft: React.Dispatch<React.SetStateAction<StudioDraftState>>,
   setActiveTab: (tab: StudioTabId) => void,
@@ -168,39 +210,30 @@ export function useStudioTransferCallbacks(
     },
     [setActiveTab, setDraft, setSavedMessage],
   );
+  const onSendIntro = useCallback(
+    (body: string) => {
+      applyAndSwitch({ kind: "intro", body }, "Loaded 4-line intro into Composer.");
+    },
+    [applyAndSwitch],
+  );
+  const onApplyCleaned = useCallback(
+    (body: string) => {
+      applyAndSwitch({ body }, "Applied plain human English copy to Composer.");
+    },
+    [applyAndSwitch],
+  );
+  const onLoadGeneratedDraft = useCallback(
+    (patch: Partial<StudioDraftState>, message: string) => {
+      setDraft((prev) => buildGeneratedDraft(prev, patch));
+      setActiveTab("composer");
+      setSavedMessage(message);
+    },
+    [setActiveTab, setDraft, setSavedMessage],
+  );
   return {
-    onSendIntro: useCallback(
-      (body: string) => {
-        applyAndSwitch({ kind: "intro", body }, "Loaded 4-line intro into Composer.");
-      },
-      [applyAndSwitch],
-    ),
-    onUpdateListBody: useCallback(
-      (body: string) => {
-        setDraft((prev) => mergeDraftPatch(prev, { body }));
-      },
-      [setDraft],
-    ),
-    onUpdateOmission: useCallback(
-      (deliberateOmission: string) => {
-        setDraft((p) => ({ ...p, deliberateOmission }));
-      },
-      [setDraft],
-    ),
-    onLoadList: useCallback(
-      (body: string, deliberateOmission: string) => {
-        applyAndSwitch(
-          { shape: "list", body, deliberateOmission },
-          "Loaded bookmarkable list into Composer.",
-        );
-      },
-      [applyAndSwitch],
-    ),
-    onApplyCleaned: useCallback(
-      (body: string) => {
-        applyAndSwitch({ body }, "Applied plain human English copy to Composer.");
-      },
-      [applyAndSwitch],
-    ),
+    onSendIntro,
+    onApplyCleaned,
+    onLoadGeneratedDraft,
+    ...useListTransferCallbacks(setDraft, applyAndSwitch),
   };
 }

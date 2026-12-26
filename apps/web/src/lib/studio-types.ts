@@ -22,6 +22,8 @@ export interface PostDto {
   readonly hookArchetype: HookArchetypeId | null;
   readonly starterId: string | null;
   readonly parentPostId: string | null;
+  readonly seriesName?: string | null;
+  readonly seriesPart?: number | null;
   readonly rawDraft: string;
   readonly body: string;
   readonly seededFirstComment: string | null;
@@ -71,6 +73,9 @@ export interface CreatePostPayload {
   readonly storyId?: string | null;
   readonly hookArchetype?: HookArchetypeId | null;
   readonly starterId?: string | null;
+  readonly parentPostId?: string | null;
+  readonly seriesName?: string | null;
+  readonly seriesPart?: number | null;
   readonly rawDraft?: string;
   readonly body?: string;
   readonly seededFirstComment?: string | null;
@@ -89,6 +94,9 @@ export interface UpdatePostPayload {
   readonly storyId?: string | null;
   readonly hookArchetype?: HookArchetypeId | null;
   readonly starterId?: string | null;
+  readonly parentPostId?: string | null;
+  readonly seriesName?: string | null;
+  readonly seriesPart?: number | null;
   readonly rawDraft?: string;
   readonly body?: string;
   readonly seededFirstComment?: string | null;

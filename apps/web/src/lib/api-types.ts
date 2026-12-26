@@ -2,10 +2,10 @@ import type {
   AccountStage,
   AvailabilityWindow,
   ByokLlmConfig,
-  FiveNumberHealthReport,
   PlanTier,
   PostStarter,
   ProfileMatchResult,
+  TopicPillarCategory,
 } from "@x-guru/core";
 import type { ImportedPostDto } from "./today-api-types";
 
@@ -26,6 +26,9 @@ export type {
   UpdateQuestDayPayload,
   UpdateSprintPayload,
 } from "./today-api-types";
+
+export * from "./api-types-health";
+export * from "./api-types-vault-lab";
 
 export interface AccountProfileDto {
   readonly id: string;
@@ -50,7 +53,7 @@ export interface TopicPillarDto {
   readonly id: string;
   readonly slot: number;
   readonly label: string;
-  readonly category: string;
+  readonly category: TopicPillarCategory;
   readonly isActive: boolean;
 }
 
@@ -75,6 +78,8 @@ export interface UpdateProfilePayload {
   readonly followerCount?: number;
   readonly verifiedFollowerCount?: number;
   readonly bio?: string;
+  readonly avatarPath?: string | null;
+  readonly pinnedPostId?: string | null;
   readonly offlineAnchor?: string;
   readonly currentStage?: AccountStage;
   readonly xApiEnabled?: boolean;
@@ -106,7 +111,7 @@ export interface XApiLedgerEntryDto {
   readonly estimatedUnits: number;
   readonly cacheHit: boolean;
   readonly triggeredBy: string;
-  readonly createdAt: string;
+  readonly timestamp: string;
 }
 
 export interface XApiStatusDto {
@@ -184,12 +189,14 @@ export interface XApiSyncProfileResponseDto {
 
 export interface StoryDto {
   readonly id: string;
+  readonly interviewSessionId?: string | null;
   readonly topicPillarId?: string | null;
   readonly title: string;
   readonly rawNote: string;
   readonly sharpDetail: string;
   readonly onlyIKnowFact: string;
   readonly usedCount: number;
+  readonly createdAt?: string;
 }
 
 export interface StartersResponseDto {
@@ -209,36 +216,3 @@ export interface ProfileAuditPayload {
 }
 
 export type ProfileAuditResponseDto = ProfileMatchResult;
-
-export interface SaveHealthAuditPayload {
-  readonly hasLabelsOrNotices: boolean;
-  readonly medianViewsPerPost: number;
-  readonly engagementRatePct: number;
-  readonly nonFollowerRepliesPresent: boolean;
-  readonly profileVisitsWeekly: number;
-  readonly previousWeekProfileVisits?: number;
-  readonly profileVisitsGrowing: boolean;
-  readonly newFollowersWeekly: number;
-  readonly previousWeekNewFollowers?: number;
-  readonly followersRisingWeekly: boolean;
-  readonly notes?: string | null;
-}
-
-export interface HealthAuditRecordDto {
-  readonly id: string;
-  readonly planTier: PlanTier;
-  readonly firstFailingStep: string;
-  readonly medianViewsPerPost: number;
-  readonly engagementRatePct: number;
-  readonly createdAt: string;
-}
-
-export interface SaveHealthAuditResponseDto {
-  readonly audit: HealthAuditRecordDto;
-  readonly healthReport: FiveNumberHealthReport;
-}
-
-export interface HealthHistoryResponseDto {
-  readonly latest: HealthAuditRecordDto | null;
-  readonly history: readonly HealthAuditRecordDto[];
-}

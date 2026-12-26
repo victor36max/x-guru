@@ -1,20 +1,208 @@
-import { WorkspaceStub } from "./workspace-stub";
+import { useQuery } from "@tanstack/react-query";
+import { DAY_46_PATIENCE_ANCHOR } from "@x-guru/core";
+import { Button } from "@ui-sdk/react/button";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { useCallback } from "react";
+import {
+  BTN_SECONDARY,
+  ENAMEL_CARD,
+  SKELETON_ENAMEL,
+  TAB_ITEM_ENAMEL,
+  TAB_LIST_ENAMEL,
+} from "../components/ui";
+import {
+  type AccountProfileDto,
+  type InterviewsResponseDto,
+  type IntroVersionDto,
+  type VaultLabPostDto,
+  type StoryDto,
+  type TopicPillarDto,
+  fetchInterviews,
+  fetchIntros,
+  fetchProfile,
+  fetchPublishedPostRecords,
+  fetchStories,
+  formatHandle,
+  formatStageLabel,
+  queryKeys,
+} from "../lib";
+import {
+  VaultInterviewSection,
+  VaultMatrixSection,
+  VaultProfileSection,
+  VaultStoriesSection,
+  VaultTopicsSection,
+} from "./vault/index";
 
-const VAULT_CAPABILITIES = [
-  "Text-Based Life Interviewer (rough & bilingual brain-dump friendly)",
-  "Personal Story Bank with atomic only-I-know details",
-  "Strict 3-Topic Pillar Lock (Money / Love / Can't Stop Arguing)",
-  "2-Second Profile Match Scanner & 3x10 Topic-vs-Shape Discovery Matrix",
-] as const;
+const EMPTY_TOPICS: readonly TopicPillarDto[] = [];
+const EMPTY_STORIES: readonly StoryDto[] = [];
+const EMPTY_POSTS: readonly VaultLabPostDto[] = [];
+
+function VaultHeader({
+  handle,
+  stageLabel,
+  pillarCount,
+  storyCount,
+}: {
+  readonly handle: string;
+  readonly stageLabel: string;
+  readonly pillarCount: number;
+  readonly storyCount: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
+          Vault
+        </h1>
+        <p className="mt-1 text-[14px] text-[#94a3b8]">
+          {handle} · {stageLabel} · Turn lived life into concrete stories, lock 3 topics, and find
+          your winning shape.
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="tnum rounded-full border border-[#24345e] bg-[#111b3e] px-3 py-1 text-[12px] font-semibold text-[#dbe4f5]">
+          {String(pillarCount)} / 3 Pillars
+        </span>
+        <span className="tnum rounded-full border border-[#24345e] bg-[#111b3e] px-3 py-1 text-[12px] font-semibold text-[#dbe4f5]">
+          {String(storyCount)} {storyCount === 1 ? "Story" : "Stories"}
+        </span>
+        <span className="tnum rounded-full border border-[#24345e] bg-[#111b3e] px-3 py-1 text-[12px] font-semibold text-[#dbe4f5]">
+          Day {String(DAY_46_PATIENCE_ANCHOR)} Patience Anchor
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function VaultTabs({
+  profile,
+  topics,
+  interviews,
+  stories,
+  pinnedIntro,
+  posts,
+}: {
+  readonly profile: AccountProfileDto;
+  readonly topics: readonly TopicPillarDto[];
+  readonly interviews: InterviewsResponseDto;
+  readonly stories: readonly StoryDto[];
+  readonly pinnedIntro: IntroVersionDto | null;
+  readonly posts: readonly VaultLabPostDto[];
+}) {
+  return (
+    <Tabs className="space-y-4" defaultValue="interview">
+      <TabsList aria-label="Vault workspaces" className={TAB_LIST_ENAMEL}>
+        <TabsTab className={TAB_ITEM_ENAMEL} value="interview">
+          Life Interview
+        </TabsTab>
+        <TabsTab className={TAB_ITEM_ENAMEL} value="stories">
+          Story Bank ({String(stories.length)})
+        </TabsTab>
+        <TabsTab className={TAB_ITEM_ENAMEL} value="identity">
+          3-Topic Lock &amp; Profile
+        </TabsTab>
+        <TabsTab className={TAB_ITEM_ENAMEL} value="matrix">
+          3×10 Matrix
+        </TabsTab>
+      </TabsList>
+      <TabsPanel value="interview">
+        <VaultInterviewSection data={interviews} />
+      </TabsPanel>
+      <TabsPanel value="stories">
+        <VaultStoriesSection stories={stories} topics={topics} />
+      </TabsPanel>
+      <TabsPanel value="identity">
+        <div className="space-y-5">
+          <VaultTopicsSection topics={topics} />
+          <VaultProfileSection pinnedIntro={pinnedIntro} profile={profile} recentPosts={posts} />
+        </div>
+      </TabsPanel>
+      <TabsPanel value="matrix">
+        <VaultMatrixSection posts={posts} />
+      </TabsPanel>
+    </Tabs>
+  );
+}
+
+function useVaultWorkspaceData() {
+  const profileQuery = useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: fetchProfile,
+    staleTime: 15_000,
+  });
+  const interviewsQuery = useQuery({
+    queryKey: queryKeys.interviews,
+    queryFn: fetchInterviews,
+    staleTime: 15_000,
+  });
+  const storiesQuery = useQuery({
+    queryKey: queryKeys.stories,
+    queryFn: fetchStories,
+    staleTime: 15_000,
+  });
+  const introsQuery = useQuery({
+    queryKey: queryKeys.intros,
+    queryFn: fetchIntros,
+    staleTime: 30_000,
+  });
+  const postsQuery = useQuery({
+    queryKey: queryKeys.postsPublished,
+    queryFn: fetchPublishedPostRecords,
+    staleTime: 30_000,
+  });
+  const handleRetry = useCallback(() => {
+    void profileQuery.refetch();
+    void interviewsQuery.refetch();
+    void storiesQuery.refetch();
+  }, [interviewsQuery, profileQuery, storiesQuery]);
+  return { profileQuery, interviewsQuery, storiesQuery, introsQuery, postsQuery, handleRetry };
+}
 
 export function VaultWorkspace() {
+  const q = useVaultWorkspaceData();
+  const isLoading =
+    q.profileQuery.isLoading || q.interviewsQuery.isLoading || q.storiesQuery.isLoading;
+  const hasError = q.profileQuery.isError || q.interviewsQuery.isError || q.storiesQuery.isError;
+  const profile = q.profileQuery.data?.profile;
+  const topics = q.profileQuery.data?.topics ?? EMPTY_TOPICS;
+  const stories = q.storiesQuery.data?.stories ?? EMPTY_STORIES;
+  const posts = q.postsQuery.data?.posts ?? EMPTY_POSTS;
+
   return (
-    <WorkspaceStub
-      capabilities={VAULT_CAPABILITIES}
-      description="Turn lived life into concrete stories, lock exactly 3 topic pillars, and surface repeatable winning formats."
-      lineDotClass="bg-[#f8fafc]"
-      nextStepHint="Run Day-Zero Calibration to scan your current bio and profile match, then feed your Story Bank with real concrete moments."
-      title="Vault"
-    />
+    <div className="space-y-5">
+      <VaultHeader
+        handle={profile === undefined ? "@loading" : formatHandle(profile.handle)}
+        pillarCount={topics.length}
+        stageLabel={profile === undefined ? "Pre-1K" : formatStageLabel(profile.currentStage)}
+        storyCount={stories.length}
+      />
+      {hasError ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
+          role="alert"
+        >
+          <span>Could not load Vault data from the local X-Guru server.</span>
+          <Button className={BTN_SECONDARY} onClick={q.handleRetry}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+      {isLoading || profile === undefined || q.interviewsQuery.data === undefined ? (
+        <div className={`${ENAMEL_CARD} space-y-3 p-5`}>
+          <div className={`h-8 w-80 ${SKELETON_ENAMEL}`} />
+          <div className={`h-44 w-full ${SKELETON_ENAMEL}`} />
+        </div>
+      ) : (
+        <VaultTabs
+          interviews={q.interviewsQuery.data}
+          pinnedIntro={q.introsQuery.data?.pinned ?? null}
+          posts={posts}
+          profile={profile}
+          stories={stories}
+          topics={topics}
+        />
+      )}
+    </div>
   );
 }

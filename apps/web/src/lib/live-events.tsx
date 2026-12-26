@@ -43,6 +43,8 @@ const LIVE_QUERY_KEYS = [
   queryKeys.posts,
   queryKeys.intros,
   queryKeys.stories,
+  ["vault"] as const,
+  ["lab"] as const,
 ] as const;
 
 function invalidateLiveQueries(queryClient: QueryClient) {

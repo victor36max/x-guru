@@ -166,12 +166,44 @@ function buildMockSearchRecentResponse(reqUrl: string) {
   return query.includes("conversation_id:") ? buildMockRepliesSearch() : buildMockTrainsSearch();
 }
 
+function handleMockXApiPost(
+  req: IncomingMessage,
+  res: ServerResponse,
+  nextId: () => string,
+  postedBodies: string[],
+) {
+  let raw = "";
+  req.on("data", (chunk: Buffer) => {
+    raw += chunk.toString("utf8");
+  });
+  req.on("end", () => {
+    postedBodies.push(raw);
+    const id = nextId();
+    res.statusCode = 201;
+    res.end(JSON.stringify({ data: { id, text: "mock posted tweet" } }));
+  });
+}
+
 async function startMockXApiServer() {
   const seenPaths: string[] = [];
+  const postedBodies: string[] = [];
+  let tweetSeq = 0;
   const server = createServer((req, res) => {
     const reqUrl = req.url ?? "";
     seenPaths.push(reqUrl);
     res.setHeader("Content-Type", "application/json");
+    if (req.method === "POST" && reqUrl.endsWith("/2/tweets")) {
+      handleMockXApiPost(
+        req,
+        res,
+        () => {
+          tweetSeq += 1;
+          return `tw-e2e-${String(tweetSeq)}`;
+        },
+        postedBodies,
+      );
+      return;
+    }
     if (reqUrl.includes("/2/users/by/username/")) {
       res.statusCode = 200;
       res.end(JSON.stringify({ data: MOCK_PROFILE_DATA }));
@@ -191,7 +223,7 @@ async function startMockXApiServer() {
     res.end(JSON.stringify({ error: "Not found" }));
   });
   const port = await listenEphemeral(server);
-  return { server, baseUrl: `http://127.0.0.1:${String(port)}/2`, seenPaths };
+  return { server, baseUrl: `http://127.0.0.1:${String(port)}/2`, seenPaths, postedBodies };
 }
 
 function forwardHttp(req: IncomingMessage, res: ServerResponse, targetOrigin: string) {
@@ -253,17 +285,21 @@ export interface IsolatedXApiStack {
   readonly webUrl: string;
   readonly serverUrl: string;
   readonly seenPaths: readonly string[];
+  readonly postedBodies: readonly string[];
   readonly cleanup: () => Promise<void>;
 }
+
+const MOCK_CREDS = JSON.stringify({
+  xapi: {
+    bearerToken: "e2e-mock-bearer-token-12345",
+    oauthAccessToken: "e2e-mock-oauth-user-token-67890",
+  },
+});
 
 export async function startIsolatedXApiStack(baseWebOrigin: string): Promise<IsolatedXApiStack> {
   const repoRoot = resolve(process.cwd());
   const dataDir = mkdtempSync(join(tmpdir(), "xguru-e2e-xapi-"));
-  writeFileSync(
-    join(dataDir, "credentials.json"),
-    JSON.stringify({ xapi: { bearerToken: "e2e-mock-bearer-token-12345" } }),
-    { mode: 0o600 },
-  );
+  writeFileSync(join(dataDir, "credentials.json"), MOCK_CREDS, { mode: 0o600 });
 
   const mock = await startMockXApiServer();
   const serverPort = await allocatePort();
@@ -294,5 +330,11 @@ export async function startIsolatedXApiStack(baseWebOrigin: string): Promise<Iso
     throw error;
   }
 
-  return { webUrl: proxy.url, serverUrl, seenPaths: mock.seenPaths, cleanup };
+  return {
+    webUrl: proxy.url,
+    serverUrl,
+    seenPaths: mock.seenPaths,
+    postedBodies: mock.postedBodies,
+    cleanup,
+  };
 }

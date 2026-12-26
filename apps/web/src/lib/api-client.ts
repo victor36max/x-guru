@@ -38,6 +38,8 @@ export const queryKeys = {
   radarCrm: ["radar", "crm"] as const,
   radarTriage: ["radar", "triage"] as const,
   publishedPosts: ["posts", "published"] as const,
+  posts: ["posts"] as const,
+  intros: ["vault", "intros"] as const,
 };
 
 export class ApiRequestError extends Error {

@@ -51,7 +51,7 @@ export interface TopicPillarDto {
   readonly slot: number;
   readonly label: string;
   readonly category: string;
-  readonly active: boolean;
+  readonly isActive: boolean;
 }
 
 export interface CredentialsStatusDto {
@@ -184,6 +184,7 @@ export interface XApiSyncProfileResponseDto {
 
 export interface StoryDto {
   readonly id: string;
+  readonly topicPillarId?: string | null;
   readonly title: string;
   readonly rawNote: string;
   readonly sharpDetail: string;

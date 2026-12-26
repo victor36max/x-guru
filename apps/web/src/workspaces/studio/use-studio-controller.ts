@@ -79,9 +79,10 @@ function useStudioPostLists(allPosts: readonly PostDto[], nowMs: number) {
   );
   const existingScheduledMs = useMemo(
     () =>
-      [...recentPublishedPosts, ...queuedPosts]
-        .map((p) => Date.parse(p.scheduledFor ?? p.publishedAt ?? p.createdAt))
-        .filter((ms) => !Number.isNaN(ms)),
+      [
+        ...recentPublishedPosts.map((p) => Date.parse(p.publishedAt ?? p.createdAt)),
+        ...queuedPosts.map((p) => Date.parse(p.scheduledFor ?? p.createdAt)),
+      ].filter((ms) => !Number.isNaN(ms)),
     [queuedPosts, recentPublishedPosts],
   );
   return { scratchPosts, queuedPosts, recentPublishedPosts, testedStarterIds, existingScheduledMs };

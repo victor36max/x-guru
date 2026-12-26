@@ -78,6 +78,7 @@ export interface CreatePostPayload {
   readonly deliberateOmission?: string | null;
   readonly sendabilityWho?: string | null;
   readonly sendabilityWhy?: string | null;
+  readonly numericQaVerified?: boolean;
   readonly autoSplitLinks?: boolean;
 }
 

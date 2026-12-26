@@ -47,6 +47,8 @@ async function completeGateChecksAndShipOffline() {
   mockClipboard();
   fireEvent.click(screen.getByRole("button", { name: /Ship Now \(Copy \+ x\.com\/intent\)/iu }));
   expect(await screen.findByTestId("gate-offline-publish-pack")).toBeTruthy();
+  expect(screen.queryByLabelText(/Someone will send this to/iu)).toBeNull();
+  expect(screen.queryByTestId("gate-inline-line1-rewrite")).toBeNull();
   expect(screen.getByRole("link", { name: /Open x\.com\/intent/iu })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Copy Main Post/iu }));
   expect(await screen.findByRole("button", { name: /Main Post Copied/iu })).toBeTruthy();

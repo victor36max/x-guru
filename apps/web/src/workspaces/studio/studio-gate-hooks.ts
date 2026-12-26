@@ -182,8 +182,8 @@ function useGateSendabilityAndRewrite(
       const strangerPass = classifyStrangerPost(nextBody).grade === "S";
       setChecks((prev) => ({
         ...prev,
-        stopForLineOne: clearLine1 || prev.stopForLineOne,
-        strangerLegible: strangerPass || prev.strangerLegible,
+        stopForLineOne: clearLine1,
+        strangerLegible: strangerPass,
       }));
     }, [input, line1Rewrite, setChecks]),
   };

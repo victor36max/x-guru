@@ -89,6 +89,33 @@ function LiveOutcomeCard({ res }: { readonly res: PublishPostLiveResponseDto }) 
   );
 }
 
+export interface GatePreviewPairProps {
+  readonly mainBody: string;
+  readonly replyText: string;
+  readonly isSplitLink: boolean;
+}
+
+export function GatePreviewPair({ mainBody, replyText, isSplitLink }: GatePreviewPairProps) {
+  return (
+    <div className="grid grid-cols-1 gap-3 rounded-[6px] border border-[#cbd5e1] bg-white p-4 sm:grid-cols-2">
+      <div>
+        <p className="text-[11px] font-bold tracking-[0.04em] text-[#475569] uppercase">
+          Confirmed Main Post
+        </p>
+        <p className="mt-1 whitespace-pre-line text-[13px] text-[#0f172a]">{mainBody}</p>
+      </div>
+      <div>
+        <p className="text-[11px] font-bold tracking-[0.04em] text-[#475569] uppercase">
+          Confirmed Reply #1 {isSplitLink ? "(Auto-Split Link)" : "(Seeded Comment)"}
+        </p>
+        <p className="mt-1 whitespace-pre-line text-[13px] text-[#0f172a]">
+          {replyText.length > 0 ? replyText : "No Reply #1 attached (optional)."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 interface PublishOutcomeBannerProps {
   readonly publishResult: PublishPostResponseDto | null;
   readonly queueResult: QueuePostResponseDto | null;

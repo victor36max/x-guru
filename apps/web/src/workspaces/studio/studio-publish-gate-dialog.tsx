@@ -19,7 +19,7 @@ import {
 } from "../../components/ui";
 import type { PostDto } from "../../lib";
 import { useGateController } from "./studio-gate-hooks";
-import { PublishOutcomeBanner } from "./studio-gate-outcome";
+import { GatePreviewPair, PublishOutcomeBanner } from "./studio-gate-outcome";
 import {
   GateFiveChecksCard,
   GateReadAloudAndNumericCard,
@@ -39,33 +39,6 @@ export interface StudioPublishGateDialogProps {
   readonly onEnsurePostSaved: (override?: Partial<StudioDraftState>) => Promise<PostDto>;
   readonly onTrashCurrent: () => void;
   readonly onPublishedOrQueued: () => void;
-}
-
-interface GatePreviewPairProps {
-  readonly mainBody: string;
-  readonly replyText: string;
-  readonly isSplitLink: boolean;
-}
-
-function GatePreviewPair({ mainBody, replyText, isSplitLink }: GatePreviewPairProps) {
-  return (
-    <div className="grid grid-cols-1 gap-3 rounded-[6px] border border-[#cbd5e1] bg-white p-4 sm:grid-cols-2">
-      <div>
-        <p className="text-[11px] font-bold tracking-[0.04em] text-[#475569] uppercase">
-          Confirmed Main Post
-        </p>
-        <p className="mt-1 whitespace-pre-line text-[13px] text-[#0f172a]">{mainBody}</p>
-      </div>
-      <div>
-        <p className="text-[11px] font-bold tracking-[0.04em] text-[#475569] uppercase">
-          Confirmed Reply #1 {isSplitLink ? "(Auto-Split Link)" : "(Seeded Comment)"}
-        </p>
-        <p className="mt-1 whitespace-pre-line text-[13px] text-[#0f172a]">
-          {replyText.length > 0 ? replyText : "No Reply #1 attached (optional)."}
-        </p>
-      </div>
-    </div>
-  );
 }
 
 function GateSpacingBox({ g }: { readonly g: ReturnType<typeof useGateController> }) {
@@ -101,6 +74,7 @@ function GateSpacingBox({ g }: { readonly g: ReturnType<typeof useGateController
 
 interface GateFooterProps {
   readonly hasPostId: boolean;
+  readonly hasOutcome: boolean;
   readonly xApiEnabled: boolean;
   readonly estimatedCalls: number;
   readonly canShipOrQueue: boolean;
@@ -110,6 +84,16 @@ interface GateFooterProps {
 }
 
 function GateFooter(p: GateFooterProps) {
+  if (p.hasOutcome) {
+    return (
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#cbd5e1] bg-[#f1f5f9] px-5 py-3.5">
+        <span className="text-[12px] font-medium text-[#125c28]">
+          Post recorded &amp; composer reset for your next idea.
+        </span>
+        <DialogClose className={BTN_PRIMARY}>Done</DialogClose>
+      </div>
+    );
+  }
   const label = p.shipPending
     ? "Shipping…"
     : p.xApiEnabled
@@ -206,10 +190,30 @@ function GateBodyTop({
 function GateBody({
   props,
   g,
+  hasOutcome,
 }: {
   readonly props: StudioPublishGateDialogProps;
   readonly g: ReturnType<typeof useGateController>;
+  readonly hasOutcome: boolean;
 }) {
+  if (hasOutcome) {
+    return (
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+        <PublishOutcomeBanner
+          copiedLabel={g.copiedLabel}
+          onCopyMain={g.onCopyMain}
+          onCopyReply={g.onCopyReply}
+          publishResult={g.publishResult}
+          queueResult={g.queueResult}
+        />
+        <GatePreviewPair
+          isSplitLink={g.displayIsSplitLink}
+          mainBody={g.displayMainBody}
+          replyText={g.displayReplyText}
+        />
+      </div>
+    );
+  }
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
       <GateBodyTop g={g} props={props} />
@@ -227,13 +231,6 @@ function GateBody({
           {g.errorMessage}
         </p>
       )}
-      <PublishOutcomeBanner
-        copiedLabel={g.copiedLabel}
-        onCopyMain={g.onCopyMain}
-        onCopyReply={g.onCopyReply}
-        publishResult={g.publishResult}
-        queueResult={g.queueResult}
-      />
     </div>
   );
 }
@@ -245,6 +242,7 @@ function GateDialogInner(props: StudioPublishGateDialogProps) {
     props.onOpenChange(false);
   }, [props]);
   const estimatedCalls = g.displayReplyText.length > 0 ? 2 : 1;
+  const hasOutcome = g.publishResult !== null || g.queueResult !== null;
 
   return (
     <DialogContent
@@ -252,10 +250,11 @@ function GateDialogInner(props: StudioPublishGateDialogProps) {
       data-testid="publish-gate-dialog"
     >
       <GateHeader />
-      <GateBody g={g} props={props} />
+      <GateBody g={g} hasOutcome={hasOutcome} props={props} />
       <GateFooter
         canShipOrQueue={g.evalState.canShipOrQueue}
         estimatedCalls={estimatedCalls}
+        hasOutcome={hasOutcome}
         hasPostId={props.draft.postId !== null}
         onShip={g.onShipClick}
         onTrash={onTrashAndClose}

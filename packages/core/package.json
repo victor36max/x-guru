@@ -11,6 +11,10 @@
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
+    },
+    "./rules/analytics": {
+      "types": "./dist/rules/analytics/index.d.ts",
+      "import": "./dist/rules/analytics/index.js"
     }
   },
   "scripts": {

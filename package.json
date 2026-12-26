@@ -1,0 +1,26 @@
+{
+  "name": "x-guru",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "trustedDependencies": [
+    "electron",
+    "esbuild"
+  ],
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "dev": "turbo run dev",
+    "dev:server": "bun --filter @x-guru/server dev",
+    "dev:web": "bun --filter @x-guru/web dev"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
+  }
+}

@@ -103,6 +103,69 @@ async function waitForHttpOk(url: string, deadline = Date.now() + 15_000): Promi
   await waitForHttpOk(url, deadline);
 }
 
+function buildMockRepliesSearch() {
+  return {
+    data: [
+      {
+        id: "rep-e2e-1",
+        author_id: "u-501",
+        text: "How long did the SQLite migration take?",
+        created_at: new Date(Date.now() - 8 * 60_000).toISOString(),
+        public_metrics: { like_count: 4 },
+      },
+      {
+        id: "rep-e2e-2",
+        author_id: "u-502",
+        text: "Nice chart, we tried this last quarter.",
+        created_at: new Date(Date.now() - 12 * 60_000).toISOString(),
+        public_metrics: { like_count: 2 },
+      },
+    ],
+  };
+}
+
+function buildMockTrainsSearch() {
+  return {
+    data: [
+      {
+        id: "train-fresh-1",
+        author_id: "u-701",
+        conversation_id: "train-fresh-1",
+        text: "Our $12 coffee experiment beat paid ads by 4x this morning.",
+        created_at: new Date(Date.now() - 25 * 60_000).toISOString(),
+        public_metrics: {
+          impression_count: 4200,
+          like_count: 112,
+          reply_count: 18,
+          retweet_count: 5,
+          quote_count: 4,
+          bookmark_count: 9,
+        },
+      },
+      {
+        id: "station-old-2",
+        author_id: "u-702",
+        conversation_id: "station-old-2",
+        text: "Old viral station post from 9 hours ago that should be rejected.",
+        created_at: new Date(Date.now() - 540 * 60_000).toISOString(),
+        public_metrics: {
+          impression_count: 90_000,
+          like_count: 1800,
+          reply_count: 340,
+          retweet_count: 220,
+          quote_count: 45,
+          bookmark_count: 500,
+        },
+      },
+    ],
+  };
+}
+
+function buildMockSearchRecentResponse(reqUrl: string) {
+  const query = new URL(reqUrl, "http://127.0.0.1").searchParams.get("query") ?? "";
+  return query.includes("conversation_id:") ? buildMockRepliesSearch() : buildMockTrainsSearch();
+}
+
 async function startMockXApiServer() {
   const seenPaths: string[] = [];
   const server = createServer((req, res) => {
@@ -117,6 +180,11 @@ async function startMockXApiServer() {
     if (reqUrl.includes("/2/users/u-901/tweets")) {
       res.statusCode = 200;
       res.end(JSON.stringify({ data: MOCK_POSTS_DATA }));
+      return;
+    }
+    if (reqUrl.includes("/2/tweets/search/recent")) {
+      res.statusCode = 200;
+      res.end(JSON.stringify(buildMockSearchRecentResponse(reqUrl)));
       return;
     }
     res.statusCode = 404;

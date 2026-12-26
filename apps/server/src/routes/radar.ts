@@ -3,6 +3,7 @@ import {
   type CriticTriageBucket,
   REPLY_SCAFFOLD_IDS,
   type ReplyScaffoldId,
+  checkReplyPace,
   detectAiSlop,
   evaluateReplyCap,
   lintReply,
@@ -102,8 +103,30 @@ function logReply(ctx: ServerContext, input: LogReplyRequest) {
   return { ...logged, intentUrl };
 }
 
+function getDailyRepliesSummary(ctx: ServerContext, rawDate?: string) {
+  const date = rawDate ?? ctx.now().toISOString().slice(0, 10);
+  const engagement = ctx.getDb().repos.engagement;
+  const summary = engagement.getDailyReplyCount(date);
+  const replies = engagement.listRepliesByDate(date);
+  const timestampsMs = replies
+    .filter((entry) => entry.criticTriageBucket !== "mute")
+    .map((entry) => Date.parse(entry.repliedAt))
+    .filter((ms) => Number.isFinite(ms));
+  return {
+    ...summary,
+    evaluation: evaluateReplyCap(summary.count),
+    pace: checkReplyPace(timestampsMs, ctx.now().getTime()),
+    replies,
+  };
+}
+
 function createReplyRoutes(ctx: ServerContext) {
   return new Hono()
+    .get(
+      "/replies",
+      queryValidator((q): { readonly date?: string } => ({ date: asQueryString(q, "date") })),
+      (c) => c.json(getDailyRepliesSummary(ctx, c.req.valid("query").date), 200),
+    )
     .get(
       "/replies/cap",
       queryValidator((q): { readonly date?: string } => ({ date: asQueryString(q, "date") })),
@@ -152,6 +175,10 @@ function createCrmRoutes(ctx: ServerContext) {
         {
           regulars: db.repos.engagement.listRecurringRegulars(),
           dailyTargets: db.repos.engagement.listDailyReplyTargets(),
+          allContacts: db.repos.engagement.listRecurringRegulars({
+            minInteractions: 0,
+            limit: 100,
+          }),
         },
         200,
       );

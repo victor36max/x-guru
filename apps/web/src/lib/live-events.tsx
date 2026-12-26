@@ -42,6 +42,10 @@ function attachSseSubscription(
     void queryClient.invalidateQueries({ queryKey: queryKeys.todayQuest });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.radarReplies });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.radarCrm });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.radarTriage });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.publishedPosts });
   };
 
   const handleConnected = (event: Event) => {

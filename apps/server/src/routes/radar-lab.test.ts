@@ -52,6 +52,11 @@ describe("Radar replies & critic triage (/api/radar)", () => {
     await expect(
       (await app.request(jsonReq("/api/radar/replies/log", "POST", replyBody))).json(),
     ).resolves.toMatchObject({ dailyCount: 1, capStatus: "ok" });
+    await expect((await app.request("/api/radar/replies")).json()).resolves.toMatchObject({
+      count: 1,
+      capStatus: "ok",
+      pace: { status: "too_fast" },
+    });
     expect(
       (
         await app.request(
@@ -84,7 +89,10 @@ describe("Radar quote coach & Audience CRM (/api/radar)", () => {
         )
       ).status,
     ).toBe(200);
-    expect((await app.request("/api/radar/crm")).status).toBe(200);
+    await expect((await app.request("/api/radar/crm")).json()).resolves.toMatchObject({
+      dailyTargets: [{ handle: "max" }],
+      allContacts: [{ handle: "max" }],
+    });
     expect((await app.request("/api/radar/crm/max/zero-pitch-dm", { method: "POST" })).status).toBe(
       200,
     );

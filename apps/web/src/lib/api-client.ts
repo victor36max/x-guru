@@ -34,6 +34,10 @@ export const queryKeys = {
   starters: ["studio", "starters"] as const,
   stories: ["vault", "stories"] as const,
   healthHistory: ["lab", "health"] as const,
+  radarReplies: ["radar", "replies"] as const,
+  radarCrm: ["radar", "crm"] as const,
+  radarTriage: ["radar", "triage"] as const,
+  publishedPosts: ["posts", "published"] as const,
 };
 
 export class ApiRequestError extends Error {
@@ -50,11 +54,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function hasAllKeys(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
+export function hasAllKeys(
+  value: unknown,
+  keys: readonly string[],
+): value is Record<string, unknown> {
   return isRecord(value) && keys.every((key) => key in value);
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   url: string,
   guard: (value: unknown) => value is T,
   init?: RequestInit,

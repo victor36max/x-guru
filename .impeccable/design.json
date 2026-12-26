@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-26T15:25:00Z",
+  "title": "Design System: X-Guru",
+  "seededFrom": {
+    "world": "wayfinding-cartography-signage-midnight-transit-diagram",
+    "seedRef": "seed:c05791260acae34d",
+    "mode": "operate",
+    "buildPath": "code",
+    "sketch": ".impeccable/mocks/decision/challenger-midnight-transit.html"
+  },
+  "extensions": {
+    "colorMeta": {
+      "midnight-enamel": {
+        "role": "neutral",
+        "displayName": "Midnight Enamel",
+        "canonical": "#0b1230",
+        "tonalRamp": ["#050817", "#080e24", "#0b1230", "#111b3e", "#1d2b57", "#36497a", "#788cb8", "#dbe4f5"]
+      },
+      "porcelain-white": {
+        "role": "neutral",
+        "displayName": "Porcelain White",
+        "canonical": "#f8fafc",
+        "tonalRamp": ["#0f172a", "#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1", "#f8fafc"]
+      },
+      "transit-cobalt": {
+        "role": "primary",
+        "displayName": "Transit Cobalt",
+        "canonical": "#1e5bff",
+        "tonalRamp": ["#0a1d5c", "#103194", "#1548cc", "#1e5bff", "#4c7eff", "#80a4ff", "#bfd1ff", "#eff4ff"]
+      },
+      "signal-green": {
+        "role": "semantic-success",
+        "displayName": "Signal Green",
+        "canonical": "#22b14c",
+        "tonalRamp": ["#0b3818", "#125c28", "#198539", "#22b14c", "#47c96d", "#7ede99", "#bbf2ca", "#ecfdf1"]
+      },
+      "signal-amber": {
+        "role": "semantic-warning",
+        "displayName": "Signal Amber",
+        "canonical": "#ffc20e",
+        "tonalRamp": ["#4d3200", "#7d5300", "#b45309", "#d97706", "#f59e0b", "#ffc20e", "#fde07a", "#fffbeb"]
+      },
+      "signal-scarlet": {
+        "role": "semantic-danger",
+        "displayName": "Signal Scarlet",
+        "canonical": "#e21d2d",
+        "tonalRamp": ["#4c080e", "#801019", "#b31623", "#e21d2d", "#ef4c59", "#f7838c", "#fcc2c7", "#fef2f2"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Workspace page headers (fixed rem scale)." },
+      "title": { "displayName": "Title", "purpose": "Card headers, mission titles, and dialog titles." },
+      "body": { "displayName": "Body", "purpose": "Post editors, transcripts, tables, and form copy (65-75ch prose measure)." },
+      "label": { "displayName": "Label", "purpose": "Status pills, station labels, column headers, and button copy." },
+      "metric": { "displayName": "Metric", "purpose": "Tabular numerals for live timers, Batch-30 odds, and reply caps." }
+    },
+    "shadows": [
+      { "name": "none-flat-enamel", "value": "none", "purpose": "Flat enamel layering with 1px hairline borders; no drop shadows." },
+      { "name": "focus-ring-cobalt", "value": "0 0 0 2px #0b1230, 0 0 0 4px #1e5bff", "purpose": "High-contrast keyboard focus ring across all interactive controls." }
+    ],
+    "motion": [
+      { "name": "duration-fast", "value": "150ms", "purpose": "Hover, active, and toggle state feedback." },
+      { "name": "duration-standard", "value": "200ms", "purpose": "Drawer, popover, and panel transitions." },
+      { "name": "ease-standard", "value": "cubic-bezier(0.2, 0, 0, 1)", "purpose": "Crisp, zero-overshoot Operate transitions." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1440px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action trigger (Publish after 5-Check Gate, Launch Studio, Export 2000x2000 PNG).",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Launch Studio</button>",
+      "css": ".ds-btn-primary { background: #1e5bff; color: #ffffff; border: 1px solid #1e5bff; border-radius: 4px; padding: 9px 16px; font-family: Figtree, -apple-system, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; cursor: pointer; transition: background 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-primary:hover { background: #1548cc; } .ds-btn-primary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; } .ds-btn-primary:active { background: #103194; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary enamel action (Dry-run estimate, Copy to X, Open x.com/intent).",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Copy to X</button>",
+      "css": ".ds-btn-secondary { background: #111b3e; color: #f8fafc; border: 1px solid #24345e; border-radius: 4px; padding: 9px 16px; font-family: Figtree, -apple-system, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-secondary:hover { border-color: #4c7eff; } .ds-btn-secondary:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "status-pill",
+      "description": "Top-strip operational status readout (X API OFF, 2h Audition, N/80 Replies).",
+      "html": "<span class=\"ds-status-pill\"><span class=\"ds-dot\"></span>2h Audition: 01:42:18 · 118 / 200</span>",
+      "css": ".ds-status-pill { display: inline-flex; align-items: center; gap: 7px; background: #111b3e; border: 1px solid #1e5bff; color: #bfdbfe; border-radius: 9999px; padding: 5px 11px; font-family: Figtree, -apple-system, sans-serif; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; background: #1e5bff; }"
+    },
+    {
+      "name": "Porcelain Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "High-legibility text field on Porcelain White editing surfaces.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"Someone will send this to a founder because...\" />",
+      "css": ".ds-input { width: 100%; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; font-family: Figtree, -apple-system, sans-serif; font-size: 14px; transition: border-color 150ms; } .ds-input:focus-visible { outline: none; border-color: #1e5bff; box-shadow: 0 0 0 2px rgba(30, 91, 255, 0.25); }"
+    },
+    {
+      "name": "Porcelain Work Card",
+      "kind": "card",
+      "refersTo": "work-card-porcelain",
+      "description": "Primary high-contrast prose and sprint table card inside the Midnight Enamel shell.",
+      "html": "<div class=\"ds-card-porcelain\"><div class=\"ds-card-head\">60-Minute Daily Sprint (20 / 20 / 20)</div><div class=\"ds-card-row\">05m · Quote 1 climbing post with 1 strong sentence</div></div>",
+      "css": ".ds-card-porcelain { background: #f8fafc; color: #0f172a; border: 1px solid #24345e; border-radius: 8px; overflow: hidden; font-family: Figtree, -apple-system, sans-serif; } .ds-card-head { padding: 12px 16px; font-size: 14px; font-weight: 700; border-bottom: 1px solid #cbd5e1; } .ds-card-row { padding: 12px 16px; font-size: 13px; border-left: 4px solid #1e5bff; background: #eff4ff; }"
+    },
+    {
+      "name": "30-Day Transit Station Track",
+      "kind": "custom",
+      "refersTo": "telemetry-card-enamel",
+      "description": "Signature Midnight Transit progress line mapping the 30-Day Zero-to-Traction Quest.",
+      "html": "<div class=\"ds-transit\"><span class=\"ds-node ds-done\"></span><span class=\"ds-line ds-line-done\"></span><span class=\"ds-node ds-now\"></span><span class=\"ds-line\"></span><span class=\"ds-node\"></span></div>",
+      "css": ".ds-transit { display: flex; align-items: center; background: #111b3e; padding: 14px 18px; border: 1px solid #24345e; border-radius: 8px; } .ds-node { width: 14px; height: 14px; border-radius: 9999px; background: #0b1230; border: 3px solid #36497a; flex-shrink: 0; } .ds-done { background: #22b14c; border-color: #22b14c; } .ds-now { width: 18px; height: 18px; background: #ffffff; border: 4px solid #1e5bff; } .ds-line { height: 4px; flex: 1; background: #24345e; } .ds-line-done { background: #1e5bff; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Midnight Transit Enamel",
+    "overview": "X-Guru is styled like a metropolitan rail map fired into midnight-blue enamel: calm, deeply legible under glare or late-night desk lamps, and governed by functional color discipline rather than SaaS decoration. The shell commits to deep midnight-blue enamel (#0b1230 ground, #080e24 left rail) so chrome recedes cleanly into one unified frame, while active writing, hook-drafting, and editing work sit on crisp Porcelain White (#f8fafc) surfaces where prose breathes without dark-mode fatigue. Four saturated line inks—Transit Cobalt, Signal Green, Signal Amber, and Signal Scarlet—act strictly as operational wayfinding signals: which workspace line you are on, whether the 2-hour Audition window is open, whether your reply count is approaching the 80/day anti-shadowban line, and whether a post passed the 5-Check Publish Gate. We explicitly reject generic dark-slate Twitter SaaS dashboards (glowing neon borders, streak flames, rainbow sparklines) and soft cream editorial clones.",
+    "keyCharacteristics": [
+      "Committed Midnight Enamel shell (#0b1230) framing high-contrast Porcelain White (#f8fafc) writing surfaces and deep enamel (#111b3e) telemetry cards.",
+      "Strictly functional four-ink signal vocabulary (Cobalt, Green, Amber, Scarlet) borrowed from metropolitan transit signage—never decorative gradients.",
+      "Crisp 1px architectural hairline borders (#24345e on enamel, #cbd5e1 on porcelain) with zero blurry elevation shadows.",
+      "Signature Operate move: the 30-Day Zero-to-Traction Quest and 2-Hour Audition Window rendered as a crisp station-progress transit line with porcelain interchange nodes.",
+      "Tabular numerals (font-variant-numeric: tabular-nums) on every timer, Batch-30 counter, reply cap, and funnel ratio so live numbers never jitter."
+    ],
+    "rules": [
+      {
+        "name": "The Line-Ink Discipline Rule",
+        "body": "Never apply Cobalt, Green, Amber, or Scarlet as decorative backgrounds across full cards or inactive navigation items; each ink carries a single state or line identity and earns contrast cleanly on enamel or porcelain.",
+        "section": "colors"
+      },
+      {
+        "name": "The Porcelain Prose Rule",
+        "body": "Every multi-line writing or reading editor (Composer, 4-Line Intro, 5-Hook Lab, Bookmarkable List, Bilingual Diff, Life Interview) renders on Porcelain White (#f8fafc/#ffffff) with Ink Dark (#0f172a) so non-native English drafting stays crisp and glare-free.",
+        "section": "colors"
+      },
+      {
+        "name": "The Shared Chart Palette Rule",
+        "body": "packages/charts (2,000x2,000px PNG exports) draws from the same Midnight Enamel / Porcelain White grounds and four transit inks so exported X visuals stay unmistakably cohesive and legible on >90% iOS mobile screens.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep chrome on Midnight Enamel (#0b1230 / #080e24) and extended writing/editing surfaces on Porcelain White (#f8fafc / #ffffff) for effortless long-session legibility.",
+      "Do apply font-variant-numeric: tabular-nums to every timer, counter, batch progress ratio, and analytics table column.",
+      "Do use standard accessible @ui-sdk/react controls (buttons, tabs, inputs, dialogs, popovers, command palette) with 150-250ms state transitions and zero decorative page-load animation.",
+      "Do display X API OFF · Local Mode as a calm neutral status pill—never a red error banner."
+    ],
+    "donts": [
+      "Don't turn working screens into literal subway-map costumes (no skewed/45-degree containers, no fake train-ticket stubs replacing inputs, no glowing neon edges or heavy drop shadows).",
+      "Don't use red/green single-post vanity badges on ordinary <5K-view posts—reserve Signal Scarlet (#e21d2d) for real guardrails (80/80 reply cap, F insider lints, shadowban alerts, -61.8 clickbait warnings).",
+      "Don't invent placeholder data, fake best-time heatmaps, or passive Drafts folders in UI mocks or empty states.",
+      "Don't add display serif fonts or fluid clamp() heading scales to Operate-mode labels, buttons, or data tables."
+    ]
+  }
+}

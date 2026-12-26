@@ -30,6 +30,24 @@ function isLiveSnapshot(raw: unknown): raw is LiveSnapshotDto {
   );
 }
 
+const LIVE_QUERY_KEYS = [
+  queryKeys.liveSnapshot,
+  queryKeys.today,
+  queryKeys.todayQuest,
+  queryKeys.profile,
+  queryKeys.xapiStatus,
+  queryKeys.radarReplies,
+  queryKeys.radarCrm,
+  queryKeys.radarTriage,
+  queryKeys.publishedPosts,
+] as const;
+
+function invalidateLiveQueries(queryClient: QueryClient) {
+  for (const queryKey of LIVE_QUERY_KEYS) {
+    void queryClient.invalidateQueries({ queryKey });
+  }
+}
+
 function attachSseSubscription(
   queryClient: QueryClient,
   onConnectedChange: (connected: boolean) => void,
@@ -37,11 +55,7 @@ function attachSseSubscription(
   const source = new EventSource("/api/events/stream");
 
   const invalidateAll = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.today });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.todayQuest });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
+    invalidateLiveQueries(queryClient);
   };
 
   const handleConnected = (event: Event) => {

@@ -38,13 +38,13 @@ describe("reply_log and audience_crm interactions", () => {
 
     const second = repos.engagement.logReply({
       targetHandle: "peerbuilder",
-      replyBody: "Good catch, adding that to V2.",
-      criticTriageBucket: "precise",
+      replyBody: "Guilty as charged — what gave it away?",
+      criticTriageBucket: "funny",
       replyDate: date,
     });
     expect(second.crmContact?.interactionsCount).toBe(2);
     expect(repos.engagement.listRecurringRegulars({ minInteractions: 2 })).toHaveLength(1);
-    expect(repos.engagement.listCriticTriage("precise")).toHaveLength(1);
+    expect(repos.engagement.listCriticTriage("funny")).toHaveLength(1);
     expect(repos.engagement.listRepliesByDate(date)).toHaveLength(2);
 
     repos.engagement.upsertCrmContact({
@@ -66,10 +66,9 @@ describe("reply_log and audience_crm interactions", () => {
 });
 
 describe("critic triage mute exclusions", () => {
-  it("excludes muted critics from the 80/day reply cap and does not increment CRM interactions", () => {
+  it("excludes muted critics from the 80/day reply cap and CRM interactions", () => {
     const { repos } = harness.createTestDb();
     const date = "2026-12-26";
-
     repos.engagement.logReply({
       targetHandle: "@peerbuilder",
       replyBody: "Helpful point.",
@@ -95,13 +94,46 @@ describe("critic triage mute exclusions", () => {
     expect(mutedExisting.crmContact).toBeNull();
     expect(mutedExisting.dailyCount).toBe(1);
     expect(repos.engagement.getCrmContactByHandle("peerbuilder")?.interactionsCount).toBe(1);
+    expect(repos.engagement.listCriticTriage("mute")).toHaveLength(2);
+  });
+});
+
+describe("critic triage precise exclusions", () => {
+  it("excludes precise V2-backlog critics from the 80/day reply cap and CRM interactions", () => {
+    const { repos } = harness.createTestDb();
+    const date = "2026-12-26";
+    repos.engagement.logReply({
+      targetHandle: "@peerbuilder",
+      replyBody: "Helpful point.",
+      replyDate: date,
+    });
+
+    const preciseNew = repos.engagement.logReply({
+      targetHandle: "@PreciseCritic",
+      replyBody: "[V2 Backlog] You forgot Germany in this dataset.",
+      criticTriageBucket: "precise",
+      replyDate: date,
+    });
+    expect(preciseNew.crmContact).toBeNull();
+    expect(preciseNew.dailyCount).toBe(1);
+    expect(repos.engagement.getCrmContactByHandle("precisecritic")).toBeUndefined();
+
+    const preciseExisting = repos.engagement.logReply({
+      targetHandle: "@peerbuilder",
+      replyBody: "[V2 Backlog] Missing 2025 baseline.",
+      criticTriageBucket: "precise",
+      replyDate: date,
+    });
+    expect(preciseExisting.crmContact).toBeNull();
+    expect(preciseExisting.dailyCount).toBe(1);
+    expect(repos.engagement.getCrmContactByHandle("peerbuilder")?.interactionsCount).toBe(1);
     expect(repos.engagement.listRecurringRegulars({ minInteractions: 2 })).toHaveLength(0);
     expect(repos.engagement.getDailyReplyCount(date)).toEqual({
       replyDate: date,
       count: 1,
       capStatus: "ok",
     });
-    expect(repos.engagement.listCriticTriage("mute")).toHaveLength(2);
+    expect(repos.engagement.listCriticTriage("precise")).toHaveLength(2);
     expect(repos.engagement.listCriticTriage()).toHaveLength(2);
   });
 });

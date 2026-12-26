@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, or, sql } from "drizzle-orm";
 import {
   REPLY_CAP_HARD_LIMIT,
   REPLY_CAP_WARNING,
@@ -96,10 +96,14 @@ function upsertCrmInteraction(
   );
 }
 
+function isNonReplyTriageBucket(bucket: CriticTriageBucket | null | undefined): boolean {
+  return bucket === "mute" || bucket === "precise";
+}
+
 function dailyCapEligibleCondition(replyDate: string) {
   return and(
     eq(replyLog.replyDate, replyDate),
-    or(isNull(replyLog.criticTriageBucket), ne(replyLog.criticTriageBucket, "mute")),
+    or(isNull(replyLog.criticTriageBucket), eq(replyLog.criticTriageBucket, "funny")),
   );
 }
 
@@ -136,10 +140,9 @@ function logReplyRow(db: XguruDb, input: LogReplyInput): LogReplyResult {
       "Failed to log reply.",
     );
 
-    const crmContact =
-      input.criticTriageBucket === "mute"
-        ? null
-        : upsertCrmInteraction(tx, normalizedHandle, input.isMutual, repliedAt, timestamp);
+    const crmContact = isNonReplyTriageBucket(input.criticTriageBucket)
+      ? null
+      : upsertCrmInteraction(tx, normalizedHandle, input.isMutual, repliedAt, timestamp);
     const countRow = tx
       .select({ total: count() })
       .from(replyLog)

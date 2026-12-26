@@ -1,0 +1,5 @@
+{
+  "project_id": "be5ad267-f81a-4fab-8407-7215e68a1f78",
+  "board_id": "eb5d2e25-55ca-46a0-a701-02453888103b",
+  "worktree_bootstrap": "PATH=\"$HOME/.bun/bin:$PATH\" sh -c '[ -f bun.lock ] && bun install --frozen-lockfile || true'"
+}

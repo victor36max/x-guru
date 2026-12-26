@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Build & cache outputs
+dist/
+build/
+out/
+.turbo/
+.vite/
+*.tsbuildinfo
+
+# Test & coverage outputs
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local env & runtime data (OSS hygiene: keep personal data out of git)
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Impeccable local/runtime only (keep config.json, design.json, surfaces/, live/config.json, critique/ignore.md tracked)
+.impeccable/config.local.json
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/build/
+.impeccable/reference/

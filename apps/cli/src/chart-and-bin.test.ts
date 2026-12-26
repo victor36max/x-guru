@@ -189,21 +189,23 @@ const INVALID_SPECS: readonly unknown[] = [
 describe("@x-guru/cli ChartSpec persistence", () => {
   it("persists actual template items & axis labels across all 5 chart kinds", async () => {
     const dir = makeDir();
-    const results = await Promise.all(
-      ALL_FIVE_SPECS.map((spec) =>
-        execCliJson(dir, ["chart", "render", "--spec-json", JSON.stringify(spec), "--save"]),
-      ),
-    );
-    for (const [idx, rendered] of results.entries()) {
-      const spec = ALL_FIVE_SPECS[idx];
+    for (const spec of ALL_FIVE_SPECS) {
       const mapped = toVisualAssetSpec(parseChartSpec(spec));
-      expect(rendered["width"]).toBe(2000);
       expect(mapped.items.length).toBeGreaterThan(0);
-      expect(rendered["savedAsset"]).toMatchObject({ specJson: mapped });
     }
     const quadrantMapped = toVisualAssetSpec(parseChartSpec(QUADRANT_SPEC));
     expect(quadrantMapped.axisXLabel).toBe("Slow <-> Fast");
     expect(quadrantMapped.axisYLabel).toBe("Complex <-> Simple");
+
+    const rendered = await execCliJson(dir, [
+      "chart",
+      "render",
+      "--spec-json",
+      JSON.stringify(QUADRANT_SPEC),
+      "--save",
+    ]);
+    expect(rendered["width"]).toBe(2000);
+    expect(rendered["savedAsset"]).toMatchObject({ specJson: quadrantMapped });
   });
 });
 

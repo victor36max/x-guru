@@ -1,8 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { HITL_RULE_TEXT } from "@x-guru/core";
 import { type ServerSseEvent, createServerRuntime } from "@x-guru/server";
 import { afterEach, describe, expect, it } from "vitest";
+import { isDirectEntrypoint } from "./bin.js";
 import { listRegisteredCliCommands, runCli } from "./index.js";
 import { cleanupTempDataDir, createTempDataDir, waitForExternalDbEvent } from "./test-helpers.js";
 
@@ -128,5 +131,29 @@ describe("10-Robot skills/xguru-*/SKILL.md CLI validation", () => {
       expect(report.checkedCommands).toBeGreaterThan(0);
       expect(report.textOnlyValid).toBe(true);
     }
+  });
+});
+
+describe("@x-guru/cli bin symlink resolution", () => {
+  it("resolves symlinks via realpathSync and executes CLI via symlinked entrypoint", () => {
+    const dir = createTempDataDir("xguru-cli-sym-");
+    cleanups.push(() => {
+      cleanupTempDataDir(dir);
+    });
+    const binSource = resolve(import.meta.dirname, "bin.ts");
+    const binUrl = pathToFileURL(binSource).href;
+    const linkPath = join(dir, "xguru-link.ts");
+    symlinkSync(binSource, linkPath);
+
+    expect(isDirectEntrypoint(undefined, binUrl)).toBe(false);
+    expect(isDirectEntrypoint("", binUrl)).toBe(false);
+    expect(isDirectEntrypoint(binSource, binUrl)).toBe(true);
+    expect(isDirectEntrypoint(linkPath, binUrl)).toBe(true);
+    expect(isDirectEntrypoint(join(dir, "missing.ts"), binUrl)).toBe(false);
+
+    const output = execFileSync("bun", [linkPath, "--json", "--data-dir", dir, "status"], {
+      encoding: "utf8",
+    });
+    expect(JSON.parse(output)).toMatchObject({ profile: { xApiEnabled: false } });
   });
 });

@@ -162,7 +162,7 @@ function registerLint(program: Command, ctx: CliContext): void {
         opts: { file?: string; parent?: string; followers?: string; antipatterns?: boolean },
         cmd: Command,
       ) => {
-        const isAnti = parts[0] === "antipatterns" && parts.length > 1;
+        const isAnti = parts[0] === "antipatterns" && (parts.length > 1 || opts.file !== undefined);
         const text = readFileOrInlineText((isAnti ? parts.slice(1) : parts).join(" "), opts.file);
         const followerOverride = parseOptionalNumber(opts.followers, "followers");
         const payload = ctx.withDb(cmd, (db) => {

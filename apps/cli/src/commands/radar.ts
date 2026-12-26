@@ -81,6 +81,28 @@ function registerCrm(program: Command, ctx: CliContext): void {
     );
 }
 
+function executeReplyCap(ctx: CliContext, cmd: Command, dateOpt: string | undefined): void {
+  const date = dateOpt ?? ctx.getNow().toISOString().slice(0, 10);
+  const payload = ctx.withDb(cmd, (db) => {
+    const profile = db.repos.profile.getOrCreateProfile();
+    const summary = db.repos.engagement.getDailyReplyCount(date);
+    const originalPostsToday = db.repos.posts
+      .listPosts({ status: "published" })
+      .filter((post) => (post.publishedAt ?? post.createdAt).slice(0, 10) === date).length;
+    return {
+      ...summary,
+      originalPostsToday,
+      evaluation: evaluateReplyCap(summary.count),
+      rateCeilings: checkOfficialRateCeilings({
+        isVerified: profile.planTier !== "free",
+        originalPostsToday,
+        repliesToday: summary.count,
+      }),
+    };
+  });
+  ctx.emit(cmd, payload, `Reply Cap (${payload.replyDate}): ${String(payload.count)}/80`);
+}
+
 function registerReplyReadAndLint(replyCmd: Command, ctx: CliContext): void {
   replyCmd
     .command("targets")
@@ -95,21 +117,7 @@ function registerReplyReadAndLint(replyCmd: Command, ctx: CliContext): void {
     .description("Check 80/day anti-shadowban reply cap and official rate ceilings")
     .option("--date <YYYY-MM-DD>", "UTC date")
     .action((opts: { date?: string }, cmd: Command) => {
-      const date = opts.date ?? ctx.getNow().toISOString().slice(0, 10);
-      const payload = ctx.withDb(cmd, (db) => {
-        const profile = db.repos.profile.getOrCreateProfile();
-        const summary = db.repos.engagement.getDailyReplyCount(date);
-        return {
-          ...summary,
-          evaluation: evaluateReplyCap(summary.count),
-          rateCeilings: checkOfficialRateCeilings({
-            isVerified: profile.planTier !== "free",
-            originalPostsToday: 0,
-            repliesToday: summary.count,
-          }),
-        };
-      });
-      ctx.emit(cmd, payload, `Reply Cap (${payload.replyDate}): ${String(payload.count)}/80`);
+      executeReplyCap(ctx, cmd, opts.date);
     });
 
   replyCmd

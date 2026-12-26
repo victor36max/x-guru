@@ -3,14 +3,8 @@ import { dirname, resolve } from "node:path";
 import { type ChartSpec, renderChartPng, validateChartSpec } from "@x-guru/charts";
 import type { Command } from "commander";
 import type { CliContext } from "../context.js";
-
-const CHART_KINDS = new Set([
-  "quadrant",
-  "unfair_ranking",
-  "before_after",
-  "price_breakdown",
-  "table",
-]);
+import { toVisualAssetSpec } from "./chart-asset.js";
+import { parseChartSpec } from "./chart-spec.js";
 
 interface ChartRenderOpts {
   spec?: string;
@@ -19,21 +13,6 @@ interface ChartRenderOpts {
   svgOut?: string;
   postId?: string;
   save?: boolean;
-}
-
-function isChartSpec(value: unknown): value is ChartSpec {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const kind: unknown = Reflect.get(value, "kind");
-  const title: unknown = Reflect.get(value, "title");
-  const watermark: unknown = Reflect.get(value, "watermarkHandle");
-  return (
-    typeof kind === "string" &&
-    CHART_KINDS.has(kind) &&
-    typeof title === "string" &&
-    typeof watermark === "string"
-  );
 }
 
 function writeOptionalOutput(
@@ -68,11 +47,7 @@ function persistChartAsset(
       postId: postId ?? null,
       templateType: spec.kind,
       title: spec.title,
-      specJson: {
-        subtitle: spec.subtitle,
-        items: [],
-        theme: spec.theme === "porcelain" ? "porcelain_white" : "midnight_enamel",
-      },
+      specJson: toVisualAssetSpec(spec),
       watermarkHandle: normalizedWatermark,
       disclaimerText: spec.disclaimer,
       widthPx: width,
@@ -87,10 +62,7 @@ function executeChartRender(ctx: CliContext, cmd: Command, opts: ChartRenderOpts
   if (rawJson.trim().length === 0) {
     throw new Error("Provide --spec <jsonFile> or --spec-json <json>.");
   }
-  const parsedSpec: unknown = JSON.parse(rawJson);
-  if (!isChartSpec(parsedSpec)) {
-    throw new Error("Invalid ChartSpec JSON: requires kind, title, and watermarkHandle.");
-  }
+  const parsedSpec = parseChartSpec(JSON.parse(rawJson));
   const qa = validateChartSpec(parsedSpec);
   if (!qa.ok) {
     throw new Error(`Chart QA failed: ${qa.issues.map((i) => i.code).join(", ")}`);

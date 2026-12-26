@@ -28,7 +28,7 @@ Over 90% of X readers scroll on iOS mobile. Crisp `2,000×2,000px` Midnight Enam
 | Render `2,000×2,000px` PNG (+ optional SVG & SQLite asset) | `xguru chart render --spec <spec.json> --out <card.png> --save --json` | `xguru_chart_render` |
 | Extract every numeric claim in post/caption for human QA | `xguru qa numbers "<captionText>" --json` | `xguru_lint_post` (`numericQa`) |
 | Check 3×10 Topic-vs-Shape Matrix & winning shape | `xguru matrix status --json` | `xguru_matrix_status` |
-| Start a 20-post winning-shape series | `xguru series start "<name>" --shape quadrant_chart --count 20 --json` | `xguru_post_workflow` (`action: "create_scratch"`) |
+| Start a 20-post winning-shape series | `xguru series start "<name>" --shape quadrant_chart --count 20 --json` or `xguru post create --body "<part>" --shape quadrant_chart --series-name "<name>" --series-part 1 --json` | `xguru_post_workflow` (`action: "create_scratch"`, `shape: "quadrant_chart"`, `seriesName`, `seriesPart`) |
 
 ## Operating Procedure
 

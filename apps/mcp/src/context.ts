@@ -1,5 +1,7 @@
+import { resolve } from "node:path";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
+import { resolveDataDir } from "@x-guru/core/node";
 import { type XApiClient, createXApiClient } from "@x-guru/core/xapi";
 
 export interface McpRuntimeOptions {
@@ -11,6 +13,7 @@ export interface McpRuntimeOptions {
 
 export interface McpContext {
   readonly getNow: () => Date;
+  readonly getDataDir: () => string;
   readonly withDb: <T>(fn: (db: XguruDatabaseHandle) => T) => T;
   readonly withDbAsync: <T>(
     fn: (db: XguruDatabaseHandle, xapi: XApiClient) => Promise<T>,
@@ -27,6 +30,7 @@ function resolveEnv(runtime: McpRuntimeOptions): Record<string, string | undefin
 
 export function createMcpContext(runtime: McpRuntimeOptions = {}): McpContext {
   const getNow = runtime.now ?? (() => new Date());
+  const getDataDir = (): string => resolve(resolveDataDir(resolveEnv(runtime)));
 
   const withDb = <T>(fn: (db: XguruDatabaseHandle) => T): T => {
     const db = openDatabase({ env: resolveEnv(runtime) });
@@ -55,7 +59,7 @@ export function createMcpContext(runtime: McpRuntimeOptions = {}): McpContext {
     }
   };
 
-  return { getNow, withDb, withDbAsync };
+  return { getNow, getDataDir, withDb, withDbAsync };
 }
 
 export function jsonToolResult(data: unknown): CallToolResult {

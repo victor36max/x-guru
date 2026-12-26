@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { startHttpMcpServer, startStdioMcpServer } from "./index.js";
 
 export interface ParsedMcpCliArgs {
@@ -31,15 +32,35 @@ export function parseMcpCliArgs(
   return { mode, dataDir, host, port };
 }
 
-function isDirectEntrypoint(): boolean {
-  const entry = process.argv[1];
+export function isDirectEntrypoint(
+  entry: string | undefined = process.argv[1],
+  moduleUrl: string = import.meta.url,
+): boolean {
   if (entry === undefined || entry === "") {
     return false;
   }
-  return import.meta.url === pathToFileURL(entry).href;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return moduleUrl === pathToFileURL(entry).href;
+  }
 }
 
 /* v8 ignore start -- MCP executable entrypoint exercised in live transport runs */
+function installShutdownHandlers(closeFn: () => Promise<void>): void {
+  const shutdown = (): void => {
+    void closeFn()
+      .catch(() => {
+        // Ignore teardown errors during signal shutdown
+      })
+      .finally(() => {
+        process.exit(0);
+      });
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+}
+
 if (isDirectEntrypoint()) {
   const parsed = parseMcpCliArgs(process.argv.slice(2));
   if (parsed.mode === "http") {
@@ -48,9 +69,11 @@ if (isDirectEntrypoint()) {
       host: parsed.host,
       port: parsed.port,
     });
+    installShutdownHandlers(running.close);
     process.stderr.write(`xguru-mcp listening on ${running.url}\n`);
   } else {
-    await startStdioMcpServer({ dataDir: parsed.dataDir });
+    const running = await startStdioMcpServer({ dataDir: parsed.dataDir });
+    installShutdownHandlers(running.close);
   }
 }
 /* v8 ignore stop */

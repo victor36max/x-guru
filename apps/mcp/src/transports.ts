@@ -33,6 +33,56 @@ export async function startStdioMcpServer(
   };
 }
 
+const ALLOWED_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function parseAllowedHostHeader(hostHeader: string | undefined): URL | null {
+  if (hostHeader === undefined) {
+    return null;
+  }
+  const trimmed = hostHeader.trim();
+  if (trimmed.length === 0 || /[\s@/\\]/u.test(trimmed)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(`http://${trimmed}`);
+    if (!ALLOWED_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function validateMcpHostAndOrigin(req: IncomingMessage): string | null {
+  const parsedHost = parseAllowedHostHeader(req.headers.host);
+  if (parsedHost === null) {
+    return "Forbidden: Host header must target localhost or loopback.";
+  }
+  const originHeader = req.headers.origin;
+  if (originHeader === undefined) {
+    return null;
+  }
+  try {
+    const parsedOrigin = new URL(originHeader);
+    const sameOrigin =
+      parsedOrigin.protocol === "http:" &&
+      ALLOWED_LOOPBACK_HOSTS.has(parsedOrigin.hostname.toLowerCase()) &&
+      parsedOrigin.host.toLowerCase() === parsedHost.host.toLowerCase();
+    if (!sameOrigin) {
+      return "Forbidden: cross-origin Origin header rejected on /mcp.";
+    }
+    return null;
+  } catch {
+    return "Forbidden: invalid Origin header on /mcp.";
+  }
+}
+
+function handleForbiddenRequest(res: ServerResponse, message: string): void {
+  res.writeHead(403, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: message }));
+}
+
 function handleHealthRequest(res: ServerResponse): void {
   res.writeHead(200, { "content-type": "application/json" });
   res.end(JSON.stringify({ ok: true, name: "xguru-mcp", app: APP_NAME, version: APP_VERSION }));
@@ -55,8 +105,12 @@ async function handleStatelessMcpRequest(
     enableJsonResponse: true,
   });
   res.on("close", () => {
-    void transport.close();
-    void mcpServer.close();
+    void transport.close().catch(() => {
+      // Ignore transport close error after response ends
+    });
+    void mcpServer.close().catch(() => {
+      // Ignore server close error after response ends
+    });
   });
   await mcpServer.connect(transport);
   await transport.handleRequest(req, res);
@@ -73,6 +127,11 @@ function createMcpRequestListener(
       return;
     }
     if (pathname === "/mcp") {
+      const securityError = validateMcpHostAndOrigin(req);
+      if (securityError !== null) {
+        handleForbiddenRequest(res, securityError);
+        return;
+      }
       void handleStatelessMcpRequest(createServerFn, options, req, res).catch((error: unknown) => {
         if (!res.headersSent) {
           const message = error instanceof Error ? error.message : String(error);

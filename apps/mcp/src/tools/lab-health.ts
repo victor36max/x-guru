@@ -29,6 +29,10 @@ interface HealthToolArgs {
   visibleInNonFollowerSearch?: boolean;
   visibleInSearchSuggestions?: boolean;
   repliesVisibleNormally?: boolean;
+  baselineNonFollowerImpressions?: number;
+  currentNonFollowerImpressions?: number;
+  baselineFollowerImpressions?: number;
+  currentFollowerImpressions?: number;
   activeTriggers?: string[];
   verifiedHomeImpressions90d?: number;
   identityVerified?: boolean;
@@ -63,6 +67,7 @@ function persistMcpHealthAudit(
   m: ReturnType<typeof buildHealthMetrics>,
   args: HealthToolArgs,
   firstFailingStep: "status" | "reach" | "engagement" | "profile_visits" | "follows" | "healthy",
+  nonFollowerImpressionsHealthy: boolean,
 ) {
   return db.repos.operations.createHealthAudit({
     planTier: m.profile.planTier,
@@ -81,7 +86,7 @@ function persistMcpHealthAudit(
       searchLatestVisible: args.visibleInNonFollowerSearch ?? true,
       suggestionVisible: args.visibleInSearchSuggestions ?? true,
       replyVisibilityOk: args.repliesVisibleNormally ?? true,
-      nonFollowerImpressionsHealthy: true,
+      nonFollowerImpressionsHealthy,
       flaggedTriggers: m.validTriggers,
     },
     creatorStudioJson: {
@@ -116,10 +121,10 @@ function evaluateHealthCore(m: ReturnType<typeof buildHealthMetrics>, args: Heal
     visibleInNonFollowerSearch: args.visibleInNonFollowerSearch ?? true,
     visibleInSearchSuggestions: args.visibleInSearchSuggestions ?? true,
     repliesVisibleNormally: args.repliesVisibleNormally ?? true,
-    baselineNonFollowerImpressions: 1000,
-    currentNonFollowerImpressions: 1000,
-    baselineFollowerImpressions: 200,
-    currentFollowerImpressions: 200,
+    baselineNonFollowerImpressions: args.baselineNonFollowerImpressions ?? 1000,
+    currentNonFollowerImpressions: args.currentNonFollowerImpressions ?? 1000,
+    baselineFollowerImpressions: args.baselineFollowerImpressions ?? 200,
+    currentFollowerImpressions: args.currentFollowerImpressions ?? 200,
     activeTriggers: m.validTriggers,
   });
   return { healthReport, shadowbanReport };
@@ -152,7 +157,13 @@ function runHealthAudit(db: XguruDatabaseHandle, args: HealthToolArgs, nowMs: nu
   );
   const saved =
     args.save === true
-      ? persistMcpHealthAudit(db, m, args, healthReport.firstFailingStep?.id ?? "healthy")
+      ? persistMcpHealthAudit(
+          db,
+          m,
+          args,
+          healthReport.firstFailingStep?.id ?? "healthy",
+          !shadowbanReport.nonFollowerDropDetected,
+        )
       : null;
   return { healthReport, shadowbanReport, monetization, payoutVolatility, saved };
 }
@@ -213,6 +224,10 @@ function registerHealthAuditTool(server: McpServer, ctx: McpContext): void {
         visibleInNonFollowerSearch: z.boolean().optional(),
         visibleInSearchSuggestions: z.boolean().optional(),
         repliesVisibleNormally: z.boolean().optional(),
+        baselineNonFollowerImpressions: z.number().min(0).optional(),
+        currentNonFollowerImpressions: z.number().min(0).optional(),
+        baselineFollowerImpressions: z.number().min(0).optional(),
+        currentFollowerImpressions: z.number().min(0).optional(),
         activeTriggers: z.array(z.string()).optional(),
         verifiedHomeImpressions90d: z.number().min(0).optional(),
         identityVerified: z.boolean().optional(),

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { type ChartSpec, renderChartPng, validateChartSpec } from "@x-guru/charts";
+import { renderChartPng, validateChartSpec } from "@x-guru/charts";
 import {
   POST_KINDS,
   POST_SHAPES,
@@ -12,29 +12,7 @@ import type { XguruDatabaseHandle } from "@x-guru/core/db";
 import { buildOfflinePublishPack, createHumanPublishConfirmationToken } from "@x-guru/core/xapi";
 import { z } from "zod";
 import { type McpContext, runSafeTool } from "../context.js";
-
-const CHART_KINDS = new Set([
-  "quadrant",
-  "unfair_ranking",
-  "before_after",
-  "price_breakdown",
-  "table",
-]);
-
-function isChartSpec(value: unknown): value is ChartSpec {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const kind: unknown = Reflect.get(value, "kind");
-  const title: unknown = Reflect.get(value, "title");
-  const watermark: unknown = Reflect.get(value, "watermarkHandle");
-  return (
-    typeof kind === "string" &&
-    CHART_KINDS.has(kind) &&
-    typeof title === "string" &&
-    typeof watermark === "string"
-  );
-}
+import { parseMcpChartSpec, resolveConfinedChartOutPath, toVisualAssetSpec } from "./chart-spec.js";
 
 interface PostWorkflowArgs {
   action: "create_scratch" | "five_checks_gate" | "queue_spacing";
@@ -43,6 +21,9 @@ interface PostWorkflowArgs {
   kind?: (typeof POST_KINDS)[number];
   shape?: (typeof POST_SHAPES)[number];
   topicPillarId?: string;
+  parentPostId?: string;
+  seriesName?: string;
+  seriesPart?: number;
   sendabilityWho?: string;
   sendabilityWhy?: string;
   seededFirstComment?: string;
@@ -97,6 +78,9 @@ function runPostWorkflowAction(db: XguruDatabaseHandle, nowMs: number, args: Pos
         kind: args.kind ?? "original",
         shape: args.shape ?? null,
         topicPillarId: args.topicPillarId ?? null,
+        parentPostId: args.parentPostId ?? null,
+        seriesName: args.seriesName ?? null,
+        seriesPart: args.seriesPart ?? null,
         body: args.body,
         sendabilityWho: args.sendabilityWho ?? null,
         sendabilityWhy: args.sendabilityWhy ?? null,
@@ -124,10 +108,7 @@ function executeChartRenderTool(
   ctx: McpContext,
   args: { spec: Record<string, unknown>; outPath?: string; postId?: string; saveAsset?: boolean },
 ) {
-  if (!isChartSpec(args.spec)) {
-    throw new Error("Invalid ChartSpec: requires kind, title, and watermarkHandle.");
-  }
-  const spec = args.spec;
+  const spec = parseMcpChartSpec(args.spec);
   const qa = validateChartSpec(spec);
   if (!qa.ok) {
     throw new Error(`Chart spec failed QA: ${qa.issues.map((i) => i.code).join(", ")}`);
@@ -135,7 +116,7 @@ function executeChartRenderTool(
   const rendered = renderChartPng(spec);
   let writtenPath: string | null = null;
   if (args.outPath !== undefined && args.outPath.trim().length > 0) {
-    writtenPath = resolve(args.outPath);
+    writtenPath = resolveConfinedChartOutPath(ctx.getDataDir(), args.outPath);
     mkdirSync(dirname(writtenPath), { recursive: true });
     writeFileSync(writtenPath, rendered.png);
   }
@@ -146,11 +127,7 @@ function executeChartRenderTool(
             postId: args.postId ?? null,
             templateType: spec.kind,
             title: spec.title,
-            specJson: {
-              subtitle: spec.subtitle,
-              items: [],
-              theme: spec.theme === "porcelain" ? "porcelain_white" : "midnight_enamel",
-            },
+            specJson: toVisualAssetSpec(spec),
             watermarkHandle: qa.normalizedWatermark,
             disclaimerText: spec.disclaimer,
             widthPx: rendered.width,
@@ -183,6 +160,9 @@ export function registerPostAndChartTools(server: McpServer, ctx: McpContext): v
         kind: z.enum(POST_KINDS).optional(),
         shape: z.enum(POST_SHAPES).optional(),
         topicPillarId: z.string().optional(),
+        parentPostId: z.string().optional(),
+        seriesName: z.string().optional(),
+        seriesPart: z.number().int().min(1).optional(),
         sendabilityWho: z.string().optional(),
         sendabilityWhy: z.string().optional(),
         seededFirstComment: z.string().optional(),
@@ -205,7 +185,8 @@ export function registerPostAndChartTools(server: McpServer, ctx: McpContext): v
   server.registerTool(
     "xguru_chart_render",
     {
-      description: "Render deterministic 2,000x2,000px SVG + PNG chart via @x-guru/charts.",
+      description:
+        "Render deterministic 2,000x2,000px SVG + PNG chart via @x-guru/charts (outPath confined inside XGURU_DATA_DIR).",
       inputSchema: {
         spec: z.record(z.string(), z.unknown()),
         outPath: z.string().optional(),

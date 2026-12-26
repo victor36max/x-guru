@@ -11,7 +11,62 @@ import {
 } from "@x-guru/core";
 import { buildOfflinePublishPack, createHumanPublishConfirmationToken } from "@x-guru/core/xapi";
 import type { Command } from "commander";
-import { type CliContext, parseEnumValue, readFileOrInlineText } from "../context.js";
+import {
+  type CliContext,
+  parseEnumValue,
+  parseOptionalNumber,
+  readFileOrInlineText,
+} from "../context.js";
+
+function parseOptionalSeriesPart(raw: string | undefined): number | null {
+  const parsed = parseOptionalNumber(raw, "series-part");
+  if (parsed === undefined) {
+    return null;
+  }
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`series-part must be a positive integer (received "${String(parsed)}").`);
+  }
+  return parsed;
+}
+
+interface PostCreateCliOpts {
+  body: string;
+  kind: string;
+  shape?: string;
+  topicId?: string;
+  parentPostId?: string;
+  seriesName?: string;
+  seriesPart?: string;
+  sendWho?: string;
+  sendWhy?: string;
+  firstComment?: string;
+  omission?: string;
+}
+
+function executePostCreate(ctx: CliContext, cmd: Command, opts: PostCreateCliOpts): void {
+  const kind = parseEnumValue(opts.kind, POST_KINDS, "post kind") ?? "original";
+  const shape =
+    opts.shape === undefined
+      ? null
+      : (parseEnumValue(opts.shape, POST_SHAPES, "post shape") ?? null);
+  const seriesPart = parseOptionalSeriesPart(opts.seriesPart);
+  const post = ctx.withDb(cmd, (db) =>
+    db.repos.posts.createScratchPost({
+      kind,
+      shape,
+      topicPillarId: opts.topicId ?? null,
+      parentPostId: opts.parentPostId ?? null,
+      seriesName: opts.seriesName ?? null,
+      seriesPart,
+      body: opts.body,
+      sendabilityWho: opts.sendWho ?? null,
+      sendabilityWhy: opts.sendWhy ?? null,
+      seededFirstComment: opts.firstComment ?? null,
+      deliberateOmission: opts.omission ?? null,
+    }),
+  );
+  ctx.emit(cmd, { post }, `Created 24h scratchpad ${post.id}.`);
+}
 
 function registerPostCreate(postCmd: Command, ctx: CliContext): void {
   postCmd
@@ -21,44 +76,16 @@ function registerPostCreate(postCmd: Command, ctx: CliContext): void {
     .option("--kind <kind>", "Post kind", "original")
     .option("--shape <shape>", "Content shape")
     .option("--topic-id <id>", "Topic pillar ID")
+    .option("--parent-post-id <id>", "Parent V1 post ID (for V2 / self-quote lineage)")
+    .option("--series-name <name>", "Winning-shape series name")
+    .option("--series-part <n>", "1-based part number within the series")
     .option("--send-who <who>", "Ch 3 sendability recipient")
     .option("--send-why <why>", "Ch 3 sendability reason")
     .option("--first-comment <text>", "Seeded first comment")
     .option("--omission <text>", "Deliberate omission note for V2")
-    .action(
-      (
-        opts: {
-          body: string;
-          kind: string;
-          shape?: string;
-          topicId?: string;
-          sendWho?: string;
-          sendWhy?: string;
-          firstComment?: string;
-          omission?: string;
-        },
-        cmd: Command,
-      ) => {
-        const kind = parseEnumValue(opts.kind, POST_KINDS, "post kind") ?? "original";
-        const shape =
-          opts.shape === undefined
-            ? null
-            : (parseEnumValue(opts.shape, POST_SHAPES, "post shape") ?? null);
-        const post = ctx.withDb(cmd, (db) =>
-          db.repos.posts.createScratchPost({
-            kind,
-            shape,
-            topicPillarId: opts.topicId ?? null,
-            body: opts.body,
-            sendabilityWho: opts.sendWho ?? null,
-            sendabilityWhy: opts.sendWhy ?? null,
-            seededFirstComment: opts.firstComment ?? null,
-            deliberateOmission: opts.omission ?? null,
-          }),
-        );
-        ctx.emit(cmd, { post }, `Created 24h scratchpad ${post.id}.`);
-      },
-    );
+    .action((opts: PostCreateCliOpts, cmd: Command) => {
+      executePostCreate(ctx, cmd, opts);
+    });
 }
 
 function registerPostCheck(postCmd: Command, ctx: CliContext): void {

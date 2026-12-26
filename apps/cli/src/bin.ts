@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { type CliRuntimeOptions, type RunCliResult, runCli } from "./index.js";
 
 export function runCliBin(
@@ -17,12 +18,18 @@ export function runCliBin(
   });
 }
 
-function isDirectEntrypoint(): boolean {
-  const entry = process.argv[1];
+export function isDirectEntrypoint(
+  entry: string | undefined = process.argv[1],
+  moduleUrl: string = import.meta.url,
+): boolean {
   if (entry === undefined || entry === "") {
     return false;
   }
-  return import.meta.url === pathToFileURL(entry).href;
+  try {
+    return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return moduleUrl === pathToFileURL(entry).href;
+  }
 }
 
 /* v8 ignore start -- CLI executable entrypoint exercised via bin invocation */

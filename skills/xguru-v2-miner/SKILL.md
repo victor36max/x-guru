@@ -23,7 +23,7 @@ When any post hits **`>= 5x` your rolling median views**, drop the normal daily 
 |---|---|---|
 | Detect `>=5x` median breakouts | `xguru v2 check --json` | `xguru_runway_status` (`breakouts`) |
 | Mine comments into gaps/objections | `xguru v2 mine <postIdOrText> --comment "<c1>" --comment "<c2>" --persist --json` | `xguru_v2_mine` (`persist: true`) |
-| Create V2 24h scratchpad linked to V1 | `xguru post create --body "<v2>" --kind v2 --json` | `xguru_post_workflow` (`action: "create_scratch"`, `kind: "v2"`) |
+| Create V2 24h scratchpad linked to V1 | `xguru post create --body "<v2>" --kind v2 --parent-post-id <v1Id> --json` | `xguru_post_workflow` (`action: "create_scratch"`, `kind: "v2"`, `parentPostId`) |
 | Lint V2 before 5-Check Gate | `xguru lint "<v2>" --json` | `xguru_lint_post` |
 
 ## Operating Procedure

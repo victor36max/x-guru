@@ -15,6 +15,10 @@
     "./rules/analytics": {
       "types": "./dist/rules/analytics/index.d.ts",
       "import": "./dist/rules/analytics/index.js"
+    },
+    "./rules/writing": {
+      "types": "./dist/rules/writing/index.d.ts",
+      "import": "./dist/rules/writing/index.js"
     }
   },
   "scripts": {

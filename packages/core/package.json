@@ -19,21 +19,32 @@
     "./rules/writing": {
       "types": "./dist/rules/writing/index.d.ts",
       "import": "./dist/rules/writing/index.js"
+    },
+    "./db": {
+      "types": "./dist/db/index.d.ts",
+      "import": "./dist/db/index.js"
+    },
+    "./db/schema": {
+      "types": "./dist/db/schema.d.ts",
+      "import": "./dist/db/schema.js"
     }
   },
   "scripts": {
     "build": "tsup && tsc --project tsconfig.build.json",
+    "db:generate": "drizzle-kit generate",
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0"
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
     "tsup": "^9.0.0",
     "typescript": "^7.1.2"
   }

@@ -144,6 +144,28 @@ describe("Today routes (/api/today)", () => {
   });
 });
 
+describe("Today reply pace mute filter (/api/today)", () => {
+  it("excludes muted critic triage rows from reply cap and pace checks", async () => {
+    const runtime = createTestServer();
+    const { app } = runtime;
+    const db = runtime.ctx.getDb();
+    db.repos.engagement.logReply({
+      targetHandle: "troll_account",
+      replyBody: "muted critic",
+      criticTriageBucket: "mute",
+      repliedAt: "2026-12-26T11:59:55.000Z",
+    });
+    const todayRes = await app.request("/api/today");
+    expect(todayRes.status).toBe(200);
+    await expect(todayRes.json()).resolves.toMatchObject({
+      replyPace: {
+        cap: { count: 0, status: "ok" },
+        pace: { status: "ok", repliesInWindow: 0 },
+      },
+    });
+  });
+});
+
 describe("Studio core routes (/api/studio)", () => {
   it("runs lint, starters, bilingual cleaner, V2 miner, and prompts", async () => {
     const { app } = createTestServer();

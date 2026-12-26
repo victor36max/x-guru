@@ -1,9 +1,11 @@
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import {
+  type DailyScheduleSlot,
   type DailySlotId,
   type DailySprintSlots,
   SIXTY_MINUTE_SCHEDULE,
   TWENTY_TWENTY_TWENTY_BLOCKS,
+  type TwentyMinuteBlock,
 } from "@x-guru/core";
 import { useCallback } from "react";
 import { CheckboxField } from "../../components/ui";
@@ -18,32 +20,29 @@ export const SLOT_ID_TO_KEY: Readonly<Record<DailySlotId, SlotFieldKey>> = {
   collect_tomorrow: "tomorrowThreeLinesDone",
 };
 
-const BLOCK_SLOTS: Readonly<Record<"morning" | "lunch" | "evening", readonly DailySlotId[]>> = {
-  morning: ["read_topics", "write_posts"],
-  lunch: ["quote_train", "replies_and_names"],
-  evening: ["daily_log", "collect_tomorrow"],
+const BLOCK_TITLES: Readonly<Record<TwentyMinuteBlock["block"], string>> = {
+  morning: "Block 1 · Morning (20m)",
+  lunch: "Block 2 · Lunch (20m)",
+  evening: "Block 3 · Evening (20m)",
 };
 
-export const BLOCK_META = [
-  {
-    key: "morning" as const,
-    label: "Block 1 · Morning (20m)",
-    description:
-      "10m read 3 topics & save 2 climbing posts (<2h), then 10m drafting Post #1 with 5 candidate hooks.",
-  },
-  {
-    key: "lunch" as const,
-    label: "Block 2 · Lunch (20m)",
-    description:
-      "5m finish Post #2, 5m quote 1 moving train with a clear side, then 10m answering early replies.",
-  },
-  {
-    key: "evening" as const,
-    label: "Block 3 · Evening (20m)",
-    description:
-      "10m leave 5 standalone replies under bigger accounts, 5m log daily snapshot, 5m save 3 lines for tomorrow.",
-  },
-] as const;
+const BLOCK_SHORT_NAMES: Readonly<Record<TwentyMinuteBlock["block"], string>> = {
+  morning: "Morning",
+  lunch: "Lunch",
+  evening: "Evening",
+};
+
+function formatSlotBlockSplit(slotId: DailySlotId): string {
+  const parts: string[] = [];
+  for (const block of TWENTY_TWENTY_TWENTY_BLOCKS) {
+    for (const entry of block.slotBreakdown) {
+      if (entry.slotId === slotId) {
+        parts.push(`${BLOCK_SHORT_NAMES[block.block]} ${String(entry.minutes)}m`);
+      }
+    }
+  }
+  return parts.join(" + ");
+}
 
 export function countCompletedSlots(slots: DailySprintSlots): {
   readonly count: number;
@@ -61,27 +60,24 @@ export function countCompletedSlots(slots: DailySprintSlots): {
 }
 
 function SprintSlotItem({
-  slotId,
+  slot,
   checked,
   isPending,
   onToggleSlot,
 }: {
-  readonly slotId: DailySlotId;
+  readonly slot: DailyScheduleSlot;
   readonly checked: boolean;
   readonly isPending: boolean;
   readonly onToggleSlot: (slotKey: SlotFieldKey, checked: boolean) => void;
 }) {
-  const slot = SIXTY_MINUTE_SCHEDULE.find((item) => item.id === slotId);
-  const slotKey = SLOT_ID_TO_KEY[slotId];
+  const slotKey = SLOT_ID_TO_KEY[slot.id];
   const handleChange = useCallback(
     (next: CheckedState) => {
       onToggleSlot(slotKey, next === true);
     },
     [onToggleSlot, slotKey],
   );
-  if (slot === undefined) {
-    return null;
-  }
+  const splitLabel = formatSlotBlockSplit(slot.id);
 
   return (
     <div
@@ -99,60 +95,129 @@ function SprintSlotItem({
         label={`${String(slot.minutes)}m — ${slot.action}`}
         onCheckedChange={handleChange}
       />
-      <span className="tnum shrink-0 rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2 py-0.5 text-[11px] font-bold text-[#0f172a]">
-        {String(slot.minutes)}m
-      </span>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <span className="tnum rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2 py-0.5 text-[11px] font-bold text-[#0f172a]">
+          {String(slot.minutes)}m
+        </span>
+        <span className="tnum text-[11px] font-medium text-[#475569]">{splitLabel}</span>
+      </div>
     </div>
   );
 }
 
 export interface BlockSectionProps {
-  readonly block: (typeof BLOCK_META)[number];
+  readonly block: TwentyMinuteBlock;
   readonly checked: boolean;
-  readonly slots: DailySprintSlots;
   readonly isPending: boolean;
   readonly onToggleBlock: (checked: CheckedState) => void;
-  readonly onToggleSlot: (slotKey: SlotFieldKey, checked: boolean) => void;
 }
 
 export function BlockSection(p: BlockSectionProps) {
-  const slotIds = BLOCK_SLOTS[p.block.key];
-  const opensAudition =
-    TWENTY_TWENTY_TWENTY_BLOCKS.find((item) => item.block === p.block.key)
-      ?.opensTwoHourAuditionWindow === true;
   const rowClass = p.checked
-    ? "space-y-3 bg-[#f0fdf4]/50 px-5 py-4 transition-colors duration-150"
-    : "space-y-3 px-5 py-4 transition-colors duration-150 hover:bg-[#eff4ff]/45";
+    ? "space-y-2.5 bg-[#f0fdf4]/50 px-5 py-3.5 transition-colors duration-150"
+    : "space-y-2.5 px-5 py-3.5 transition-colors duration-150 hover:bg-[#eff4ff]/45";
+  const breakdownSummary = p.block.slotBreakdown
+    .map((entry) => `${String(entry.minutes)}m`)
+    .join(" + ");
 
   return (
-    <div className={rowClass}>
+    <div className={rowClass} data-testid={`sprint-block-${p.block.block}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <CheckboxField
           checked={p.checked}
           className="flex min-w-0 flex-1 items-start gap-3"
-          description={p.block.description}
+          description={`${breakdownSummary} = ${String(p.block.minutes)}m focused block`}
           disabled={p.isPending}
-          label={p.block.label}
+          label={BLOCK_TITLES[p.block.block]}
           onCheckedChange={p.onToggleBlock}
         />
         <span
           className={
-            opensAudition
+            p.block.opensTwoHourAuditionWindow
               ? "shrink-0 rounded-full border border-[#1e5bff]/40 bg-[#eff4ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1548cc]"
               : "shrink-0 rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]"
           }
         >
-          {opensAudition ? "Opens 2h Audition" : "Wrap & Log"}
+          {p.block.opensTwoHourAuditionWindow ? "Opens 2h Audition" : "Wrap & Log"}
         </span>
       </div>
-      <div className="space-y-2 pl-7">
-        {slotIds.map((slotId) => (
+      <ul className="space-y-1.5 pl-7">
+        {p.block.slotBreakdown.map((entry) => (
+          <li
+            key={`${p.block.block}-${entry.slotId}-${String(entry.minutes)}`}
+            className="flex items-baseline justify-between gap-3 rounded-[4px] border border-[#cbd5e1]/80 bg-white px-2.5 py-1.5 text-[12px]"
+          >
+            <span className="text-[#0f172a]">{entry.focus}</span>
+            <span className="tnum shrink-0 font-bold text-[#1548cc]">{String(entry.minutes)}m</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function TwentyMinuteBlocksSection({
+  block1Completed,
+  block2Completed,
+  block3Completed,
+  isPending,
+  onToggleBlock1,
+  onToggleBlock2,
+  onToggleBlock3,
+}: {
+  readonly block1Completed: boolean;
+  readonly block2Completed: boolean;
+  readonly block3Completed: boolean;
+  readonly isPending: boolean;
+  readonly onToggleBlock1: (checked: CheckedState) => void;
+  readonly onToggleBlock2: (checked: CheckedState) => void;
+  readonly onToggleBlock3: (checked: CheckedState) => void;
+}) {
+  const blockHandlers = {
+    morning: { checked: block1Completed, onChange: onToggleBlock1 },
+    lunch: { checked: block2Completed, onChange: onToggleBlock2 },
+    evening: { checked: block3Completed, onChange: onToggleBlock3 },
+  };
+  return (
+    <div className="divide-y divide-[#cbd5e1]">
+      {TWENTY_TWENTY_TWENTY_BLOCKS.map((block) => (
+        <BlockSection
+          key={block.block}
+          block={block}
+          checked={blockHandlers[block.block].checked}
+          isPending={isPending}
+          onToggleBlock={blockHandlers[block.block].onChange}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function SixSlotScheduleSection({
+  slots,
+  isPending,
+  onToggleSlot,
+}: {
+  readonly slots: DailySprintSlots;
+  readonly isPending: boolean;
+  readonly onToggleSlot: (slotKey: SlotFieldKey, checked: boolean) => void;
+}) {
+  return (
+    <div className="space-y-2.5 border-t border-[#cbd5e1] bg-[#f8fafc] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[13px] font-bold text-[#0f172a]">6-Slot Timed Checklist</h3>
+        <span className="tnum text-[12px] font-semibold text-[#475569]">
+          10 + 15 + 5 + 20 + 5 + 5 = 60m
+        </span>
+      </div>
+      <div className="space-y-2">
+        {SIXTY_MINUTE_SCHEDULE.map((slot) => (
           <SprintSlotItem
-            key={slotId}
-            checked={p.slots[SLOT_ID_TO_KEY[slotId]]}
-            isPending={p.isPending}
-            onToggleSlot={p.onToggleSlot}
-            slotId={slotId}
+            key={slot.id}
+            checked={slots[SLOT_ID_TO_KEY[slot.id]]}
+            isPending={isPending}
+            onToggleSlot={onToggleSlot}
+            slot={slot}
           />
         ))}
       </div>

@@ -46,19 +46,25 @@ function resolveInitialFollowers(
   return String(sprint.followersSnapshot);
 }
 
+type DailyLogErrorField = "followers" | "all";
+
 function validateDailyLog(
   followersText: string,
   bestPostId: string,
   strangeThing: string,
 ):
   | { readonly ok: true; readonly data: DailyLogSaveInput }
-  | { readonly ok: false; readonly error: string } {
+  | { readonly ok: false; readonly error: string; readonly field: DailyLogErrorField } {
   const trimmedFollowers = followersText.trim();
   let parsedFollowers: number | null = null;
   if (trimmedFollowers.length > 0) {
     const num = Number(trimmedFollowers);
     if (!Number.isFinite(num) || num < 0) {
-      return { ok: false, error: "Followers snapshot must be a non-negative number." };
+      return {
+        ok: false,
+        error: "Followers snapshot must be a non-negative number.",
+        field: "followers",
+      };
     }
     parsedFollowers = Math.floor(num);
   }
@@ -67,6 +73,7 @@ function validateDailyLog(
     return {
       ok: false,
       error: "Enter followers, pick a best post, or note one strange thing first.",
+      field: "all",
     };
   }
   return {
@@ -89,15 +96,7 @@ function buildPostOptions(recentPosts: readonly TodayRecentPostDto[]): SelectOpt
   return base;
 }
 
-function DailyLogTopRow({
-  followersText,
-  onFollowersChange,
-  bestPostId,
-  onPostChange,
-  postOptions,
-  hasRecentPosts,
-  followersInvalid,
-}: {
+interface DailyLogTopRowProps {
   readonly followersText: string;
   readonly onFollowersChange: (v: string) => void;
   readonly bestPostId: string;
@@ -105,17 +104,19 @@ function DailyLogTopRow({
   readonly postOptions: SelectOption[];
   readonly hasRecentPosts: boolean;
   readonly followersInvalid: boolean;
-}) {
+}
+
+function DailyLogTopRow(p: DailyLogTopRowProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field invalid={followersInvalid}>
+      <Field invalid={p.followersInvalid}>
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>Followers Snapshot</FieldLabel>
         <Input
           className={`${PORCELAIN_INPUT} tnum mt-1.5`}
           inputMode="numeric"
-          onValueChange={onFollowersChange}
+          onValueChange={p.onFollowersChange}
           placeholder="e.g. 67"
-          value={followersText}
+          value={p.followersText}
         />
         <FieldDescription className={`${FIELD_DESC_PORCELAIN} mt-1`}>
           Current follower count at the end of today&apos;s sprint.
@@ -123,14 +124,14 @@ function DailyLogTopRow({
       </Field>
       <SelectField
         description={
-          hasRecentPosts
+          p.hasRecentPosts
             ? "Pick the post that sparked the strongest response today."
             : "Publish or log posts in Studio to pick today's standout."
         }
-        items={postOptions}
+        items={p.postOptions}
         label="Best Post Today"
-        onValueChange={onPostChange}
-        value={bestPostId}
+        onValueChange={p.onPostChange}
+        value={p.bestPostId}
       />
     </div>
   );
@@ -139,16 +140,21 @@ function DailyLogTopRow({
 type DailyLogFormProps = Omit<DailyLogCardProps, "isLoading"> & { readonly sprint: DailySprintDto };
 
 function useDailyLogFormState(p: DailyLogFormProps) {
-  const [followersText, setFollowersText] = useState(() =>
-    resolveInitialFollowers(p.sprint, p.profile),
-  );
-  const [bestPostId, setBestPostId] = useState(p.sprint.bestPostId ?? NONE_POST_VALUE);
-  const [strangeThing, setStrangeThing] = useState(p.sprint.oneStrangeThing ?? "");
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [followersDraft, setFollowersDraft] = useState<string | null>(null);
+  const [bestPostDraft, setBestPostDraft] = useState<string | null>(null);
+  const [strangeDraft, setStrangeDraft] = useState<string | null>(null);
+  const [validation, setValidation] = useState<{
+    readonly message: string;
+    readonly field: DailyLogErrorField;
+  } | null>(null);
+
+  const followersText = followersDraft ?? resolveInitialFollowers(p.sprint, p.profile);
+  const bestPostId = bestPostDraft ?? p.sprint.bestPostId ?? NONE_POST_VALUE;
+  const strangeThing = strangeDraft ?? p.sprint.oneStrangeThing ?? "";
   const postOptions = useMemo(() => buildPostOptions(p.recentPosts), [p.recentPosts]);
   const onPostChange = useCallback((next: string | null) => {
     if (next !== null) {
-      setBestPostId(next);
+      setBestPostDraft(next);
     }
   }, []);
   const onSubmit = useCallback(
@@ -156,45 +162,77 @@ function useDailyLogFormState(p: DailyLogFormProps) {
       event.preventDefault();
       const result = validateDailyLog(followersText, bestPostId, strangeThing);
       if (!result.ok) {
-        setValidationError(result.error);
+        setValidation({ message: result.error, field: result.field });
         return;
       }
-      setValidationError(null);
+      setValidation(null);
       p.onSave(result.data);
     },
     [bestPostId, followersText, p, strangeThing],
   );
   return {
     followersText,
-    setFollowersText,
+    onFollowersChange: setFollowersDraft,
     bestPostId,
     onPostChange,
     strangeThing,
-    setStrangeThing,
-    validationError,
+    onStrangeChange: setStrangeDraft,
+    validationError: validation?.message ?? null,
+    errorField: validation?.field ?? null,
     postOptions,
     onSubmit,
   };
 }
 
+function DailyLogSubmitRow(p: {
+  readonly errorMessage: string | null;
+  readonly savedMessage: string | null;
+  readonly isPending: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <FormStatusLine
+        errorMessage={p.errorMessage}
+        idleMessage="Marks Slot 5 (5m Daily Log) done when saved."
+        savedMessage={p.savedMessage}
+      />
+      <Button
+        aria-busy={p.isPending ? true : undefined}
+        className={BTN_PRIMARY}
+        disabled={p.isPending}
+        focusableWhenDisabled
+        type="submit"
+      >
+        {p.isPending ? (
+          <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-white" />
+        ) : null}
+        <span>Save 5-Min Daily Log</span>
+      </Button>
+    </div>
+  );
+}
+
 function DailyLogForm(p: DailyLogFormProps) {
   const f = useDailyLogFormState(p);
+  const followersInvalid = f.errorField === "followers" || f.errorField === "all";
+  const strangeInvalid = f.errorField === "all";
+
   return (
     <form className="space-y-4 p-5" onSubmit={f.onSubmit}>
       <DailyLogTopRow
         bestPostId={f.bestPostId}
-        followersInvalid={f.validationError !== null && f.followersText.trim().length > 0}
+        followersInvalid={followersInvalid}
         followersText={f.followersText}
         hasRecentPosts={p.recentPosts.length > 0}
-        onFollowersChange={f.setFollowersText}
+        onFollowersChange={f.onFollowersChange}
         onPostChange={f.onPostChange}
         postOptions={f.postOptions}
       />
-      <Field invalid={f.validationError !== null && f.strangeThing.trim().length === 0}>
+      <Field invalid={strangeInvalid}>
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>One Strange Thing</FieldLabel>
         <Textarea
           className={`${PORCELAIN_TEXTAREA} mt-1.5 max-w-[70ch]`}
-          onValueChange={f.setStrangeThing}
+          onValueChange={f.onStrangeChange}
           placeholder="What surprised you today — a weird reply, unexpected bookmark ratio, or quiet post that kept getting quotes?"
           rows={3}
           value={f.strangeThing}
@@ -203,16 +241,11 @@ function DailyLogForm(p: DailyLogFormProps) {
           In a month, this column becomes the most valuable page you own.
         </FieldDescription>
       </Field>
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <FormStatusLine
-          errorMessage={f.validationError ?? p.errorMessage}
-          idleMessage="Marks Slot 5 (5m Daily Log) done when saved."
-          savedMessage={p.savedMessage}
-        />
-        <Button className={BTN_PRIMARY} disabled={p.isPending} type="submit">
-          {p.isPending ? "Saving…" : "Save 5-Min Daily Log"}
-        </Button>
-      </div>
+      <DailyLogSubmitRow
+        errorMessage={f.validationError ?? p.errorMessage}
+        isPending={p.isPending}
+        savedMessage={p.savedMessage}
+      />
     </form>
   );
 }

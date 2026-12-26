@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { V2BreakoutEvaluation } from "@x-guru/core";
 import { useCallback } from "react";
 import { TransitStationTrack } from "../components/transit-station-track";
-import { ArrowRightIcon, BTN_PRIMARY, BTN_SECONDARY } from "../components/ui";
 import {
   type AccountProfileDto,
   type ImportedPostDto,
+  type LiveAuditionItemDto,
   type LiveSnapshotDto,
   type QuestListResponseDto,
   type TodayRecentPostDto,
@@ -31,6 +30,7 @@ import {
   SelfQuoteAndScratchCard,
   SprintWrapUpBanner,
   TodayErrorBanner,
+  TodayHeader,
   TodayMutationErrorBanner,
   TodayQuestCard,
   TodaySprintCard,
@@ -46,40 +46,14 @@ const EMPTY_LINES: readonly string[] = [];
 const EMPTY_POSTS: readonly TodayRecentPostDto[] = [];
 const EMPTY_IMPORTED: readonly ImportedPostDto[] = [];
 const EMPTY_ALERTS: readonly V2BreakoutEvaluation[] = [];
-
-function TodayHeader({
-  subtitle,
-  isUncalibrated,
-}: {
-  readonly subtitle: string;
-  readonly isUncalibrated: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
-          Today
-        </h1>
-        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link className={BTN_SECONDARY} to="/calibration">
-          {isUncalibrated ? "Start Day-Zero Calibration" : "Re-run Calibration"}
-        </Link>
-        <Link className={BTN_PRIMARY} to="/studio">
-          <span>Open Studio</span>
-          <ArrowRightIcon className="h-3.5 w-3.5" />
-        </Link>
-      </div>
-    </div>
-  );
-}
+const EMPTY_AUDITIONS: readonly LiveAuditionItemDto[] = [];
 
 interface TodayGridProps {
   readonly todayData: TodayResponseDto | undefined;
   readonly questData: QuestListResponseDto | undefined;
   readonly isLoading: boolean;
   readonly isQuestLoading: boolean;
+  readonly isProfileLoading: boolean;
   readonly profile: AccountProfileDto | undefined;
   readonly live: LiveSnapshotDto | undefined;
   readonly nowMs: number;
@@ -125,12 +99,43 @@ function TodayPrimaryColumn(p: TodayGridProps) {
   );
 }
 
+function TodaySecondaryRituals(p: TodayGridProps) {
+  const secondaryLoading = p.isLoading || p.isProfileLoading;
+  return (
+    <>
+      <TomorrowLinesCard
+        isLoading={p.isLoading}
+        isPending={p.lineForm.linePending || p.sprintActions.sprintPending}
+        lineDraft={p.lineForm.lineDraft}
+        lineError={p.lineForm.lineError}
+        lines={p.todayData?.sprint.tomorrowThreeLinesJson ?? EMPTY_LINES}
+        onDraftChange={p.lineForm.setLineDraft}
+        onRemoveLine={p.sprintActions.onRemoveTomorrowLine}
+        onSubmit={p.lineForm.onSubmitLine}
+      />
+      <PublicGoalScoreboardCard
+        currentQuestDay={p.todayData?.questSummary.nextDay?.day ?? 30}
+        isLoading={secondaryLoading}
+        profile={p.profile}
+        sprint={p.todayData?.sprint}
+      />
+      <OfflineAnchorCard
+        isLoading={secondaryLoading}
+        isPending={p.sprintActions.sprintPending}
+        onToggleAnchor={p.sprintActions.onToggleAnchor}
+        profile={p.profile}
+        sprint={p.todayData?.sprint}
+      />
+    </>
+  );
+}
+
 function TodaySecondaryColumn(p: TodayGridProps) {
   const effectiveLive = p.live ?? p.todayData?.live;
   return (
     <div className="space-y-5">
       <AuditionHudCard
-        activeAudition={effectiveLive?.activeAuditions[0]}
+        activeAuditions={effectiveLive?.activeAuditions ?? EMPTY_AUDITIONS}
         errorMessage={p.guardrails.auditionError}
         isLoading={p.isLoading}
         isPending={p.guardrails.auditionPending}
@@ -146,32 +151,14 @@ function TodaySecondaryColumn(p: TodayGridProps) {
         replyPace={p.todayData?.replyPace}
       />
       <SelfQuoteAndScratchCard
+        deleteError={p.guardrails.deleteError}
         expiredScratch={p.todayData?.expiredScratch ?? EMPTY_IMPORTED}
         isDeletingPost={p.guardrails.deletingPost}
         isLoading={p.isLoading}
         onDeletePost={p.guardrails.onDeletePost}
         selfQuoteDue={p.todayData?.selfQuoteDue ?? EMPTY_IMPORTED}
       />
-      <TomorrowLinesCard
-        isPending={p.lineForm.linePending || p.sprintActions.sprintPending}
-        lineDraft={p.lineForm.lineDraft}
-        lineError={p.lineForm.lineError}
-        lines={p.todayData?.sprint.tomorrowThreeLinesJson ?? EMPTY_LINES}
-        onDraftChange={p.lineForm.setLineDraft}
-        onRemoveLine={p.sprintActions.onRemoveTomorrowLine}
-        onSubmit={p.lineForm.onSubmitLine}
-      />
-      <PublicGoalScoreboardCard
-        currentQuestDay={p.todayData?.questSummary.nextDay?.day ?? 30}
-        profile={p.profile}
-        sprint={p.todayData?.sprint}
-      />
-      <OfflineAnchorCard
-        isPending={p.sprintActions.sprintPending}
-        onToggleAnchor={p.sprintActions.onToggleAnchor}
-        profile={p.profile}
-        sprint={p.todayData?.sprint}
-      />
+      <TodaySecondaryRituals {...p} />
     </div>
   );
 }
@@ -209,6 +196,7 @@ function useTodayWorkspaceState() {
     nowMs,
     todayQuery,
     questQuery,
+    profileQuery,
     profile: profileQuery.data?.profile,
     sprintActions,
     dailyLogActions,
@@ -260,6 +248,7 @@ export function TodayWorkspace() {
     dailyLogActions: s.dailyLogActions,
     guardrails: s.guardrails,
     isLoading: s.todayQuery.isLoading,
+    isProfileLoading: s.profileQuery.isLoading,
     isQuestLoading: s.questQuery.isLoading,
     lineForm: s.lineForm,
     live: s.snapshot,

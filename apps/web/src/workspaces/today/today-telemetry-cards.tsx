@@ -11,6 +11,7 @@ import {
   ENAMEL_CARD,
   PORCELAIN_INPUT,
   PlusIcon,
+  SKELETON_ENAMEL,
   TrashIcon,
 } from "../../components/ui";
 import type { AccountProfileDto, DailySprintDto } from "../../lib";
@@ -35,8 +36,9 @@ function TomorrowLineItem({
       <span className="min-w-0 flex-1">{line}</span>
       <Button
         aria-label={`Remove line: ${line}`}
-        className="shrink-0 rounded-[4px] p-1 text-[#94a3b8] transition-colors duration-150 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45"
+        className="shrink-0 rounded-[4px] p-1 text-[#94a3b8] transition-colors duration-150 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45"
         disabled={isPending}
+        focusableWhenDisabled
         onClick={handleRemove}
       >
         <TrashIcon className="h-3.5 w-3.5" />
@@ -49,21 +51,16 @@ interface TomorrowCardProps {
   readonly lines: readonly string[];
   readonly lineDraft: string;
   readonly lineError: string | null;
+  readonly isLoading: boolean;
   readonly isPending: boolean;
   readonly onDraftChange: (value: string) => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
   readonly onRemoveLine: (index: number) => void;
 }
 
-export function TomorrowLinesCard(props: TomorrowCardProps) {
+function TomorrowLinesContent(props: Omit<TomorrowCardProps, "isLoading">) {
   return (
-    <section aria-label="Tomorrow's 3 Lines" className={`${ENAMEL_CARD} p-4`}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-bold text-[#f8fafc]">Tomorrow&apos;s 3 Lines</h2>
-        <span className="tnum text-[12px] font-semibold text-[#94a3b8]">
-          {String(props.lines.length)} / 3
-        </span>
-      </div>
+    <>
       {props.lines.length === 0 ? (
         <p className="mt-2.5 text-[13px] leading-[1.5] text-[#94a3b8]">
           Capture 3 raw lines from real life today so tomorrow never starts on a blank page.
@@ -96,11 +93,51 @@ export function TomorrowLinesCard(props: TomorrowCardProps) {
             </FieldError>
           )}
         </Field>
-        <Button className={BTN_PRIMARY} disabled={props.isPending} type="submit">
+        <Button
+          className={BTN_PRIMARY}
+          disabled={props.isPending}
+          focusableWhenDisabled
+          type="submit"
+        >
           <PlusIcon className="h-3.5 w-3.5" />
           <span>Add</span>
         </Button>
       </form>
+    </>
+  );
+}
+
+export function TomorrowLinesCard(props: TomorrowCardProps) {
+  return (
+    <section
+      aria-label="Tomorrow's 3 Lines"
+      className={`${ENAMEL_CARD} p-4`}
+      data-testid="tomorrow-lines-card"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[15px] font-bold text-[#f8fafc]">Tomorrow&apos;s 3 Lines</h2>
+        {props.isLoading ? null : (
+          <span className="tnum text-[12px] font-semibold text-[#94a3b8]">
+            {String(props.lines.length)} / 3
+          </span>
+        )}
+      </div>
+      {props.isLoading ? (
+        <div className="mt-3 space-y-2">
+          <div className={`h-10 w-full ${SKELETON_ENAMEL}`} />
+          <div className={`h-10 w-full ${SKELETON_ENAMEL}`} />
+        </div>
+      ) : (
+        <TomorrowLinesContent
+          isPending={props.isPending}
+          lineDraft={props.lineDraft}
+          lineError={props.lineError}
+          lines={props.lines}
+          onDraftChange={props.onDraftChange}
+          onRemoveLine={props.onRemoveLine}
+          onSubmit={props.onSubmit}
+        />
+      )}
     </section>
   );
 }
@@ -108,33 +145,56 @@ export function TomorrowLinesCard(props: TomorrowCardProps) {
 interface AnchorCardProps {
   readonly profile: AccountProfileDto | undefined;
   readonly sprint: DailySprintDto | undefined;
+  readonly isLoading: boolean;
   readonly isPending: boolean;
   readonly onToggleAnchor: (checked: CheckedState) => void;
 }
 
-export function OfflineAnchorCard({ profile, sprint, isPending, onToggleAnchor }: AnchorCardProps) {
+export function OfflineAnchorCard({
+  profile,
+  sprint,
+  isLoading,
+  isPending,
+  onToggleAnchor,
+}: AnchorCardProps) {
   const anchorText =
     profile === undefined || profile.offlineAnchor.trim().length === 0
       ? "No offline anchor configured yet. Set a concrete post-sprint boundary in Settings."
       : profile.offlineAnchor;
   return (
-    <section aria-label="Offline Grounding Anchor" className={`${ENAMEL_CARD} p-4`}>
+    <section
+      aria-label="Offline Grounding Anchor"
+      className={`${ENAMEL_CARD} p-4`}
+      data-testid="offline-anchor-card"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-bold text-[#f8fafc]">Offline Grounding Anchor</h2>
-        <Link className="text-[12px] font-semibold text-[#80a4ff] hover:text-white" to="/settings">
+        <Link
+          className="rounded-[4px] text-[12px] font-semibold text-[#80a4ff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
+          to="/settings"
+        >
           Edit
         </Link>
       </div>
-      <p className="mt-2 text-[13px] leading-[1.5] text-[#dbe4f5]">{anchorText}</p>
-      {sprint === undefined ? null : (
-        <CheckboxField
-          checked={sprint.offlineAnchorCompleted}
-          className="mt-3 flex items-start gap-2.5"
-          disabled={isPending}
-          label="60 minutes done — stepped away from X today"
-          onCheckedChange={onToggleAnchor}
-          surface="enamel"
-        />
+      {isLoading ? (
+        <div className="mt-3 space-y-2">
+          <div className={`h-10 w-full ${SKELETON_ENAMEL}`} />
+          <div className={`h-6 w-3/4 ${SKELETON_ENAMEL}`} />
+        </div>
+      ) : (
+        <>
+          <p className="mt-2 text-[13px] leading-[1.5] text-[#dbe4f5]">{anchorText}</p>
+          {sprint === undefined ? null : (
+            <CheckboxField
+              checked={sprint.offlineAnchorCompleted}
+              className="mt-3 flex items-start gap-2.5"
+              disabled={isPending}
+              label="60 minutes done — stepped away from X today"
+              onCheckedChange={onToggleAnchor}
+              surface="enamel"
+            />
+          )}
+        </>
       )}
     </section>
   );

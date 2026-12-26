@@ -9,7 +9,12 @@ import {
   evaluateMonthFocusGuard,
 } from "@x-guru/core";
 import { useCallback, useMemo, useState } from "react";
-import { BTN_PORCELAIN_SECONDARY, PORCELAIN_CARD, SKELETON_PORCELAIN } from "../../components/ui";
+import {
+  BTN_PORCELAIN_SECONDARY,
+  PORCELAIN_CARD,
+  PORCELAIN_SEGMENT_CLASS,
+  SKELETON_PORCELAIN,
+} from "../../components/ui";
 import type { TodayMonthFocusDto } from "../../lib";
 
 type HorizonMode = "live" | "month_2" | "month_3";
@@ -19,9 +24,6 @@ const HORIZON_OPTIONS: readonly { readonly value: HorizonMode; readonly label: s
   { value: "month_2", label: "Month 2 (70% Series)" },
   { value: "month_3", label: "Month 3 (80% Winner)" },
 ];
-
-const SEGMENT_ITEM_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1 text-[12px] font-semibold text-[#334155] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-checked:border-[#1e5bff] data-checked:bg-[#1e5bff] data-checked:text-white";
 
 const PHASE_TITLES: Readonly<Record<GrowthHorizonPhase, string>> = {
   month_1_quest: "Month 1 · Execute Day 1–30 Quest",
@@ -158,7 +160,11 @@ function FocusGuardHeader({
         value={horizonMode}
       >
         {HORIZON_OPTIONS.map((opt) => (
-          <SegmentedControlItem key={opt.value} className={SEGMENT_ITEM_CLASS} value={opt.value}>
+          <SegmentedControlItem
+            key={opt.value}
+            className={PORCELAIN_SEGMENT_CLASS}
+            value={opt.value}
+          >
             {opt.label}
           </SegmentedControlItem>
         ))}

@@ -73,6 +73,7 @@ function useAuditionMetricsMutation() {
 function useReplyAndTrashMutations() {
   const queryClient = useQueryClient();
   const [replyError, setReplyError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const replyMutation = useMutation({
     mutationFn: (payload: LogQuickReplyPayload) => logQuickReply(payload),
     onSuccess: () => {
@@ -87,8 +88,12 @@ function useReplyAndTrashMutations() {
   const deletePostMutation = useMutation({
     mutationFn: (postId: string) => deletePost(postId),
     onSuccess: () => {
+      setDeleteError(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.today });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
+    },
+    onError: (err) => {
+      setDeleteError(err instanceof Error ? err.message : "Could not trash expired scratchpad.");
     },
   });
   const onLogReply = useCallback(
@@ -100,6 +105,7 @@ function useReplyAndTrashMutations() {
   );
   const onDeletePost = useCallback(
     (postId: string) => {
+      setDeleteError(null);
       deletePostMutation.mutate(postId);
     },
     [deletePostMutation],
@@ -109,6 +115,7 @@ function useReplyAndTrashMutations() {
     replyError,
     onLogReply,
     deletingPost: deletePostMutation.isPending,
+    deleteError,
     onDeletePost,
   };
 }

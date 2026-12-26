@@ -1,16 +1,28 @@
 import { Button } from "@ui-sdk/react/button";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
-import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/react/progress";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack,
+  ProgressValue,
+} from "@ui-sdk/react/progress";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback, useEffect, useState } from "react";
-import { BTN_PORCELAIN_SECONDARY, PORCELAIN_CARD, SKELETON_PORCELAIN } from "../../components/ui";
+import {
+  BTN_PORCELAIN_SECONDARY,
+  PORCELAIN_CARD,
+  PORCELAIN_TAB_CLASS,
+  SKELETON_PORCELAIN,
+} from "../../components/ui";
 import type { DailySprintDto } from "../../lib";
 import type { SlotFieldKey } from "./today-hooks";
 import { VolumeScalingAllocator } from "./today-sprint-allocator";
-import { BLOCK_META, BlockSection, countCompletedSlots } from "./today-sprint-blocks";
-
-const TAB_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-3 py-1.5 text-[12px] font-semibold text-[#475569] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
+import {
+  SixSlotScheduleSection,
+  TwentyMinuteBlocksSection,
+  countCompletedSlots,
+} from "./today-sprint-blocks";
 
 function formatTimerClock(seconds: number): string {
   const safe = Math.max(0, seconds);
@@ -53,6 +65,26 @@ function useBlockTimer() {
   return { secondsLeft, running, onToggleTimer, onResetTimer };
 }
 
+function SprintTimerControls() {
+  const timer = useBlockTimer();
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className="tnum rounded-[4px] border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[13px] font-bold text-[#0f172a]"
+        data-testid="block-timer-display"
+      >
+        {formatTimerClock(timer.secondsLeft)}
+      </span>
+      <Button className={BTN_PORCELAIN_SECONDARY} onClick={timer.onToggleTimer}>
+        {timer.running ? "Pause 20m" : "Start 20m"}
+      </Button>
+      <Button className={BTN_PORCELAIN_SECONDARY} onClick={timer.onResetTimer}>
+        Reset
+      </Button>
+    </div>
+  );
+}
+
 function SprintProgressToolbar({
   slotCount,
   slotMinutes,
@@ -60,38 +92,34 @@ function SprintProgressToolbar({
   readonly slotCount: number;
   readonly slotMinutes: number;
 }) {
-  const timer = useBlockTimer();
+  const getValueLabel = useCallback(
+    (value: number | null, details: { readonly max: number; readonly formatted: string }) =>
+      `${String(slotCount)} of 6 slots, ${String(value ?? 0)} of ${String(details.max)} minutes, ${details.formatted}`,
+    [slotCount],
+  );
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#cbd5e1] bg-[#f1f5f9] px-5 py-3">
       <div className="min-w-[180px] flex-1">
-        <Progress className="space-y-1.5" max={60} value={slotMinutes}>
+        <Progress
+          className="space-y-1.5"
+          getValueLabel={getValueLabel}
+          max={60}
+          value={slotMinutes}
+        >
           <div className="flex items-center justify-between gap-2 text-[12px]">
             <ProgressLabel className="font-semibold text-[#0f172a]">
               6-Slot Sprint Progress
             </ProgressLabel>
-            <span className="tnum font-bold text-[#0f172a]">
+            <ProgressValue className="tnum font-bold text-[#0f172a]">
               {String(slotCount)} / 6 slots · {String(slotMinutes)} / 60m
-            </span>
+            </ProgressValue>
           </div>
           <ProgressTrack className="h-2 w-full overflow-hidden rounded-full bg-[#cbd5e1]">
             <ProgressIndicator className="h-full rounded-full bg-[#1e5bff] transition-[width] duration-200 data-complete:bg-[#22b14c]" />
           </ProgressTrack>
         </Progress>
       </div>
-      <div className="flex items-center gap-2">
-        <span
-          className="tnum rounded-[4px] border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[13px] font-bold text-[#0f172a]"
-          data-testid="block-timer-display"
-        >
-          {formatTimerClock(timer.secondsLeft)}
-        </span>
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={timer.onToggleTimer}>
-          {timer.running ? "Pause 20m" : "Start 20m"}
-        </Button>
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={timer.onResetTimer}>
-          Reset
-        </Button>
-      </div>
+      <SprintTimerControls />
     </div>
   );
 }
@@ -110,27 +138,23 @@ function SprintCockpitPanel(
   p: Omit<TodaySprintCardProps, "isLoading"> & { readonly sprint: DailySprintDto },
 ) {
   const slotStats = countCompletedSlots(p.sprint.slotsJson);
-  const blockHandlers = {
-    morning: { checked: p.sprint.block1Completed, onChange: p.onToggleBlock1 },
-    lunch: { checked: p.sprint.block2Completed, onChange: p.onToggleBlock2 },
-    evening: { checked: p.sprint.block3Completed, onChange: p.onToggleBlock3 },
-  };
   return (
     <div>
       <SprintProgressToolbar slotCount={slotStats.count} slotMinutes={slotStats.minutes} />
-      <div className="divide-y divide-[#cbd5e1]">
-        {BLOCK_META.map((block) => (
-          <BlockSection
-            key={block.key}
-            block={block}
-            checked={blockHandlers[block.key].checked}
-            isPending={p.isPending}
-            onToggleBlock={blockHandlers[block.key].onChange}
-            onToggleSlot={p.onToggleSlot}
-            slots={p.sprint.slotsJson}
-          />
-        ))}
-      </div>
+      <TwentyMinuteBlocksSection
+        block1Completed={p.sprint.block1Completed}
+        block2Completed={p.sprint.block2Completed}
+        block3Completed={p.sprint.block3Completed}
+        isPending={p.isPending}
+        onToggleBlock1={p.onToggleBlock1}
+        onToggleBlock2={p.onToggleBlock2}
+        onToggleBlock3={p.onToggleBlock3}
+      />
+      <SixSlotScheduleSection
+        isPending={p.isPending}
+        onToggleSlot={p.onToggleSlot}
+        slots={p.sprint.slotsJson}
+      />
     </div>
   );
 }
@@ -143,7 +167,8 @@ function SprintCardHeader({ completedBlocks }: { readonly completedBlocks: numbe
           60-Minute Daily Sprint (20 / 20 / 20)
         </h2>
         <p className="text-[12px] text-[#475569]">
-          Six timed slots across morning, lunch, and evening — then step away.
+          Three 20-minute blocks (10+10 / 5+5+10 / 10+5+5) covering all 6 timed slots — then step
+          away.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -154,10 +179,10 @@ function SprintCardHeader({ completedBlocks }: { readonly completedBlocks: numbe
           aria-label="Sprint schedule mode"
           className="inline-flex items-center gap-1 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] p-1"
         >
-          <TabsTab className={TAB_CLASS} value="sprint">
+          <TabsTab className={PORCELAIN_TAB_CLASS} value="sprint">
             60m Sprint
           </TabsTab>
-          <TabsTab className={TAB_CLASS} value="allocator">
+          <TabsTab className={PORCELAIN_TAB_CLASS} value="allocator">
             3h Scaler
           </TabsTab>
         </TabsList>

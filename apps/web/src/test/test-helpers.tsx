@@ -7,6 +7,10 @@ export function setFieldValue(element: HTMLElement, value: string): void {
   fireEvent.input(element, { target: { value } });
 }
 
+export function readInputValue(element: HTMLElement): string {
+  return element instanceof HTMLInputElement ? element.value : "";
+}
+
 export function extractUrl(input: RequestInfo | URL): string {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }

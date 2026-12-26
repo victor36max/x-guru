@@ -146,6 +146,7 @@ async function runQuestAndGuardrailsAssertions(page: Page) {
   await expect(focusGuard).toContainText("Don't Start a Podcast");
 
   const audition = page.getByTestId("audition-hud-card");
+  await expect(audition.getByTestId("concurrent-auditions-switcher")).toBeVisible();
   await expect(audition).toContainText("80 / 200");
   await audition.getByLabel("Manual 2-hour view count").fill("800");
   await audition.getByRole("button", { name: "Log Views" }).click();

@@ -1,14 +1,14 @@
 export const BTN_PRIMARY =
-  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-4 py-[9px] text-[12px] font-bold tracking-[0.03em] text-white transition-colors duration-150 hover:bg-[#1548cc] active:bg-[#103194] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-pending:opacity-80";
+  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-4 py-[9px] text-[12px] font-bold tracking-[0.03em] text-white transition-colors duration-150 hover:bg-[#1548cc] active:bg-[#103194] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 data-pending:opacity-80";
 
 export const BTN_SECONDARY =
-  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#24345e] bg-[#111b3e] px-4 py-[9px] text-[12px] font-semibold tracking-[0.02em] text-[#f8fafc] transition-colors duration-150 hover:border-[#4c7eff] active:bg-[#0b1230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-pending:opacity-80";
+  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#24345e] bg-[#111b3e] px-4 py-[9px] text-[12px] font-semibold tracking-[0.02em] text-[#f8fafc] transition-colors duration-150 hover:border-[#4c7eff] active:bg-[#0b1230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 data-pending:opacity-80";
 
 export const BTN_PORCELAIN_SECONDARY =
-  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#cbd5e1] bg-white px-3.5 py-2 text-[12px] font-semibold tracking-[0.02em] text-[#0f172a] transition-colors duration-150 hover:border-[#1e5bff] hover:text-[#1548cc] active:bg-[#eff4ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#cbd5e1] bg-white px-3.5 py-2 text-[12px] font-semibold tracking-[0.02em] text-[#0f172a] transition-colors duration-150 hover:border-[#1e5bff] hover:text-[#1548cc] active:bg-[#eff4ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45";
 
 export const BTN_DANGER_PORCELAIN =
-  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#e21d2d] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#b31623] transition-colors duration-150 hover:bg-[#fef2f2] active:bg-[#fcc2c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e21d2d] disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex items-center justify-center gap-2 rounded-[4px] border border-[#e21d2d] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#b31623] transition-colors duration-150 hover:bg-[#fef2f2] active:bg-[#fcc2c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e21d2d] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45";
 
 export const PORCELAIN_CARD = "rounded-[8px] border border-[#24345e] bg-[#f8fafc] text-[#0f172a]";
 
@@ -48,3 +48,9 @@ export const FIELD_ERROR_PORCELAIN = "text-[12px] font-semibold text-[#b31623]";
 export const SKELETON_ENAMEL = "animate-pulse rounded-[6px] bg-[#1d2b57]";
 
 export const SKELETON_PORCELAIN = "animate-pulse rounded-[6px] bg-[#e2e8f0]";
+
+export const PORCELAIN_TAB_CLASS =
+  "cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#475569] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
+
+export const PORCELAIN_SEGMENT_CLASS =
+  "cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-checked:border-[#1e5bff] data-checked:bg-[#1e5bff] data-checked:text-white";

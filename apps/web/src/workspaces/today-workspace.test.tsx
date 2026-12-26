@@ -1,7 +1,15 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
+import {
+  extractUrl,
+  getActiveAgentEntries,
+  jsonResponse,
+  makeProfileResponse,
+  readInputValue,
+  renderAppAtRoute,
+  setFieldValue,
+} from "../test/test-helpers";
 import { setupTodayFetch } from "../test/today-test-mocks";
 
 const agent = createAgent();
@@ -15,6 +23,9 @@ async function runSprintAndLinesFlow() {
   await waitFor(() => {
     expect(screen.getByText(/1 \/ 6 slots · 10 \/ 60m/iu)).toBeTruthy();
   });
+  expect(screen.getByTestId("sprint-block-morning").textContent).toContain("10m + 10m = 20m");
+  expect(screen.getByTestId("sprint-block-lunch").textContent).toContain("5m + 5m + 10m = 20m");
+  expect(screen.getByTestId("sprint-block-evening").textContent).toContain("10m + 5m + 5m = 20m");
 
   fireEvent.click(screen.getByRole("button", { name: "Start 20m" }));
   fireEvent.click(screen.getByRole("button", { name: "Reset" }));
@@ -71,18 +82,49 @@ async function runDailyLogAndAgentFlow() {
   renderAppAtRoute("/");
   const logCard = await screen.findByTestId("daily-log-card");
   const followersInput = await within(logCard).findByLabelText("Followers Snapshot");
+  const strangeInput = within(logCard).getByLabelText("One Strange Thing");
   setFieldValue(followersInput, "-5");
   fireEvent.click(within(logCard).getByRole("button", { name: /Save 5-Min Daily Log/iu }));
   expect(await within(logCard).findByText(/non-negative number/iu)).toBeTruthy();
+  expect(followersInput.getAttribute("aria-invalid")).toBe("true");
+  expect(strangeInput.getAttribute("aria-invalid")).not.toBe("true");
 
   setFieldValue(followersInput, "92");
-  setFieldValue(within(logCard).getByLabelText("One Strange Thing"), "4-line list got 14 saves.");
+  setFieldValue(strangeInput, "4-line list got 14 saves.");
   fireEvent.click(within(logCard).getByRole("button", { name: /Save 5-Min Daily Log/iu }));
   expect(await within(logCard).findByText(/5-minute daily log saved/iu)).toBeTruthy();
 
   const entries = getActiveAgentEntries(agent);
   expect(entries.length).toBeGreaterThan(0);
   expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
+}
+
+async function runDelayedProfileHydrationFlow() {
+  const baseFetch = setupTodayFetch();
+  const originalImpl = baseFetch.getMockImplementation();
+  let resolveProfile: ((value: Response) => void) | undefined;
+  baseFetch.mockImplementation((input, init) => {
+    if (extractUrl(input).includes("/api/profile")) {
+      return new Promise<Response>((resolve) => {
+        resolveProfile = resolve;
+      });
+    }
+    return originalImpl === undefined
+      ? Promise.reject(new Error("unmocked"))
+      : originalImpl(input, init);
+  });
+
+  renderAppAtRoute("/");
+  const logCard = await screen.findByTestId("daily-log-card");
+  const followersInput = await within(logCard).findByLabelText("Followers Snapshot");
+  expect(readInputValue(followersInput)).toBe("");
+
+  resolveProfile?.(
+    jsonResponse(makeProfileResponse({ handle: "delayed_user", followerCount: 123 })),
+  );
+  await waitFor(() => {
+    expect(readInputValue(followersInput)).toBe("123");
+  });
 }
 
 describe("TodayWorkspace — Sprint & 3h Allocator", () => {
@@ -101,12 +143,13 @@ describe("TodayWorkspace — Sprint & 3h Allocator", () => {
     fireEvent.click(screen.getByRole("tab", { name: "3h Scaler" }));
     const allocator = await screen.findByTestId("volume-scaling-allocator");
     expect(allocator.textContent).toContain("180 min total");
+    expect(allocator.textContent).toContain("100% → 63% → 44% → 25%");
     fireEvent.click(within(allocator).getByRole("radio", { name: "60m (Standard)" }));
     expect(allocator.textContent).toContain("60 min total");
   });
 });
 
-describe("TodayWorkspace — Quest, Focus Guard, Daily Log & Errors", () => {
+describe("TodayWorkspace — Quest, Focus Guard & Daily Log", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
@@ -119,6 +162,16 @@ describe("TodayWorkspace — Quest, Focus Guard, Daily Log & Errors", () => {
     await runDailyLogAndAgentFlow();
     expect(screen.getByTestId("daily-log-card")).toBeTruthy();
   });
+
+  it("hydrates DailyLog followers when profile resolves after todayQuery", async () => {
+    await runDelayedProfileHydrationFlow();
+    expect(screen.getByTestId("daily-log-card")).toBeTruthy();
+  });
+});
+
+describe("TodayWorkspace — Error Recovery", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("handles load, sprint rollback, line, and quest errors cleanly", async () => {
     setupTodayFetch({

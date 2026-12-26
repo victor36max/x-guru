@@ -1,8 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
 import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 import {
   REPLY_CAP_HARD_LIMIT,
@@ -10,16 +6,9 @@ import {
   type ReplyPaceEvaluation,
   evaluateReplyCap,
 } from "@x-guru/core";
-import { type SyntheticEvent, useCallback, useState } from "react";
-import {
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  ChevronDownIcon,
-  ENAMEL_CARD,
-  PORCELAIN_INPUT,
-  SKELETON_ENAMEL,
-} from "../../components/ui";
+import { BTN_SECONDARY, ENAMEL_CARD, SKELETON_ENAMEL } from "../../components/ui";
 import type { LiveSnapshotDto, LogQuickReplyPayload, TodayReplyPaceDto } from "../../lib";
+import { QuickOfflineReplyLog } from "./today-reply-quick-log";
 
 const CAP_BADGE_CLASSES = {
   friction:
@@ -48,110 +37,6 @@ const DEFAULT_PACE: ReplyPaceEvaluation = {
   cooldownMs: 0,
   message: "Reading pace is clear.",
 };
-
-interface QuickReplyFormBodyProps {
-  readonly handle: string;
-  readonly onHandleChange: (v: string) => void;
-  readonly replyBody: string;
-  readonly onReplyBodyChange: (v: string) => void;
-  readonly displayedError: string | null;
-  readonly isPending: boolean;
-  readonly onSubmit: (e: SyntheticEvent<HTMLFormElement>) => void;
-}
-
-function QuickReplyFormBody(p: QuickReplyFormBodyProps) {
-  return (
-    <form className="space-y-2.5" onSubmit={p.onSubmit}>
-      <Field>
-        <FieldLabel className="mb-1 block text-[11px] font-semibold text-[#94a3b8]">
-          Target @handle
-        </FieldLabel>
-        <Input
-          className={PORCELAIN_INPUT}
-          disabled={p.isPending}
-          onValueChange={p.onHandleChange}
-          placeholder="@builder"
-          value={p.handle}
-        />
-      </Field>
-      <Field invalid={p.displayedError !== null}>
-        <FieldLabel className="mb-1 block text-[11px] font-semibold text-[#94a3b8]">
-          Reply text (logged locally)
-        </FieldLabel>
-        <Input
-          className={PORCELAIN_INPUT}
-          disabled={p.isPending}
-          onValueChange={p.onReplyBodyChange}
-          placeholder="What are you building this week?"
-          value={p.replyBody}
-        />
-        {p.displayedError === null ? null : (
-          <FieldError className="mt-1 text-[12px] font-semibold text-[#fcc2c7]" match>
-            {p.displayedError}
-          </FieldError>
-        )}
-      </Field>
-      <Button className={BTN_PRIMARY} disabled={p.isPending} type="submit">
-        Log Reply
-      </Button>
-    </form>
-  );
-}
-
-interface QuickOfflineReplyLogProps {
-  readonly isFriction: boolean;
-  readonly isPending: boolean;
-  readonly errorMessage: string | null;
-  readonly onLogReply: (payload: LogQuickReplyPayload) => void;
-}
-
-function QuickOfflineReplyLog(p: QuickOfflineReplyLogProps) {
-  const [handle, setHandle] = useState("");
-  const [replyBody, setReplyBody] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  const onSubmit = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const cleanHandle = handle.trim().replace(/^@+/u, "");
-      const cleanBody = replyBody.trim();
-      if (cleanHandle.length === 0 || cleanBody.length === 0) {
-        setLocalError("Enter both a @handle and the reply you posted.");
-        return;
-      }
-      setLocalError(null);
-      p.onLogReply({ targetHandle: cleanHandle, replyBody: cleanBody });
-      setHandle("");
-      setReplyBody("");
-    },
-    [handle, p, replyBody],
-  );
-
-  return (
-    <Collapsible className="mt-3 rounded-[6px] border border-[#24345e] bg-[#080e24]">
-      <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-[12px] font-semibold text-[#dbe4f5] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]">
-        <span>Log offline reply (+1 to cap &amp; pace)</span>
-        <ChevronDownIcon className="h-3.5 w-3.5 text-[#94a3b8]" />
-      </CollapsibleTrigger>
-      <CollapsiblePanel className="border-t border-[#24345e] p-3">
-        {p.isFriction ? (
-          <p className="mb-2.5 text-[12px] font-semibold text-[#fcc2c7]" role="alert">
-            Hard cap (80/80) reached. Stop replying today to avoid X&apos;s anti-spam shadowban.
-          </p>
-        ) : null}
-        <QuickReplyFormBody
-          displayedError={localError ?? p.errorMessage}
-          handle={handle}
-          isPending={p.isPending}
-          onHandleChange={setHandle}
-          onReplyBodyChange={setReplyBody}
-          onSubmit={onSubmit}
-          replyBody={replyBody}
-        />
-      </CollapsiblePanel>
-    </Collapsible>
-  );
-}
 
 interface ReplyCapMeterBodyProps {
   readonly count: number;
@@ -222,7 +107,6 @@ export function ReplyCapPaceCard(props: ReplyCapPaceCardProps) {
       : capEval.status === "amber"
         ? "Amber >=65"
         : "Healthy";
-
   return (
     <section
       aria-label="Reply Cap and Pace Meter"

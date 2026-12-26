@@ -4,6 +4,7 @@ export {
   CalibrationCallout,
   SprintWrapUpBanner,
   TodayErrorBanner,
+  TodayHeader,
   TodayMutationErrorBanner,
 } from "./today-banners";
 export { DailyLogCard } from "./today-daily-log";

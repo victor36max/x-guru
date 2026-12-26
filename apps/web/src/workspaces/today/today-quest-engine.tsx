@@ -8,7 +8,12 @@ import {
   THIRTY_DAY_QUESTS,
 } from "@x-guru/core";
 import { useCallback, useState } from "react";
-import { BTN_PORCELAIN_SECONDARY, PORCELAIN_CARD, SKELETON_PORCELAIN } from "../../components/ui";
+import {
+  BTN_PORCELAIN_SECONDARY,
+  PORCELAIN_CARD,
+  PORCELAIN_TAB_CLASS,
+  SKELETON_PORCELAIN,
+} from "../../components/ui";
 import type { QuestDayRecordDto, QuestListResponseDto } from "../../lib";
 import { ActiveMissionSpotlight, MissionToolLink } from "./today-quest-spotlight";
 
@@ -21,9 +26,6 @@ const PHASE_TABS: readonly {
   { id: "find_the_shape", shortLabel: "D15–21 · Shape" },
   { id: "ride_it", shortLabel: "D22–30 · Ride" },
 ];
-
-const TAB_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#475569] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
 
 const STATUS_PILL_CLASSES: Readonly<Record<QuestDayStatus, string>> = {
   completed:
@@ -48,6 +50,46 @@ interface QuestDayRowProps {
   readonly record: QuestDayRecordDto | undefined;
   readonly isPending: boolean;
   readonly onUpdateDay: (dayNumber: number, status: QuestDayStatus, notes?: string | null) => void;
+}
+
+function QuestDayActions({
+  def,
+  isDone,
+  status,
+  isPending,
+  onToggleComplete,
+  onSkip,
+}: {
+  readonly def: QuestDayDefinition;
+  readonly isDone: boolean;
+  readonly status: QuestDayStatus;
+  readonly isPending: boolean;
+  readonly onToggleComplete: () => void;
+  readonly onSkip: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <MissionToolLink def={def} />
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        disabled={isPending}
+        focusableWhenDisabled
+        onClick={onToggleComplete}
+      >
+        {isDone ? "Reopen" : "Complete"}
+      </Button>
+      {isDone ? null : (
+        <Button
+          className={BTN_PORCELAIN_SECONDARY}
+          disabled={isPending}
+          focusableWhenDisabled
+          onClick={onSkip}
+        >
+          {status === "skipped" ? "Unskip" : "Skip"}
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function QuestDayRow(p: QuestDayRowProps) {
@@ -77,21 +119,14 @@ function QuestDayRow(p: QuestDayRowProps) {
           <p className="text-[12px] text-[#475569]">Note: {notes}</p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <MissionToolLink def={p.def} />
-        <Button
-          className={BTN_PORCELAIN_SECONDARY}
-          disabled={p.isPending}
-          onClick={onToggleComplete}
-        >
-          {isDone ? "Reopen" : "Complete"}
-        </Button>
-        {isDone ? null : (
-          <Button className={BTN_PORCELAIN_SECONDARY} disabled={p.isPending} onClick={onSkip}>
-            {status === "skipped" ? "Unskip" : "Skip"}
-          </Button>
-        )}
-      </div>
+      <QuestDayActions
+        def={p.def}
+        isDone={isDone}
+        isPending={p.isPending}
+        onSkip={onSkip}
+        onToggleComplete={onToggleComplete}
+        status={status}
+      />
     </li>
   );
 }
@@ -114,7 +149,7 @@ function QuestPhaseBrowser({
       <div className="border-b border-[#cbd5e1] bg-[#f1f5f9] px-5 py-2.5">
         <TabsList aria-label="30-day quest phases" className="flex flex-wrap items-center gap-1">
           {PHASE_TABS.map((phase) => (
-            <TabsTab key={phase.id} className={TAB_CLASS} value={phase.id}>
+            <TabsTab key={phase.id} className={PORCELAIN_TAB_CLASS} value={phase.id}>
               {phase.shortLabel}
             </TabsTab>
           ))}

@@ -84,10 +84,53 @@ function MissionNoteForm({
           value={noteDraft}
         />
       </Field>
-      <Button className={BTN_PORCELAIN_SECONDARY} disabled={isPending} type="submit">
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        disabled={isPending}
+        focusableWhenDisabled
+        type="submit"
+      >
         Save Note
       </Button>
     </form>
+  );
+}
+
+function ActiveMissionActions({
+  nextDay,
+  isInProgress,
+  isPending,
+  onMarkActive,
+  onMarkDone,
+}: {
+  readonly nextDay: QuestDayDefinition;
+  readonly isInProgress: boolean;
+  readonly isPending: boolean;
+  readonly onMarkActive: () => void;
+  readonly onMarkDone: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <MissionToolLink def={nextDay} primary />
+      {isInProgress ? null : (
+        <Button
+          className={BTN_PORCELAIN_SECONDARY}
+          disabled={isPending}
+          focusableWhenDisabled
+          onClick={onMarkActive}
+        >
+          Start Day {String(nextDay.day)}
+        </Button>
+      )}
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        disabled={isPending}
+        focusableWhenDisabled
+        onClick={onMarkDone}
+      >
+        Complete Day {String(nextDay.day)}
+      </Button>
+    </div>
   );
 }
 
@@ -126,17 +169,13 @@ function ActiveMissionDetails({
           <p className="text-[12px] text-[#334155]">Saved note: {savedNotes}</p>
         ) : null}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <MissionToolLink def={nextDay} primary />
-        {isInProgress ? null : (
-          <Button className={BTN_PORCELAIN_SECONDARY} disabled={isPending} onClick={onMarkActive}>
-            Start Day {String(nextDay.day)}
-          </Button>
-        )}
-        <Button className={BTN_PORCELAIN_SECONDARY} disabled={isPending} onClick={onMarkDone}>
-          Complete Day {String(nextDay.day)}
-        </Button>
-      </div>
+      <ActiveMissionActions
+        isInProgress={isInProgress}
+        isPending={isPending}
+        nextDay={nextDay}
+        onMarkActive={onMarkActive}
+        onMarkDone={onMarkDone}
+      />
     </div>
   );
 }

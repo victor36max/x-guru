@@ -5,6 +5,34 @@ import type { V2BreakoutEvaluation } from "@x-guru/core";
 import { ArrowRightIcon, BTN_PRIMARY, BTN_SECONDARY, CheckboxField } from "../../components/ui";
 import type { AccountProfileDto, DailySprintDto, TodayRecentPostDto } from "../../lib";
 
+export function TodayHeader({
+  subtitle,
+  isUncalibrated,
+}: {
+  readonly subtitle: string;
+  readonly isUncalibrated: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
+          Today
+        </h1>
+        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Link className={BTN_SECONDARY} to="/calibration">
+          {isUncalibrated ? "Start Day-Zero Calibration" : "Re-run Calibration"}
+        </Link>
+        <Link className={BTN_PRIMARY} to="/studio">
+          <span>Open Studio</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function CalibrationCallout() {
   return (
     <section

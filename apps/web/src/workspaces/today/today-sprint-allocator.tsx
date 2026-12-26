@@ -1,6 +1,11 @@
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { type VolumeScalingAllocation, allocateDailyVolumeSchedule } from "@x-guru/core";
+import {
+  SELF_COMPETITION_MULTIPLIERS,
+  type VolumeScalingAllocation,
+  allocateDailyVolumeSchedule,
+} from "@x-guru/core";
 import { useCallback, useMemo, useState } from "react";
+import { PORCELAIN_SEGMENT_CLASS } from "../../components/ui";
 
 const BUDGET_PRESETS = [
   { value: "60", label: "60m (Standard)" },
@@ -9,8 +14,9 @@ const BUDGET_PRESETS = [
   { value: "180", label: "3h Scale" },
 ] as const;
 
-const SEGMENT_ITEM_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-3 py-1.5 text-[12px] font-semibold text-[#334155] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-checked:border-[#1e5bff] data-checked:bg-[#1e5bff] data-checked:text-white";
+const DECAY_LADDER = SELF_COMPETITION_MULTIPLIERS.map(
+  (m) => `${String(Math.round(m * 100))}%`,
+).join(" → ");
 
 function StatBox({
   label,
@@ -112,15 +118,48 @@ function AllocationSlotTable({ allocation }: { readonly allocation: VolumeScalin
   );
 }
 
+function AllocatorHeader({
+  minutesStr,
+  onBudgetChange,
+}: {
+  readonly minutesStr: string;
+  readonly onBudgetChange: (next: string | null) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 className="text-[14px] font-bold text-[#0f172a]">3-Hour Volume-Scaling Allocator</h3>
+        <p className="mt-0.5 text-[12px] text-[#475569]">
+          More time adds spaced posts across 2h audition windows — never longer essays.
+        </p>
+      </div>
+      <SegmentedControl
+        aria-label="Daily time budget"
+        className="inline-flex flex-wrap items-center gap-1 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] p-1"
+        onValueChange={onBudgetChange}
+        value={minutesStr}
+      >
+        {BUDGET_PRESETS.map((preset) => (
+          <SegmentedControlItem
+            key={preset.value}
+            className={PORCELAIN_SEGMENT_CLASS}
+            value={preset.value}
+          >
+            {preset.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
+  );
+}
+
 export function VolumeScalingAllocator() {
   const [minutesStr, setMinutesStr] = useState("180");
-
   const onBudgetChange = useCallback((next: string | null) => {
     if (next !== null) {
       setMinutesStr(next);
     }
   }, []);
-
   const minutes = Number(minutesStr);
   const allocation = useMemo(
     () => allocateDailyVolumeSchedule(Number.isFinite(minutes) && minutes >= 20 ? minutes : 60),
@@ -129,32 +168,14 @@ export function VolumeScalingAllocator() {
 
   return (
     <div className="space-y-4 p-5" data-testid="volume-scaling-allocator">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="text-[14px] font-bold text-[#0f172a]">3-Hour Volume-Scaling Allocator</h3>
-          <p className="mt-0.5 text-[12px] text-[#475569]">
-            More time adds spaced posts across 2h audition windows — never longer essays.
-          </p>
-        </div>
-        <SegmentedControl
-          aria-label="Daily time budget"
-          className="inline-flex flex-wrap items-center gap-1 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] p-1"
-          onValueChange={onBudgetChange}
-          value={minutesStr}
-        >
-          {BUDGET_PRESETS.map((preset) => (
-            <SegmentedControlItem
-              key={preset.value}
-              className={SEGMENT_ITEM_CLASS}
-              value={preset.value}
-            >
-              {preset.label}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      </div>
-      <div className="rounded-[6px] border border-[#1e5bff]/30 bg-[#eff4ff] px-3.5 py-2.5 text-[13px] font-medium text-[#0f172a]">
-        {allocation.scalingPrinciple}
+      <AllocatorHeader minutesStr={minutesStr} onBudgetChange={onBudgetChange} />
+      <div className="space-y-1.5 rounded-[6px] border border-[#1e5bff]/30 bg-[#eff4ff] px-3.5 py-2.5 text-[13px] text-[#0f172a]">
+        <p className="font-medium">{allocation.scalingPrinciple}</p>
+        <p className="tnum text-[12px] text-[#334155]">
+          Self-competition decay inside a 2h window:{" "}
+          <span className="font-bold text-[#b45309]">{DECAY_LADDER}</span>. Space original posts by
+          at least 2 hours so each clears its own audition at 100%.
+        </p>
       </div>
       <AllocationStatsGrid allocation={allocation} />
       <AllocationSlotTable allocation={allocation} />

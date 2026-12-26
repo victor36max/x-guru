@@ -1,157 +1,90 @@
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
-import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
-import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack } from "@ui-sdk/react/progress";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack,
+  ProgressValue,
+} from "@ui-sdk/react/progress";
 import { AUDITION_MAX_HOME_VIEWS } from "@x-guru/core";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ArrowRightIcon,
   BTN_PRIMARY,
   BTN_SECONDARY,
   ENAMEL_CARD,
-  PORCELAIN_INPUT,
   SKELETON_ENAMEL,
 } from "../../components/ui";
-import { type LiveAuditionItemDto, formatCountdownMs } from "../../lib";
-
-function EligibilityChip({ label, passed }: { readonly label: string; readonly passed: boolean }) {
-  const chipClass = passed
-    ? "inline-flex items-center gap-1 rounded-full border border-[#22b14c]/50 bg-[#080e24] px-2 py-0.5 text-[11px] font-semibold text-[#7ede99]"
-    : "inline-flex items-center gap-1 rounded-full border border-[#e21d2d]/60 bg-[#080e24] px-2 py-0.5 text-[11px] font-semibold text-[#fcc2c7]";
-  return (
-    <span className={chipClass}>
-      <span
-        aria-hidden="true"
-        className={
-          passed ? "h-1.5 w-1.5 rounded-full bg-[#22b14c]" : "h-1.5 w-1.5 rounded-full bg-[#e21d2d]"
-        }
-      />
-      {label}
-    </span>
-  );
-}
-
-function AuditionViewsUpdateForm({
-  postId,
-  currentViews,
-  isPending,
-  onUpdateViews,
-}: {
-  readonly postId: string;
-  readonly currentViews: number;
-  readonly isPending: boolean;
-  readonly onUpdateViews: (postId: string, views: number) => void;
-}) {
-  const [viewsDraft, setViewsDraft] = useState(String(currentViews));
-  const [viewsError, setViewsError] = useState<string | null>(null);
-  const onSubmit = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const parsed = Number(viewsDraft.trim());
-      if (!Number.isFinite(parsed) || parsed < 0) {
-        setViewsError("Enter a non-negative view count.");
-        return;
-      }
-      setViewsError(null);
-      onUpdateViews(postId, Math.floor(parsed));
-    },
-    [onUpdateViews, postId, viewsDraft],
-  );
-
-  return (
-    <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={onSubmit}>
-      <Field className="min-w-0 flex-1" invalid={viewsError !== null}>
-        <FieldLabel className="sr-only">Manual 2-hour view count</FieldLabel>
-        <Input
-          className={`${PORCELAIN_INPUT} tnum`}
-          inputMode="numeric"
-          onValueChange={setViewsDraft}
-          placeholder="Log current views (X API OFF friendly)"
-          value={viewsDraft}
-        />
-        {viewsError === null ? null : (
-          <FieldError className="mt-1 text-[12px] font-semibold text-[#fcc2c7]" match>
-            {viewsError}
-          </FieldError>
-        )}
-      </Field>
-      <Button className={BTN_SECONDARY} disabled={isPending} type="submit">
-        Log Views
-      </Button>
-    </form>
-  );
-}
-
-function AuditionMetricsTiles({
-  item,
-  remainingMs,
-  graduated,
-}: {
-  readonly item: LiveAuditionItemDto;
-  readonly remainingMs: number;
-  readonly graduated: boolean;
-}) {
-  const likeRatePct = (item.audition.likeToViewRate * 100).toFixed(1);
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <div className="rounded-[6px] border border-[#24345e] bg-[#080e24] p-3">
-        <p className="text-[11px] font-semibold tracking-[0.04em] text-[#94a3b8] uppercase">
-          Time Left
-        </p>
-        <p className="tnum mt-1 text-[22px] font-bold leading-[1.15] text-[#f8fafc]">
-          {formatCountdownMs(remainingMs)}
-        </p>
-        <p className="tnum mt-1 text-[11px] text-[#94a3b8]">
-          Boost ~pos #{String(item.audition.targetFeedPosition)}
-        </p>
-      </div>
-      <div className="rounded-[6px] border border-[#24345e] bg-[#080e24] p-3">
-        <p className="text-[11px] font-semibold tracking-[0.04em] text-[#94a3b8] uppercase">
-          Audition Views
-        </p>
-        <p className="tnum mt-1 text-[22px] font-bold leading-[1.15] text-[#f8fafc]">
-          {String(item.views)} / {String(AUDITION_MAX_HOME_VIEWS)}
-        </p>
-        <p className="tnum mt-1 text-[11px] text-[#94a3b8]">
-          {graduated ? "Graduated 200-view door" : `${likeRatePct}% like/view`}
-        </p>
-      </div>
-    </div>
-  );
-}
+import type { LiveAuditionItemDto } from "../../lib";
+import {
+  AuditionMetricsTiles,
+  AuditionViewsUpdateForm,
+  type ConcurrentAuditionEntry,
+  ConcurrentAuditionSwitcher,
+  DECAY_CHAIN,
+  EligibilityChip,
+  computeAuditionDecayEntries,
+} from "./today-audition-parts";
 
 interface ActiveAuditionBodyProps {
   readonly item: LiveAuditionItemDto;
+  readonly entries: readonly ConcurrentAuditionEntry[];
+  readonly onSelectPost: (next: string | null) => void;
   readonly nowMs: number;
   readonly isPending: boolean;
   readonly onUpdateViews: (postId: string, views: number) => void;
 }
 
-function ActiveAuditionBody(p: ActiveAuditionBodyProps) {
-  const remainingMs = Math.max(0, Date.parse(p.item.auditionEndsAt) - p.nowMs);
-  const clampedViews = Math.min(AUDITION_MAX_HOME_VIEWS, Math.max(0, p.item.views));
-  const graduated = p.item.views >= AUDITION_MAX_HOME_VIEWS;
+function AuditionProgressBar({
+  views,
+  graduated,
+}: {
+  readonly views: number;
+  readonly graduated: boolean;
+}) {
+  const clampedViews = Math.min(AUDITION_MAX_HOME_VIEWS, Math.max(0, views));
   const barClass = graduated
     ? "h-full rounded-full bg-[#22b14c] transition-[width] duration-200"
     : "h-full rounded-full bg-[#1e5bff] transition-[width] duration-200";
+  const getValueLabel = useCallback(
+    (_value: number | null, details: { readonly max: number; readonly formatted: string }) =>
+      `${String(views)} of ${String(details.max)} audition views, ${details.formatted}`,
+    [views],
+  );
+  return (
+    <Progress
+      className="space-y-1.5"
+      getValueLabel={getValueLabel}
+      max={AUDITION_MAX_HOME_VIEWS}
+      value={clampedViews}
+    >
+      <div className="flex items-center justify-between gap-2 text-[12px]">
+        <ProgressLabel className="font-semibold text-[#dbe4f5]">
+          200-View Audition Door
+        </ProgressLabel>
+        <ProgressValue className="tnum font-bold text-[#f8fafc]">
+          {String(views)} / {String(AUDITION_MAX_HOME_VIEWS)} views
+        </ProgressValue>
+      </div>
+      <ProgressTrack className="h-2.5 w-full overflow-hidden rounded-full bg-[#080e24]">
+        <ProgressIndicator className={barClass} />
+      </ProgressTrack>
+    </Progress>
+  );
+}
 
+function ActiveAuditionBody(p: ActiveAuditionBodyProps) {
+  const remainingMs = Math.max(0, Date.parse(p.item.auditionEndsAt) - p.nowMs);
+  const graduated = p.item.views >= AUDITION_MAX_HOME_VIEWS;
   return (
     <div className="mt-3 space-y-3">
+      <ConcurrentAuditionSwitcher
+        entries={p.entries}
+        onSelectPost={p.onSelectPost}
+        selectedPostId={p.item.postId}
+      />
       <AuditionMetricsTiles graduated={graduated} item={p.item} remainingMs={remainingMs} />
-      <Progress className="space-y-1.5" max={AUDITION_MAX_HOME_VIEWS} value={clampedViews}>
-        <div className="flex items-center justify-between gap-2 text-[12px]">
-          <ProgressLabel className="font-semibold text-[#dbe4f5]">
-            200-View Audition Door
-          </ProgressLabel>
-          <span className="tnum font-bold text-[#f8fafc]">
-            {String(p.item.views)} / {String(AUDITION_MAX_HOME_VIEWS)} views
-          </span>
-        </div>
-        <ProgressTrack className="h-2.5 w-full overflow-hidden rounded-full bg-[#080e24]">
-          <ProgressIndicator className={barClass} />
-        </ProgressTrack>
-      </Progress>
+      <AuditionProgressBar graduated={graduated} views={p.item.views} />
       <p className="rounded-[6px] border border-[#24345e] bg-[#080e24] px-3 py-2 text-[13px] leading-[1.45] text-[#dbe4f5]">
         &ldquo;{p.item.bodyPreview}&rdquo;
       </p>
@@ -162,6 +95,7 @@ function ActiveAuditionBody(p: ActiveAuditionBodyProps) {
         <EligibilityChip label="<200 views" passed={p.item.audition.checks.isUnderViewCap} />
       </div>
       <AuditionViewsUpdateForm
+        key={p.item.postId}
         currentViews={p.item.views}
         isPending={p.isPending}
         onUpdateViews={p.onUpdateViews}
@@ -176,7 +110,7 @@ function IdleAuditionEmptyState() {
     <div className="mt-3 space-y-3 rounded-[6px] border border-[#24345e] bg-[#080e24] p-3.5">
       <p className="text-[13px] leading-[1.5] text-[#dbe4f5]">
         Original posts from accounts &lt;=50K followers get a 2-hour, 200-view Home Feed audition
-        (~pos #16). Ship when you can stay around to answer early replies.
+        (~pos #16). Space posts by 2h to avoid {DECAY_CHAIN} self-competition decay.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Link className={BTN_PRIMARY} to="/studio">
@@ -192,7 +126,7 @@ function IdleAuditionEmptyState() {
 }
 
 export interface AuditionHudCardProps {
-  readonly activeAudition: LiveAuditionItemDto | undefined;
+  readonly activeAuditions: readonly LiveAuditionItemDto[];
   readonly nowMs: number;
   readonly isLoading: boolean;
   readonly isPending: boolean;
@@ -200,18 +134,73 @@ export interface AuditionHudCardProps {
   readonly onUpdateViews: (postId: string, views: number) => void;
 }
 
-export function AuditionHudCard({
-  activeAudition,
-  nowMs,
+function AuditionHudContent({
   isLoading,
+  selectedItem,
+  entries,
+  nowMs,
   isPending,
-  errorMessage,
+  onSelectPost,
   onUpdateViews,
-}: AuditionHudCardProps) {
-  const pillClass =
-    activeAudition === undefined
-      ? "rounded-full border border-[#24345e] bg-[#080e24] px-2.5 py-0.5 text-[11px] font-semibold text-[#94a3b8]"
-      : "rounded-full border border-[#1e5bff] bg-[#080e24] px-2.5 py-0.5 text-[11px] font-bold text-[#bfdbfe]";
+}: {
+  readonly isLoading: boolean;
+  readonly selectedItem: LiveAuditionItemDto | undefined;
+  readonly entries: readonly ConcurrentAuditionEntry[];
+  readonly nowMs: number;
+  readonly isPending: boolean;
+  readonly onSelectPost: (next: string | null) => void;
+  readonly onUpdateViews: (postId: string, views: number) => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="mt-3 space-y-2.5">
+        <div className={`h-20 w-full ${SKELETON_ENAMEL}`} />
+        <div className={`h-6 w-full ${SKELETON_ENAMEL}`} />
+      </div>
+    );
+  }
+  if (selectedItem === undefined) {
+    return <IdleAuditionEmptyState />;
+  }
+  return (
+    <ActiveAuditionBody
+      entries={entries}
+      isPending={isPending}
+      item={selectedItem}
+      nowMs={nowMs}
+      onSelectPost={onSelectPost}
+      onUpdateViews={onUpdateViews}
+    />
+  );
+}
+
+function resolveAuditionPill(count: number) {
+  if (count === 0) {
+    return {
+      label: "Idle",
+      cls: "rounded-full border border-[#24345e] bg-[#080e24] px-2.5 py-0.5 text-[11px] font-semibold text-[#94a3b8]",
+    };
+  }
+  return {
+    label: count > 1 ? `${String(count)} Open` : "Window Open",
+    cls: "tnum rounded-full border border-[#1e5bff] bg-[#080e24] px-2.5 py-0.5 text-[11px] font-bold text-[#bfdbfe]",
+  };
+}
+
+export function AuditionHudCard(p: AuditionHudCardProps) {
+  const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
+  const entries = useMemo(
+    () => computeAuditionDecayEntries(p.activeAuditions),
+    [p.activeAuditions],
+  );
+  const selectedItem =
+    p.activeAuditions.find((item) => item.postId === selectedPostId) ?? p.activeAuditions[0];
+  const onSelectPost = useCallback((next: string | null) => {
+    if (next !== null) {
+      setSelectedPostId(next);
+    }
+  }, []);
+  const pill = resolveAuditionPill(p.activeAuditions.length);
 
   return (
     <section
@@ -221,28 +210,22 @@ export function AuditionHudCard({
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[15px] font-bold text-[#f8fafc]">2-Hour Audition HUD</h2>
-        <span className={pillClass}>{activeAudition === undefined ? "Idle" : "Window Open"}</span>
+        <span className={pill.cls}>{pill.label}</span>
       </div>
-      {errorMessage === null ? null : (
+      {p.errorMessage === null ? null : (
         <p className="mt-2 text-[12px] font-semibold text-[#fcc2c7]" role="alert">
-          {errorMessage}
+          {p.errorMessage}
         </p>
       )}
-      {isLoading ? (
-        <div className="mt-3 space-y-2.5">
-          <div className={`h-20 w-full ${SKELETON_ENAMEL}`} />
-          <div className={`h-6 w-full ${SKELETON_ENAMEL}`} />
-        </div>
-      ) : activeAudition === undefined ? (
-        <IdleAuditionEmptyState />
-      ) : (
-        <ActiveAuditionBody
-          isPending={isPending}
-          item={activeAudition}
-          nowMs={nowMs}
-          onUpdateViews={onUpdateViews}
-        />
-      )}
+      <AuditionHudContent
+        entries={entries}
+        isLoading={p.isLoading}
+        isPending={p.isPending}
+        nowMs={p.nowMs}
+        onSelectPost={onSelectPost}
+        onUpdateViews={p.onUpdateViews}
+        selectedItem={selectedItem}
+      />
     </section>
   );
 }

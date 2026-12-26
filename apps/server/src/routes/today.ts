@@ -134,7 +134,9 @@ function buildTodayPayload(ctx: ServerContext) {
   const completedDays = questRows.filter((r) => r.status === "completed").map((r) => r.dayNumber);
   const profile = db.repos.profile.getOrCreateProfile();
   const published = db.repos.posts.listPosts({ status: "published" });
-  const todayReplies = db.repos.engagement.listRepliesByDate(todayDate);
+  const todayReplies = db.repos.engagement
+    .listRepliesByDate(todayDate)
+    .filter((row) => row.criticTriageBucket !== "mute");
   const replyTimestamps = todayReplies
     .map((row) => Date.parse(row.repliedAt))
     .filter((ms) => !Number.isNaN(ms));

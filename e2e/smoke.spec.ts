@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("X-Guru boot smoke", () => {
-  test("boots web + server on ephemeral ports with zero console or page errors", async ({
+  test("boots Operate shell + server on ephemeral ports with zero console or page errors", async ({
     page,
     request,
   }) => {
@@ -13,7 +13,6 @@ test.describe("X-Guru boot smoke", () => {
         consoleErrors.push(message.text());
       }
     });
-
     page.on("pageerror", (error) => {
       pageErrors.push(error.message);
     });
@@ -28,10 +27,16 @@ test.describe("X-Guru boot smoke", () => {
 
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1, name: "X-Guru" })).toBeVisible();
-    await expect(
-      page.getByText("Local-first X writing and audience-growth operating system."),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Workspaces" });
+    await expect(nav.getByRole("link", { name: /Today/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /Studio/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /Radar & Rooms/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /Vault/u })).toBeVisible();
+    await expect(nav.getByRole("link", { name: /Lab/u })).toBeVisible();
+    await expect(page.getByTestId("stage-badge")).toContainText("Pre-1K");
+    await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+    await expect(page.getByTestId("reply-cap-pill")).toContainText("Replies: 0 / 80");
 
     expect(consoleErrors).toStrictEqual([]);
     expect(pageErrors).toStrictEqual([]);

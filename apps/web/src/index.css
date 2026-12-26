@@ -1,2 +1,135 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Figtree-Regular.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/Figtree-SemiBold.ttf") format("truetype");
+}
+
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/Figtree-Bold.ttf") format("truetype");
+}
+
+@theme {
+  --color-midnight-enamel: #0b1230;
+  --color-midnight-rail: #080e24;
+  --color-midnight-panel: #111b3e;
+  --color-midnight-border: #24345e;
+  --color-midnight-border-strong: #36497a;
+  --color-porcelain-white: #f8fafc;
+  --color-porcelain-surface: #ffffff;
+  --color-porcelain-border: #cbd5e1;
+  --color-ink-dark: #0f172a;
+  --color-ink-muted: #475569;
+  --color-enamel-text: #f8fafc;
+  --color-enamel-muted: #94a3b8;
+  --color-transit-cobalt: #1e5bff;
+  --color-transit-cobalt-hover: #1548cc;
+  --color-transit-cobalt-active: #103194;
+  --color-transit-cobalt-tint: #eff4ff;
+  --color-signal-green: #22b14c;
+  --color-signal-green-ink: #125c28;
+  --color-signal-amber: #ffc20e;
+  --color-signal-amber-ink: #b45309;
+  --color-signal-scarlet: #e21d2d;
+  --color-signal-scarlet-ink: #b31623;
+  --font-sans: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-midnight-enamel);
+    color: var(--color-enamel-text);
+    color-scheme: dark;
+  }
+
+  ::selection {
+    background-color: #1e5bff;
+    color: #ffffff;
+  }
+
+  input,
+  textarea,
+  select {
+    caret-color: #1e5bff;
+  }
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pending button content visibility per @ui-sdk/react/button contract */
+[data-slot="button"]:not([data-pending]) [data-show="pending"],
+[data-slot="button"][data-pending] [data-show="idle"] {
+  display: none;
+}
+
+/* Dialog and Drawer top-layer positioning and flat Midnight Transit enamel backdrop */
+[data-slot="dialog-backdrop"],
+[data-slot="drawer-backdrop"] {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(8, 14, 36, 0.72);
+  transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-slot="dialog-backdrop"]:is([data-starting-style], [data-ending-style]),
+[data-slot="drawer-backdrop"]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+[data-slot="dialog-content"] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: min(85vh, 640px);
+  overflow: hidden;
+  transition:
+    opacity 150ms cubic-bezier(0.2, 0, 0, 1),
+    transform 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-slot="dialog-content"]:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+[data-slot="drawer-content"] {
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1),
+    transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-slot="select-content"] {
+  min-width: var(--anchor-width);
+  max-height: min(var(--available-height, 300px), 320px);
+  overflow-y: auto;
+  z-index: 60;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-backdrop"],
+  [data-slot="dialog-content"],
+  [data-slot="drawer-backdrop"],
+  [data-slot="drawer-content"] {
+    transition: none;
+  }
+}

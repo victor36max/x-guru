@@ -1,7 +1,12 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts", "src/node.ts", "src/rules/analytics/index.ts"],
+  entry: {
+    index: "src/index.ts",
+    node: "src/node.ts",
+    "rules/analytics/index": "src/rules/analytics/index.ts",
+    "rules/writing/index": "src/rules/writing/index.ts",
+  },
   format: ["esm"],
   dts: false,
   clean: true,

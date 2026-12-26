@@ -17,6 +17,7 @@ import {
 } from "./studio-actions";
 import { useStudioMutations } from "./studio-mutations";
 import { type StudioDraftState, type StudioTabId, buildEmptyDraft } from "./studio-state";
+import { findBreakoutCandidates } from "./v2/v2-helpers";
 
 function useStudioQueries() {
   const profileQuery = useQuery({
@@ -112,45 +113,84 @@ function useStudioMutationHandlers(
   return { onTrashPost, onTrashCurrent, onSaveScratch, onPersistHooks };
 }
 
-export function useStudioController(nowMs: number) {
-  const queries = useStudioQueries();
+function useStudioUiState() {
   const [activeTab, setActiveTab] = useState<StudioTabId>("composer");
   const [draft, setDraft] = useState<StudioDraftState>(buildEmptyDraft);
   const [gateOpen, setGateOpen] = useState(false);
+  const [promptDrawerOpen, setPromptDrawerOpen] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const onOpenPromptDrawer = useCallback(() => {
+    setPromptDrawerOpen(true);
+  }, []);
+  const onOpenV2Studio = useCallback(() => {
+    setActiveTab("v2_studio");
+  }, []);
+  return {
+    activeTab,
+    setActiveTab,
+    draft,
+    setDraft,
+    gateOpen,
+    setGateOpen,
+    promptDrawerOpen,
+    setPromptDrawerOpen,
+    onOpenPromptDrawer,
+    onOpenV2Studio,
+    savedMessage,
+    setSavedMessage,
+    errorMessage,
+    setErrorMessage,
+  };
+}
 
+export function useStudioController(nowMs: number) {
+  const queries = useStudioQueries();
+  const ui = useStudioUiState();
   const allPosts = useMemo(
     () => queries.postsQuery.data?.posts ?? [],
     [queries.postsQuery.data?.posts],
   );
   const lists = useStudioPostLists(allPosts, nowMs);
-  const m = useStudioMutations(draft, setDraft, setSavedMessage, setErrorMessage);
-  const mutationHandlers = useStudioMutationHandlers(m, draft.postId);
-
+  const breakouts = useMemo(
+    () => findBreakoutCandidates(allPosts, nowMs).breakouts,
+    [allPosts, nowMs],
+  );
+  const m = useStudioMutations(ui.draft, ui.setDraft, ui.setSavedMessage, ui.setErrorMessage);
   return {
     queries,
+    allPosts,
     lists,
-    activeTab,
-    draft,
-    gateOpen,
-    setGateOpen,
-    savedMessage,
-    errorMessage,
+    breakouts,
+    activeTab: ui.activeTab,
+    draft: ui.draft,
+    gateOpen: ui.gateOpen,
+    setGateOpen: ui.setGateOpen,
+    promptDrawerOpen: ui.promptDrawerOpen,
+    setPromptDrawerOpen: ui.setPromptDrawerOpen,
+    onOpenPromptDrawer: ui.onOpenPromptDrawer,
+    onOpenV2Studio: ui.onOpenV2Studio,
+    savedMessage: ui.savedMessage,
+    errorMessage: ui.errorMessage,
     persistDraftNow: m.persistDraftNow,
     savePending: m.saveScratchMutation.isPending,
     trashPending: m.trashMutation.isPending,
     hooksSavePending: m.persistHooksMutation.isPending,
-    ...useLoadAndPatchCallbacks(setDraft, setActiveTab, setSavedMessage, setErrorMessage),
-    ...useHookAndStarterCallbacks(setDraft, setActiveTab, setSavedMessage),
-    ...useStudioViewCallbacks(
-      setDraft,
-      setActiveTab,
-      setGateOpen,
-      setSavedMessage,
-      setErrorMessage,
+    ...useLoadAndPatchCallbacks(
+      ui.setDraft,
+      ui.setActiveTab,
+      ui.setSavedMessage,
+      ui.setErrorMessage,
     ),
-    ...useStudioTransferCallbacks(setDraft, setActiveTab, setSavedMessage),
-    ...mutationHandlers,
+    ...useHookAndStarterCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
+    ...useStudioViewCallbacks(
+      ui.setDraft,
+      ui.setActiveTab,
+      ui.setGateOpen,
+      ui.setSavedMessage,
+      ui.setErrorMessage,
+    ),
+    ...useStudioTransferCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
+    ...useStudioMutationHandlers(m, ui.draft.postId),
   };
 }

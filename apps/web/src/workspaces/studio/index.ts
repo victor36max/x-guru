@@ -1,3 +1,6 @@
+export { StudioMultiplierSection } from "./multiplier/studio-multiplier-section";
+export { StudioStorySeriesSection } from "./pipeline/studio-story-series-section";
+export { StudioFourPromptsDrawer } from "./prompts/studio-four-prompts-drawer";
 export { StudioComposerSection } from "./studio-composer-section";
 export { StudioHookLabSection } from "./studio-hook-lab-section";
 export { INTRO_LOCK_SECONDS, StudioIntroSection } from "./studio-intro-section";
@@ -7,3 +10,6 @@ export { StudioShipOrTrashStrip } from "./studio-ship-or-trash";
 export { StudioSpacingQueueSection } from "./studio-spacing-queue-section";
 export { StudioStartersSection } from "./studio-starters-section";
 export * from "./studio-state";
+export { StudioBreakoutBanner, StudioV2Section } from "./v2/studio-v2-section";
+export { findBreakoutCandidates } from "./v2/v2-helpers";
+export { StudioVisualCanvasSection } from "./visuals/studio-visual-canvas-section";

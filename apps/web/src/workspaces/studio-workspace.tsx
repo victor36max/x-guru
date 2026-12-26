@@ -1,34 +1,20 @@
-import type { AvailabilityWindow, PostStarter } from "@x-guru/core";
+import type { AvailabilityWindow } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
+import { formatHandle, formatStageLabel, useLiveEvents } from "../lib";
 import {
-  type IntroVersionDto,
-  type StoryDto,
-  type TopicPillarDto,
-  formatHandle,
-  formatStageLabel,
-  useLiveEvents,
-} from "../lib";
-import {
-  StudioComposerSection,
-  StudioHookLabSection,
-  StudioIntroSection,
-  StudioListCleanerSection,
+  StudioBreakoutBanner,
+  StudioFourPromptsDrawer,
   StudioPublishGateDialog,
   StudioShipOrTrashStrip,
-  StudioSpacingQueueSection,
-  StudioStartersSection,
+  extractFirstTwoLines,
 } from "./studio/index";
+import { StudioAllTabPanels } from "./studio/studio-tab-panels";
 import { useStudioController } from "./studio/use-studio-controller";
 
 const TAB_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-3.5 py-2 text-[13px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#24345e] hover:bg-[#111b3e] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
-
-const EMPTY_TOPICS: readonly TopicPillarDto[] = [];
-const EMPTY_STARTERS: readonly PostStarter[] = [];
-const EMPTY_STORIES: readonly StoryDto[] = [];
-const EMPTY_INTROS: readonly IntroVersionDto[] = [];
+  "cursor-pointer rounded-[4px] border border-transparent px-3 py-2 text-[12px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#24345e] hover:bg-[#111b3e] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
 const EMPTY_WINDOWS: readonly AvailabilityWindow[] = [];
 
 type StudioCtrl = ReturnType<typeof useStudioController>;
@@ -47,7 +33,13 @@ function StudioErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
   );
 }
 
-function StudioTabBar({ queuedCount }: { readonly queuedCount: number }) {
+function StudioTabBar({
+  queuedCount,
+  breakoutCount,
+}: {
+  readonly queuedCount: number;
+  readonly breakoutCount: number;
+}) {
   return (
     <TabsList
       aria-label="Studio tools"
@@ -65,98 +57,34 @@ function StudioTabBar({ queuedCount }: { readonly queuedCount: number }) {
       <TabsTab className={TAB_CLASS} value="list_cleaner">
         List Editor &amp; Bilingual Cleaner
       </TabsTab>
+      <TabsTab className={TAB_CLASS} value="visual_canvas">
+        Visual Canvas (2000px)
+      </TabsTab>
+      <TabsTab className={TAB_CLASS} value="story_series">
+        Story -&gt; Series (9-Step)
+      </TabsTab>
+      <TabsTab className={TAB_CLASS} value="v2_studio">
+        V2 Breakout
+        {breakoutCount > 0 ? <span className="tnum"> ({String(breakoutCount)})</span> : null}
+      </TabsTab>
+      <TabsTab className={TAB_CLASS} value="multiplier">
+        1-to-5 Multiplier
+      </TabsTab>
       <TabsTab className={TAB_CLASS} value="queue">
-        Spacing Queue ({String(queuedCount)})
+        Spacing Queue <span className="tnum">({String(queuedCount)})</span>
       </TabsTab>
     </TabsList>
-  );
-}
-
-function StudioPrimaryPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
-  const profile = ctrl.queries.profileQuery.data?.profile;
-  const topics = ctrl.queries.profileQuery.data?.topics ?? EMPTY_TOPICS;
-  const starters = ctrl.queries.startersQuery.data?.starters ?? EMPTY_STARTERS;
-  const stories = ctrl.queries.storiesQuery.data?.stories ?? EMPTY_STORIES;
-  return (
-    <>
-      <TabsPanel value="composer">
-        <StudioComposerSection
-          draft={ctrl.draft}
-          errorMessage={ctrl.errorMessage}
-          followerCount={profile?.followerCount ?? 0}
-          onOpenHookLab={ctrl.onOpenHookLab}
-          onOpenPublishGate={ctrl.onOpenPublishGate}
-          onPatchDraft={ctrl.onPatchDraft}
-          onSaveScratch={ctrl.onSaveScratch}
-          onTrashCurrent={ctrl.onTrashCurrent}
-          savePending={ctrl.savePending}
-          savedMessage={ctrl.savedMessage}
-          topics={topics}
-          trashPending={ctrl.trashPending}
-        />
-      </TabsPanel>
-      <TabsPanel className="space-y-5" value="hooks">
-        <StudioHookLabSection
-          body={ctrl.draft.body}
-          handle={profile?.handle ?? ""}
-          hooks={ctrl.draft.hooks}
-          onPersistHooks={ctrl.onPersistHooks}
-          onPromoteHookToComposer={ctrl.onPromoteHook}
-          onUpdateHooks={ctrl.onUpdateHooks}
-          savePending={ctrl.hooksSavePending}
-        />
-        <StudioStartersSection
-          onLaunchStarter={ctrl.onLaunchStarter}
-          starters={starters}
-          stories={stories}
-          testedStarterIds={ctrl.lists.testedStarterIds}
-          topics={topics}
-        />
-      </TabsPanel>
-    </>
-  );
-}
-
-function StudioSecondaryPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
-  const profile = ctrl.queries.profileQuery.data?.profile;
-  const versions = ctrl.queries.introsQuery.data?.versions ?? EMPTY_INTROS;
-  const windows = profile?.availabilityWindowsJson ?? EMPTY_WINDOWS;
-  const hasByok =
-    (ctrl.queries.profileQuery.data?.credentials.byokProvidersConfigured.length ?? 0) > 0;
-  return (
-    <>
-      <TabsPanel value="intro">
-        <StudioIntroSection onSendIntroToComposer={ctrl.onSendIntro} versions={versions} />
-      </TabsPanel>
-      <TabsPanel value="list_cleaner">
-        <StudioListCleanerSection
-          body={ctrl.draft.body}
-          deliberateOmission={ctrl.draft.deliberateOmission}
-          hasByokConfigured={hasByok}
-          onApplyCleanedText={ctrl.onApplyCleaned}
-          onLoadListToComposer={ctrl.onLoadList}
-          onUpdateBody={ctrl.onUpdateListBody}
-          onUpdateOmission={ctrl.onUpdateOmission}
-        />
-      </TabsPanel>
-      <TabsPanel value="queue">
-        <StudioSpacingQueueSection
-          availabilityWindows={windows}
-          onLoadPost={ctrl.onLoadPost}
-          onTrashPost={ctrl.onTrashPost}
-          queuedPosts={ctrl.lists.queuedPosts}
-          recentPublishedPosts={ctrl.lists.recentPublishedPosts}
-        />
-      </TabsPanel>
-    </>
   );
 }
 
 function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly nowMs: number }) {
   const profile = ctrl.queries.profileQuery.data?.profile;
   const windows = profile?.availabilityWindowsJson ?? EMPTY_WINDOWS;
+  const hasByok =
+    (ctrl.queries.profileQuery.data?.credentials.byokProvidersConfigured.length ?? 0) > 0;
   return (
     <>
+      <StudioBreakoutBanner breakouts={ctrl.breakouts} onOpenV2={ctrl.onOpenV2Studio} />
       <StudioShipOrTrashStrip
         activePostId={ctrl.draft.postId}
         nowMs={nowMs}
@@ -167,9 +95,11 @@ function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly n
         trashPending={ctrl.trashPending}
       />
       <Tabs className="space-y-4" onValueChange={ctrl.onTabChange} value={ctrl.activeTab}>
-        <StudioTabBar queuedCount={ctrl.lists.queuedPosts.length} />
-        <StudioPrimaryPanels ctrl={ctrl} />
-        <StudioSecondaryPanels ctrl={ctrl} />
+        <StudioTabBar
+          breakoutCount={ctrl.breakouts.length}
+          queuedCount={ctrl.lists.queuedPosts.length}
+        />
+        <StudioAllTabPanels ctrl={ctrl} nowMs={nowMs} />
       </Tabs>
       <StudioPublishGateDialog
         availabilityWindows={windows}
@@ -184,6 +114,12 @@ function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly n
         open={ctrl.gateOpen}
         xApiEnabled={profile?.xApiEnabled ?? false}
       />
+      <StudioFourPromptsDrawer
+        activeFirstLine={extractFirstTwoLines(ctrl.draft.body).line1}
+        hasByokConfigured={hasByok}
+        onOpenChange={ctrl.setPromptDrawerOpen}
+        open={ctrl.promptDrawerOpen}
+      />
     </>
   );
 }
@@ -195,18 +131,23 @@ export function StudioWorkspace() {
   const subtitle =
     profile === undefined
       ? "Loading Studio writing desk…"
-      : `${formatHandle(profile.handle)} · ${formatStageLabel(profile.currentStage)} · Porcelain writing desk · Zero passive drafts`;
+      : `${formatHandle(profile.handle)} · ${formatStageLabel(profile.currentStage)} · Porcelain writing desk · Visual Canvas & V2 Studio`;
 
   return (
     <div className="space-y-5">
-      <div>
-        <div className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#22b14c]" />
-          <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
-            Studio
-          </h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#22b14c]" />
+            <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
+              Studio
+            </h1>
+          </div>
+          <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
         </div>
-        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
+        <Button className={BTN_SECONDARY} onClick={ctrl.onOpenPromptDrawer}>
+          Ch 16 · 4-Prompt Drawer
+        </Button>
       </div>
       {ctrl.queries.profileQuery.isError || ctrl.queries.postsQuery.isError ? (
         <StudioErrorBanner onRetry={ctrl.queries.retryAll} />

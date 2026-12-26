@@ -7,4 +7,6 @@ export * from "./radar-api";
 export * from "./radar-types";
 export * from "./studio-api";
 export * from "./studio-types";
+export * from "./studio-visuals-api";
+export * from "./studio-visuals-types";
 export * from "./workspace-helpers";

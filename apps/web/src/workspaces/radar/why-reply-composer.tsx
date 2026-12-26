@@ -1,4 +1,4 @@
-import { type ReplyCapStatus, type ReplyPaceEvaluation, lintReply } from "@x-guru/core";
+import type { ReplyCapStatus, ReplyPaceEvaluation } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
@@ -15,7 +15,7 @@ import {
   PORCELAIN_TEXTAREA,
 } from "../../components/ui";
 import { buildClientReplyIntentUrl, copyWithCallback, logHumanReply, queryKeys } from "../../lib";
-import { ReplyLinterPanel } from "./reply-linter-panel";
+import { ReplyLinterPanel, checkHumanReplyQuality } from "./reply-linter-panel";
 
 export interface WhyReplyComposerProps {
   readonly replyHandle: string;
@@ -38,19 +38,19 @@ export interface WhyReplyComposerProps {
 function validateWhyReply(
   handle: string,
   body: string,
+  parentPostText: string,
   capStatus: ReplyCapStatus,
   frictionConfirmed: boolean,
 ): string | null {
   if (handle.length === 0 || body.length === 0) {
     return "Enter a target @handle and your human reply.";
   }
-  if (!lintReply(body).passed) {
-    return 'Receptionist ("Thanks!") or generic slop detected — ask a short question like "Why?" to keep the door open.';
+  if (!checkHumanReplyQuality(body, parentPostText).clean) {
+    return 'Receptionist ("Thanks!") or generic AI-slop detected — ask a short question like "Why?" to keep the door open.';
   }
-  if (capStatus === "friction" && !frictionConfirmed) {
-    return "Confirm the 80/day cap notice before logging another reply.";
-  }
-  return null;
+  return capStatus === "friction" && !frictionConfirmed
+    ? "Confirm the 80/day cap notice before logging another reply."
+    : null;
 }
 
 function useWhyReplySubmit(
@@ -82,7 +82,7 @@ function useWhyReplySubmit(
       event.preventDefault();
       const handle = p.replyHandle.trim().replace(/^@+/u, "");
       const body = replyBody.trim();
-      const err = validateWhyReply(handle, body, p.capStatus, frictionConfirmed);
+      const err = validateWhyReply(handle, body, p.replyParentText, p.capStatus, frictionConfirmed);
       if (err !== null) {
         p.onErrorMessage(err);
         return;
@@ -92,7 +92,7 @@ function useWhyReplySubmit(
         targetXPostId: p.replyXPostId,
         replyBody: body,
         isMutual: p.replyIsMutual,
-        scaffoldUsed: lintReply(body).detectedScaffold,
+        scaffoldUsed: checkHumanReplyQuality(body, p.replyParentText).lint.detectedScaffold,
         sourcePostId: p.activeAuditionPostId,
       });
     },

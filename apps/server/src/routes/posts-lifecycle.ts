@@ -187,6 +187,50 @@ function updateMetricsAndDetectBreakout(
   return { post, breakout };
 }
 
+export interface MarkPublishedRequest {
+  readonly xPostId?: string | null;
+  readonly publishedAt?: string;
+}
+
+function parseMarkPublishedBody(body: Record<string, unknown>): MarkPublishedRequest {
+  return {
+    xPostId: asNullableString(body, "xPostId"),
+    publishedAt: asOptString(body, "publishedAt"),
+  };
+}
+
+function markPostPublishedLocally(ctx: ServerContext, postId: string, input: MarkPublishedRequest) {
+  const post = ctx.getDb().repos.posts.publishPost(postId, {
+    publishedAt: input.publishedAt ?? ctx.now().toISOString(),
+    xPostId: input.xPostId,
+  });
+  ctx.emitMutation("posts", "publish_local", post.id);
+  if (post.auditionEndsAt !== null) {
+    ctx.eventBus.publish("audition.update", { postId: post.id, status: post.status });
+  }
+  return { post };
+}
+
+function createPostPublishRoutes(ctx: ServerContext) {
+  return new Hono()
+    .post(
+      "/:id/publish",
+      jsonValidator<PublishPostRequest, ParsedPublishRequest>(parsePublishBody),
+      (c) => handlePublishPost(ctx, c, c.req.param("id"), c.req.valid("json")),
+    )
+    .post(
+      "/:id/mark-published",
+      jsonValidator<MarkPublishedRequest>(parseMarkPublishedBody),
+      (c) => {
+        try {
+          return c.json(markPostPublishedLocally(ctx, c.req.param("id"), c.req.valid("json")), 200);
+        } catch (error) {
+          return handleRouteError(c, error);
+        }
+      },
+    );
+}
+
 export function createPostLifecycleRoutes(ctx: ServerContext) {
   return new Hono()
     .post(
@@ -216,11 +260,7 @@ export function createPostLifecycleRoutes(ctx: ServerContext) {
         }
       },
     )
-    .post(
-      "/:id/publish",
-      jsonValidator<PublishPostRequest, ParsedPublishRequest>(parsePublishBody),
-      (c) => handlePublishPost(ctx, c, c.req.param("id"), c.req.valid("json")),
-    )
+    .route("/", createPostPublishRoutes(ctx))
     .patch("/:id/metrics", jsonValidator<UpdatePostMetricsInput>(buildMetricsInput), (c) => {
       try {
         return c.json(

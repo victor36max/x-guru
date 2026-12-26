@@ -55,7 +55,7 @@ function criticSuccessMessage(bucket: CriticTriageBucket): string {
     return "Logged funny critic exchange.";
   }
   if (bucket === "precise") {
-    return "Sent precise objection to V2 backlog & comment mines.";
+    return "Sent precise objection to V2 backlog & comment mines (0 impact on your 80/day reply cap).";
   }
   return "Logged troll mute (0 impact on your 80/day reply cap). Mute on X and move on.";
 }
@@ -85,6 +85,7 @@ function useCriticMutations(
       onActionDone(bucket);
       void queryClient.invalidateQueries({ queryKey: queryKeys.radarTriage });
       void queryClient.invalidateQueries({ queryKey: queryKeys.radarReplies });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.radarCrm });
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
     },
     onError: (err) => {

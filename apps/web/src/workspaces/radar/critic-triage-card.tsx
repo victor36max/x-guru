@@ -110,7 +110,7 @@ export function CriticTriageCard({ triageItems, publishedPosts }: CriticTriageCa
       )}
       <FormStatusLine
         errorMessage={s.errorMessage}
-        idleMessage="Mutes never spend your 80/day reply cap. Precise critiques feed Studio's V2 backlog."
+        idleMessage="Mutes and V2 backlog critiques never spend your 80/day reply cap."
         savedMessage={s.savedMessage}
       />
       <TriageLogSection triageItems={triageItems} />

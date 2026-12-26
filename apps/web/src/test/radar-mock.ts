@@ -40,7 +40,7 @@ function handleLogReply(body: Record<string, unknown>, state: RadarMockState) {
     createdAt: nowIso,
   };
   state.replies = [entry, ...state.replies];
-  if (bucket !== "mute") {
+  if (bucket !== "mute" && bucket !== "precise") {
     state.replyCount += 1;
   }
   return jsonResponse({ reply: entry, dailyCount: state.replyCount, capStatus: state.capStatus });
@@ -50,7 +50,7 @@ function handleCreatePost(body: Record<string, unknown>, state: RadarMockState) 
   const created: RadarPostDto = {
     id: `post-${String(state.posts.length + 1)}`,
     kind: "quote",
-    status: "published",
+    status: "scratch_24h",
     body: str(body["body"]),
     deliberateOmission:
       typeof body["deliberateOmission"] === "string" ? body["deliberateOmission"] : null,
@@ -60,11 +60,21 @@ function handleCreatePost(body: Record<string, unknown>, state: RadarMockState) 
     likes: 0,
     replies: 0,
     bookmarks: 0,
-    publishedAt: new Date().toISOString(),
+    publishedAt: null,
     auditionEndsAt: null,
   };
   state.posts = [created, ...state.posts];
   return jsonResponse({ post: created });
+}
+
+function handleMarkPublished(url: string, state: RadarMockState) {
+  const postId = decodeURIComponent(url.split("/api/posts/")[1]?.split("/")[0] ?? "");
+  const nowIso = new Date().toISOString();
+  state.posts = state.posts.map((post) =>
+    post.id === postId ? { ...post, status: "published", publishedAt: nowIso } : post,
+  );
+  const updated = state.posts.find((post) => post.id === postId) ?? state.posts[0];
+  return jsonResponse({ post: updated });
 }
 
 function handleCrmMutation(
@@ -109,6 +119,33 @@ function handleCrmMutation(
   return null;
 }
 
+function mockMovingTrainsResponse(opts: RadarMockOpts) {
+  if (opts.failMovingTrainsSync === true) {
+    return jsonResponse({ ok: false, mode: "live", error: "Daily budget exceeded." });
+  }
+  return jsonResponse({
+    ok: true,
+    mode: "live",
+    data: [
+      {
+        id: "9988776655",
+        text: "Our $12 coffee experiment beat paid ads by 4x this morning.",
+        createdAt: new Date(Date.now() - 25 * 60_000).toISOString(),
+        authorId: "u-55",
+        conversationId: "9988776655",
+        ageMinutes: 25,
+        impressions: 4200,
+        likes: 112,
+        replies: 18,
+        reposts: 5,
+        quotes: 4,
+        bookmarks: 9,
+        postUrl: "https://x.com/i/status/9988776655",
+      },
+    ],
+  });
+}
+
 function handleXApiMutation(url: string, body: Record<string, unknown>, opts: RadarMockOpts) {
   if (url.includes("/api/xapi/estimate")) {
     return jsonResponse({
@@ -123,37 +160,20 @@ function handleXApiMutation(url: string, body: Record<string, unknown>, opts: Ra
     });
   }
   if (url.includes("/api/xapi/sync/moving-trains")) {
-    if (opts.failMovingTrainsSync === true) {
-      return jsonResponse({ ok: false, mode: "live", error: "Daily budget exceeded." });
-    }
-    return jsonResponse({
-      ok: true,
-      mode: "live",
-      data: [
-        {
-          id: "9988776655",
-          text: "Our $12 coffee experiment beat paid ads by 4x this morning.",
-          createdAt: new Date(Date.now() - 25 * 60_000).toISOString(),
-          authorId: "u-55",
-          conversationId: "9988776655",
-          ageMinutes: 25,
-          impressions: 4200,
-          likes: 112,
-          replies: 18,
-          reposts: 5,
-          quotes: 4,
-          bookmarks: 9,
-          postUrl: "https://x.com/i/status/9988776655",
-        },
-      ],
-    });
+    return mockMovingTrainsResponse(opts);
   }
   if (url.includes("/api/xapi/sync/replies")) {
     return jsonResponse({
       ok: true,
       mode: "live",
       data: [
-        { id: "rep-x-1", authorId: "777", text: "Wait how did you measure 4x?", createdAt: null },
+        {
+          id: "rep-x-1",
+          authorId: "777",
+          text: "Wait how did you measure 4x?",
+          createdAt: new Date(Date.now() - 25 * 60_000).toISOString(),
+          likes: 3,
+        },
       ],
     });
   }
@@ -194,6 +214,9 @@ function handleMutation(
   if (url.includes("/api/studio/v2/mine")) {
     return jsonResponse({ clusters: [{ id: "v2-1" }] });
   }
+  if (url.includes("/api/posts/") && url.includes("/mark-published")) {
+    return handleMarkPublished(url, state);
+  }
   if (url.includes("/api/posts")) {
     return handleCreatePost(body, state);
   }
@@ -219,7 +242,7 @@ function handleGetRequest(url: string, state: RadarMockState, opts: RadarMockOpt
     return jsonResponse({ items: state.replies.filter((r) => r.criticTriageBucket !== null) });
   }
   if (url.includes("/api/posts")) {
-    return jsonResponse({ posts: state.posts });
+    return jsonResponse({ posts: state.posts.filter((p) => p.status === "published") });
   }
   if (url.includes("/api/profile")) {
     return jsonResponse(makeProfileResponse({ xApiEnabled: opts.xApiEnabled === true }));

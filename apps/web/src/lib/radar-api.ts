@@ -1,4 +1,4 @@
-import type { CriticTriageResult } from "@x-guru/core";
+import type { CriticTriageBucket, CriticTriageResult } from "@x-guru/core";
 import { hasAllKeys, requestJson } from "./api-client";
 import type { XApiCallEstimateDto } from "./api-types";
 import type {
@@ -145,12 +145,32 @@ export function fetchPublishedPosts(): Promise<{ readonly posts: readonly RadarP
   return requestJson("/api/posts?status=published", isPostsListRes);
 }
 
+export function normalizeRadarHandle(raw: string): string {
+  return raw.trim().replace(/^@+/u, "");
+}
+
+export function isSentHumanReply(entry: {
+  readonly criticTriageBucket: CriticTriageBucket | null;
+}): boolean {
+  return entry.criticTriageBucket !== "mute" && entry.criticTriageBucket !== "precise";
+}
+
 export function createRadarPost(
   payload: CreateRadarPostPayload,
 ): Promise<{ readonly post: RadarPostDto }> {
   return requestJson("/api/posts", isPostRes, {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+export function markRadarPostPublished(
+  postId: string,
+  options?: { readonly xPostId?: string | null },
+): Promise<{ readonly post: RadarPostDto }> {
+  return requestJson(`/api/posts/${encodeURIComponent(postId)}/mark-published`, isPostRes, {
+    method: "POST",
+    body: JSON.stringify({ xPostId: options?.xPostId ?? null }),
   });
 }
 

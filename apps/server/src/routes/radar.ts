@@ -109,7 +109,9 @@ function getDailyRepliesSummary(ctx: ServerContext, rawDate?: string) {
   const summary = engagement.getDailyReplyCount(date);
   const replies = engagement.listRepliesByDate(date);
   const timestampsMs = replies
-    .filter((entry) => entry.criticTriageBucket !== "mute")
+    .filter(
+      (entry) => entry.criticTriageBucket !== "mute" && entry.criticTriageBucket !== "precise",
+    )
     .map((entry) => Date.parse(entry.repliedAt))
     .filter((ms) => Number.isFinite(ms));
   return {

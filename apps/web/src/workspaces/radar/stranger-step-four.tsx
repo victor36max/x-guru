@@ -8,7 +8,8 @@ import {
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useCallback } from "react";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { useCallback, useMemo } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
@@ -20,33 +21,8 @@ import {
 } from "../../components/ui";
 import { ReplyLinterPanel } from "./reply-linter-panel";
 
-function ScaffoldOptionButton({
-  scaffold,
-  selected,
-  onSelect,
-}: {
-  readonly scaffold: ReplyScaffold;
-  readonly selected: boolean;
-  readonly onSelect: (scaffold: ReplyScaffold) => void;
-}) {
-  const handleClick = useCallback(() => {
-    onSelect(scaffold);
-  }, [onSelect, scaffold]);
-  return (
-    <Button
-      aria-pressed={selected}
-      className={`flex flex-col items-start gap-1 rounded-[6px] border p-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] ${
-        selected
-          ? "border-[#1e5bff] bg-[#eff6ff] text-[#0f172a]"
-          : "border-[#cbd5e1] bg-white text-[#0f172a] hover:border-[#1e5bff]"
-      }`}
-      onClick={handleClick}
-    >
-      <span className="text-[12px] font-bold">{scaffold.name}</span>
-      <span className="text-[11px] leading-[1.35] text-[#475569]">{scaffold.guidance}</span>
-    </Button>
-  );
-}
+const SCAFFOLD_TOGGLE_CLASS =
+  "flex cursor-pointer flex-col items-start gap-1 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 text-left text-[#0f172a] transition-colors duration-150 hover:border-[#1e5bff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] active:bg-[#e2e8f0] data-pressed:border-[#1e5bff] data-pressed:bg-[#eff6ff] data-pressed:active:bg-[#dbeafe]";
 
 export interface StrangerStepFourProps {
   readonly step4Unlocked: boolean;
@@ -70,6 +46,42 @@ export interface StrangerStepFourProps {
   readonly onFrictionChange: (c: boolean | "indeterminate") => void;
   readonly onInsertQuestion: (q: string) => void;
   readonly onCopyReply: () => void;
+}
+
+function ScaffoldToggleGroup({
+  selectedScaffold,
+  onSelectScaffold,
+}: {
+  readonly selectedScaffold: ReplyScaffoldId;
+  readonly onSelectScaffold: (s: ReplyScaffold) => void;
+}) {
+  const selectedValues = useMemo<ReplyScaffoldId[]>(() => [selectedScaffold], [selectedScaffold]);
+  const handleScaffoldChange = useCallback(
+    (next: readonly ReplyScaffoldId[]) => {
+      const id = next.at(0);
+      const found = id === undefined ? undefined : REPLY_SCAFFOLDS.find((item) => item.id === id);
+      if (found !== undefined) {
+        onSelectScaffold(found);
+      }
+    },
+    [onSelectScaffold],
+  );
+  return (
+    <ToggleGroup<ReplyScaffoldId>
+      aria-label="5 standalone reply scaffolds"
+      className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+      deselectable={false}
+      onValueChange={handleScaffoldChange}
+      value={selectedValues}
+    >
+      {REPLY_SCAFFOLDS.map((scaffold) => (
+        <Toggle key={scaffold.id} className={SCAFFOLD_TOGGLE_CLASS} value={scaffold.id}>
+          <span className="text-[12px] font-bold">{scaffold.name}</span>
+          <span className="text-[11px] leading-[1.35] text-[#475569]">{scaffold.guidance}</span>
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
 }
 
 function StepFourHeader(p: {
@@ -98,19 +110,10 @@ function StepFourHeader(p: {
           Locked until you check Step 2 (Read to the end) and Step 3 (Follow first).
         </p>
       )}
-      <div
-        aria-label="5 standalone reply scaffolds"
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        {REPLY_SCAFFOLDS.map((scaffold) => (
-          <ScaffoldOptionButton
-            key={scaffold.id}
-            onSelect={p.onSelectScaffold}
-            scaffold={scaffold}
-            selected={p.selectedScaffold === scaffold.id}
-          />
-        ))}
-      </div>
+      <ScaffoldToggleGroup
+        onSelectScaffold={p.onSelectScaffold}
+        selectedScaffold={p.selectedScaffold}
+      />
       {p.activeScaffoldMeta === undefined ? null : (
         <p className="rounded-[4px] border border-[#cbd5e1] bg-white px-3 py-2 text-[12px] text-[#475569]">
           <span className="font-bold text-[#0f172a]">{p.activeScaffoldMeta.name} example: </span>
@@ -175,15 +178,24 @@ function StepFourActions(p: {
       >
         Copy Reply
       </Button>
-      <a
-        aria-disabled={!p.step4Unlocked}
-        className={`${BTN_PORCELAIN_SECONDARY} ${p.step4Unlocked ? "" : "pointer-events-none opacity-45"}`}
-        href={p.replyIntentUrl}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        Open Reply in X
-      </a>
+      {p.step4Unlocked ? (
+        <a
+          className={BTN_PORCELAIN_SECONDARY}
+          href={p.replyIntentUrl}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          Open Reply in X
+        </a>
+      ) : (
+        <span
+          aria-disabled="true"
+          className={`${BTN_PORCELAIN_SECONDARY} pointer-events-none opacity-45`}
+          tabIndex={-1}
+        >
+          Open Reply in X
+        </span>
+      )}
     </div>
   );
 }

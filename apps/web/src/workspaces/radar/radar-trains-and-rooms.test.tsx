@@ -19,6 +19,13 @@ async function runQuoteCoachChecks() {
     within(coach).getByLabelText("Source X Post URL"),
     "https://x.com/founder/status/1234567890",
   );
+  setFieldValue(within(coach).getByLabelText("Source Post Age (minutes)"), "");
+  expect(screen.getByTestId("train-status-badge").textContent).toContain("Station");
+  fireEvent.click(within(coach).getByRole("button", { name: "Run 6-Point Preflight" }));
+  expect(
+    await within(coach).findByText(/source post age in minutes before running checks/iu),
+  ).toBeTruthy();
+
   setFieldValue(within(coach).getByLabelText("Source Post Age (minutes)"), "420");
   expect(screen.getByTestId("train-status-badge").textContent).toContain("Station");
 
@@ -41,7 +48,7 @@ async function runQuoteCoachChecks() {
 
   fireEvent.click(within(coach).getByRole("button", { name: "Copy Quote" }));
   fireEvent.click(within(coach).getByRole("button", { name: "Save to Tracker" }));
-  expect(await within(coach).findByText(/Saved quote/iu)).toBeTruthy();
+  expect(await within(coach).findByText(/Saved published quote/iu)).toBeTruthy();
 }
 
 async function runFirstTwentyAndSelfQuoteChecks() {
@@ -50,6 +57,15 @@ async function runFirstTwentyAndSelfQuoteChecks() {
   setFieldValue(within(tracker).getByLabelText("Your Human Reply"), "Thanks!");
   fireEvent.click(within(tracker).getByRole("button", { name: /Log Human Reply/iu }));
   expect(await within(tracker).findByText(/Rewrite receptionist/iu)).toBeTruthy();
+
+  setFieldValue(
+    within(tracker).getByLabelText("Your Human Reply"),
+    "This truly is a testament to transformative game-changer synergies—let's delve deeper!",
+  );
+  fireEvent.click(within(tracker).getByRole("button", { name: /Log Human Reply/iu }));
+  expect(
+    await within(tracker).findByText(/Rewrite receptionist or generic AI-slop/iu),
+  ).toBeTruthy();
 
   setFieldValue(
     within(tracker).getByLabelText("Your Human Reply"),
@@ -63,7 +79,9 @@ async function runFirstTwentyAndSelfQuoteChecks() {
   expect(screen.getByTestId("first-20-count").textContent).toContain("1 / 20");
 
   const selfQuote = screen.getByTestId("next-day-self-quote-card");
+  expect(selfQuote.textContent).not.toContain("Old quote from two days ago");
   const draftButtons = within(selfQuote).getAllByRole("button", { name: "Draft Self-Quote" });
+  expect(draftButtons).toHaveLength(1);
   fireEvent.click(draftButtons[0]!);
   fireEvent.click(within(selfQuote).getByRole("button", { name: "Copy Self-Quote" }));
   expect(await within(selfQuote).findByText(/Copied next-day self-quote text/iu)).toBeTruthy();
@@ -73,6 +91,9 @@ async function runStrangerRoomsFlow() {
   fireEvent.click(screen.getByRole("tab", { name: /Stranger Rooms/iu }));
   const flow = screen.getByTestId("stranger-room-flow");
   expect(within(flow).getByTestId("step4-locked-hint")).toBeTruthy();
+  const lockedLink = within(flow).getByText("Open Reply in X");
+  expect(lockedLink.getAttribute("href")).toBeNull();
+  expect(lockedLink.getAttribute("tabindex")).toBe("-1");
 
   const responders = screen.getByTestId("unanswered-responders-card");
   setFieldValue(within(responders).getByLabelText("Responder @Handle"), "@maker_jane");

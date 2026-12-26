@@ -12,6 +12,12 @@ import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { useCallback, useMemo } from "react";
 import { BTN_PORCELAIN_SECONDARY, CheckboxField } from "../../components/ui";
 
+export function checkHumanReplyQuality(body: string, parentPostText?: string) {
+  const lint = lintReply(body);
+  const slop = detectAiSlop(body, { parentPostText });
+  return { lint, slop, clean: lint.passed && !slop.isSlop };
+}
+
 export interface ReplyLinterPanelProps {
   readonly text: string;
   readonly parentPostText?: string;

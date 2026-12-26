@@ -1,20 +1,13 @@
-import { type ReplyCapStatus, type ReplyPaceEvaluation, lintReply } from "@x-guru/core";
+import type { ReplyCapStatus, ReplyPaceEvaluation } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Input } from "@ui-sdk/react/input";
-import { Textarea } from "@ui-sdk/react/textarea";
 import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
-  CheckboxField,
   ENAMEL_CARD,
-  FIELD_LABEL_PORCELAIN,
   FormStatusLine,
   PORCELAIN_CARD,
-  PORCELAIN_INPUT,
-  PORCELAIN_TEXTAREA,
 } from "../../components/ui";
 import {
   type ReplyLogEntryDto,
@@ -23,7 +16,8 @@ import {
   logHumanReply,
   queryKeys,
 } from "../../lib";
-import { ReplyLinterPanel } from "./reply-linter-panel";
+import { FirstTwentyHeader, FirstTwentyInputs } from "./first-twenty-header";
+import { ReplyLinterPanel, checkHumanReplyQuality } from "./reply-linter-panel";
 
 export interface FirstTwentyTrackerProps {
   readonly replies: readonly ReplyLogEntryDto[];
@@ -47,9 +41,9 @@ function submitFirstTwentyReply(
     setError("Enter the replier's @handle and your human reply.");
     return;
   }
-  const lint = lintReply(body);
-  if (!lint.passed) {
-    setError("Rewrite receptionist or generic slop replies before logging.");
+  const check = checkHumanReplyQuality(body);
+  if (!check.clean) {
+    setError("Rewrite receptionist or generic AI-slop replies before logging.");
     return;
   }
   if (capStatus === "friction" && !frictionConfirmed) {
@@ -61,7 +55,7 @@ function submitFirstTwentyReply(
     replyBody: body,
     isMutual,
     isMovingTrain: true,
-    scaffoldUsed: lint.detectedScaffold,
+    scaffoldUsed: check.lint.detectedScaffold,
   });
 }
 
@@ -172,65 +166,6 @@ function useFirstTwentyController(capStatus: ReplyCapStatus) {
   };
 }
 
-function FirstTwentyInputs({ s }: { readonly s: ReturnType<typeof useFirstTwentyController> }) {
-  return (
-    <>
-      <Field className="space-y-1">
-        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Responder @Handle</FieldLabel>
-        <Input
-          className={PORCELAIN_INPUT}
-          onValueChange={s.setTargetHandle}
-          placeholder="@builder"
-          value={s.state.targetHandle}
-        />
-      </Field>
-      <Field className="space-y-1">
-        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Your Human Reply</FieldLabel>
-        <Textarea
-          className={PORCELAIN_TEXTAREA}
-          onValueChange={s.setReplyBody}
-          placeholder='Answer with a short follow-up question ("Why?", "What happened then?")...'
-          rows={2}
-          value={s.state.replyBody}
-        />
-      </Field>
-      <CheckboxField
-        checked={s.state.isMutual}
-        description="Mutual replies weigh 4x (20 vs 5 in X's published score)."
-        label="Mutual follower (4x priority)"
-        onCheckedChange={s.onMutualChange}
-      />
-    </>
-  );
-}
-
-function FirstTwentyHeader({ replyCount }: { readonly replyCount: number }) {
-  return (
-    <>
-      <div className="flex items-baseline justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] font-bold text-[#f8fafc]">First-20-Replies Live Tracker</h3>
-          <p className="text-[12px] text-[#94a3b8]">
-            Stay for the argument — the first 20 responders under your quote are why you did it.
-          </p>
-        </div>
-        <span
-          className="tnum shrink-0 whitespace-nowrap text-[20px] font-bold text-[#f8fafc]"
-          data-testid="first-20-count"
-        >
-          {String(replyCount)} / 20
-        </span>
-      </div>
-      <progress
-        aria-label="First 20 replies progress"
-        className="h-2.5 w-full overflow-hidden rounded-full accent-[#22b14c]"
-        max={20}
-        value={Math.min(20, replyCount)}
-      />
-    </>
-  );
-}
-
 function FirstTwentyActions({
   isPending,
   replyBody,
@@ -272,7 +207,14 @@ export function FirstTwentyTracker(p: FirstTwentyTrackerProps) {
     >
       <FirstTwentyHeader replyCount={replyCount} />
       <form className={`${PORCELAIN_CARD} space-y-3 p-3.5`} onSubmit={s.onSubmit}>
-        <FirstTwentyInputs s={s} />
+        <FirstTwentyInputs
+          isMutual={s.state.isMutual}
+          onMutualChange={s.onMutualChange}
+          onReplyBodyChange={s.setReplyBody}
+          onTargetHandleChange={s.setTargetHandle}
+          replyBody={s.state.replyBody}
+          targetHandle={s.state.targetHandle}
+        />
         <ReplyLinterPanel
           capStatus={p.capStatus}
           dailyReplyCount={p.dailyReplyCount}

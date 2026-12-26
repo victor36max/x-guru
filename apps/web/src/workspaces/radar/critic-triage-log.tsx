@@ -2,6 +2,7 @@ import type { CriticTriageBucket, CriticTriageResult } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
 import { useCallback, useMemo, useState } from "react";
 import {
   BTN_DANGER_PORCELAIN,
@@ -40,32 +41,8 @@ export function bucketTitle(bucket: CriticTriageBucket): string {
   return "Troll -> Mute (0 cap cost)";
 }
 
-function FilterChip({
-  filter,
-  active,
-  onSelect,
-}: {
-  readonly filter: { readonly id: TriageFilter; readonly label: string };
-  readonly active: boolean;
-  readonly onSelect: (id: TriageFilter) => void;
-}) {
-  const handleClick = useCallback(() => {
-    onSelect(filter.id);
-  }, [filter.id, onSelect]);
-  return (
-    <Button
-      aria-pressed={active}
-      className={`rounded-[4px] border px-2.5 py-1 text-[11px] font-semibold transition-colors duration-150 ${
-        active
-          ? "border-[#1e5bff] bg-[#1e5bff] text-white"
-          : "border-[#cbd5e1] bg-white text-[#0f172a] hover:border-[#1e5bff]"
-      }`}
-      onClick={handleClick}
-    >
-      {filter.label}
-    </Button>
-  );
-}
+const FILTER_CHIP_CLASS =
+  "cursor-pointer rounded-[4px] border border-[#cbd5e1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0f172a] transition-colors duration-150 hover:border-[#1e5bff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] active:bg-[#e2e8f0] data-pressed:border-[#1e5bff] data-pressed:bg-[#1e5bff] data-pressed:text-white data-pressed:active:bg-[#1548cc]";
 
 function FunnyReplyBox(p: {
   readonly funnyReplyDraft: string;
@@ -109,6 +86,34 @@ function FunnyReplyBox(p: {
   );
 }
 
+function VerdictActionRow(p: {
+  readonly showFunnyBox: boolean;
+  readonly isPending: boolean;
+  readonly onOverrideFunny: () => void;
+  readonly onApplyPrecise: () => void;
+  readonly onApplyMute: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {p.showFunnyBox ? null : (
+        <Button
+          className={BTN_PORCELAIN_SECONDARY}
+          disabled={p.isPending}
+          onClick={p.onOverrideFunny}
+        >
+          Override: Answer as Funny
+        </Button>
+      )}
+      <Button className={BTN_PRIMARY} disabled={p.isPending} onClick={p.onApplyPrecise}>
+        Send Precise Objection to V2 Backlog
+      </Button>
+      <Button className={BTN_DANGER_PORCELAIN} disabled={p.isPending} onClick={p.onApplyMute}>
+        Log Mute (Troll)
+      </Button>
+    </div>
+  );
+}
+
 export function CriticVerdictBox(p: {
   readonly verdict: CriticTriageResult;
   readonly funnyReplyDraft: string;
@@ -119,6 +124,11 @@ export function CriticVerdictBox(p: {
   readonly onApplyPrecise: () => void;
   readonly onApplyMute: () => void;
 }) {
+  const [overrideFunny, setOverrideFunny] = useState(false);
+  const handleOverrideFunny = useCallback(() => {
+    setOverrideFunny(true);
+  }, []);
+  const showFunnyBox = p.verdict.bucket === "funny" || overrideFunny;
   return (
     <div
       className={`space-y-3 rounded-[6px] border p-3.5 ${bucketStyle(p.verdict.bucket)}`}
@@ -128,7 +138,7 @@ export function CriticVerdictBox(p: {
         <span className="text-[13px] font-bold">{bucketTitle(p.verdict.bucket)}</span>
         <span className="text-[12px] font-medium">{p.verdict.guidance}</span>
       </div>
-      {p.verdict.bucket === "funny" ? (
+      {showFunnyBox ? (
         <FunnyReplyBox
           funnyReplyDraft={p.funnyReplyDraft}
           isPending={p.isPending}
@@ -137,14 +147,13 @@ export function CriticVerdictBox(p: {
           onFunnyReplyChange={p.onFunnyReplyChange}
         />
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button className={BTN_PRIMARY} disabled={p.isPending} onClick={p.onApplyPrecise}>
-          Send Precise Objection to V2 Backlog
-        </Button>
-        <Button className={BTN_DANGER_PORCELAIN} disabled={p.isPending} onClick={p.onApplyMute}>
-          Log Mute (Troll)
-        </Button>
-      </div>
+      <VerdictActionRow
+        isPending={p.isPending}
+        onApplyMute={p.onApplyMute}
+        onApplyPrecise={p.onApplyPrecise}
+        onOverrideFunny={handleOverrideFunny}
+        showFunnyBox={showFunnyBox}
+      />
     </div>
   );
 }
@@ -167,6 +176,40 @@ function TriageLogRow({ item }: { readonly item: ReplyLogEntryDto }) {
   );
 }
 
+function TriageFilterToggleGroup({
+  filter,
+  onSelect,
+}: {
+  readonly filter: TriageFilter;
+  readonly onSelect: (next: TriageFilter) => void;
+}) {
+  const filterValue = useMemo<TriageFilter[]>(() => [filter], [filter]);
+  const handleFilterChange = useCallback(
+    (next: readonly TriageFilter[]) => {
+      const selected = next.at(0);
+      if (selected !== undefined) {
+        onSelect(selected);
+      }
+    },
+    [onSelect],
+  );
+  return (
+    <ToggleGroup<TriageFilter>
+      aria-label="Filter critic triage log"
+      className="flex flex-wrap gap-1.5"
+      deselectable={false}
+      onValueChange={handleFilterChange}
+      value={filterValue}
+    >
+      {TRIAGE_FILTERS.map((item) => (
+        <Toggle key={item.id} className={FILTER_CHIP_CLASS} value={item.id}>
+          {item.label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
+
 export function TriageLogSection({
   triageItems,
 }: {
@@ -186,16 +229,7 @@ export function TriageLogSection({
         <h3 className="text-[12px] font-bold tracking-[0.03em] text-[#0f172a] uppercase">
           Recent Triage Log ({String(visibleItems.length)})
         </h3>
-        <div className="flex flex-wrap gap-1.5">
-          {TRIAGE_FILTERS.map((item) => (
-            <FilterChip
-              key={item.id}
-              active={filter === item.id}
-              filter={item}
-              onSelect={setFilter}
-            />
-          ))}
-        </div>
+        <TriageFilterToggleGroup filter={filter} onSelect={setFilter} />
       </div>
       {visibleItems.length === 0 ? (
         <p className="rounded-[6px] border border-[#cbd5e1] bg-white p-3 text-[12px] text-[#475569]">

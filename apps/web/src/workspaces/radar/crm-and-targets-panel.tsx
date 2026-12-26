@@ -6,6 +6,7 @@ import {
   type AudienceCrmContactDto,
   type ReplyLogEntryDto,
   copyWithCallback,
+  isSentHumanReply,
   queryKeys,
   recordZeroPitchDm,
 } from "../../lib";
@@ -28,7 +29,7 @@ export function countWeeklyZeroPitchDms(
 ): number {
   let count = 0;
   for (const contact of contacts) {
-    if (contact.lastZeroPitchDmAt !== null) {
+    if (contact.interactionsCount >= 2 && contact.lastZeroPitchDmAt !== null) {
       const dmMs = Date.parse(contact.lastZeroPitchDmAt);
       if (!Number.isNaN(dmMs) && nowMs - dmMs <= SEVEN_DAYS_MS) {
         count += 1;
@@ -198,8 +199,8 @@ function useAudienceCrmController(
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const contactsPool = allContacts.length > 0 ? allContacts : regulars;
   const weeklyRegularsDone = useMemo(
-    () => countWeeklyZeroPitchDms(contactsPool, nowMs),
-    [contactsPool, nowMs],
+    () => countWeeklyZeroPitchDms(regulars, nowMs),
+    [nowMs, regulars],
   );
   const dmMutation = useZeroPitchDmMutation(setSavedMessage, setErrorMessage);
   const onToggleAll = useCallback(() => {
@@ -277,7 +278,7 @@ export function CrmAndTargetsPanel(p: CrmAndTargetsPanelProps) {
   const repliedHandleSet = useMemo(() => {
     const handles = new Set<string>();
     for (const reply of p.repliesToday) {
-      if (reply.criticTriageBucket !== "mute") {
+      if (isSentHumanReply(reply)) {
         handles.add(reply.targetHandle.toLowerCase());
       }
     }

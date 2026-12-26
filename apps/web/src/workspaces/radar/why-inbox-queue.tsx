@@ -21,20 +21,21 @@ function IncomingCommentRow({
   readonly scored: ScoredReplyCandidate;
   readonly onReply: (item: IncomingCommentItem) => void;
 }) {
+  const isMutual = scored.isMutual;
   const handleSelect = useCallback(() => {
-    onReply(item);
-  }, [item, onReply]);
+    onReply({ ...item, isMutual });
+  }, [isMutual, item, onReply]);
 
   return (
     <li
       className={`flex flex-wrap items-start justify-between gap-2 rounded-[6px] border p-3 ${
-        item.isMutual ? "border-[#1e5bff] bg-[#eff6ff]" : "border-[#cbd5e1] bg-white"
+        isMutual ? "border-[#1e5bff] bg-[#eff6ff]" : "border-[#cbd5e1] bg-white"
       }`}
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[13px] font-bold text-[#0f172a]">@{item.handle}</span>
-          {item.isMutual ? (
+          {isMutual ? (
             <span
               className="rounded-full border border-[#1e5bff] bg-[#1e5bff] px-2 py-0.5 text-[10px] font-bold text-white"
               data-testid="mutual-priority-badge"

@@ -143,7 +143,7 @@ export interface XApiReplySnapshotDto {
   readonly id: string;
   readonly text: string;
   readonly authorId: string | null;
-  readonly createdAt: string;
+  readonly createdAt: string | null;
   readonly likes: number;
 }
 

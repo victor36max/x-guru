@@ -111,7 +111,7 @@ function AuditionTile({
       <p className="tnum mt-1 text-[22px] font-bold leading-[1.15] text-[#f8fafc]">
         {activeAudition === undefined ? "Standby" : formatCountdownMs(remainingMs)}
       </p>
-      <p className="mt-1 truncate text-[12px] text-[#94a3b8]">
+      <p className="tnum mt-1 truncate text-[12px] text-[#94a3b8]">
         {activeAudition === undefined
           ? "No original post <2h old right now"
           : `${String(activeAudition.views)}/200 views · stay & answer replies`}

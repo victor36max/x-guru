@@ -19,11 +19,17 @@ interface SelfQuoteCandidate {
   readonly inWindow: boolean;
 }
 
+interface SelfQuoteWindowResult {
+  readonly candidates: readonly SelfQuoteCandidate[];
+  readonly upcomingCount: number;
+}
+
 function findNextDaySelfQuoteCandidates(
   posts: readonly RadarPostDto[],
   nowMs: number,
-): readonly SelfQuoteCandidate[] {
+): SelfQuoteWindowResult {
   const candidates: SelfQuoteCandidate[] = [];
+  let upcomingCount = 0;
   for (const post of posts) {
     if (post.publishedAt === null) {
       continue;
@@ -33,15 +39,16 @@ function findNextDaySelfQuoteCandidates(
       continue;
     }
     const hoursOld = Math.max(0, (nowMs - publishedMs) / 3_600_000);
-    if (post.kind === "quote" || (hoursOld >= SELF_QUOTE_MIN_HOURS && hoursOld <= 36)) {
-      candidates.push({
-        post,
-        hoursOld,
-        inWindow: hoursOld >= SELF_QUOTE_MIN_HOURS && hoursOld <= SELF_QUOTE_MAX_HOURS,
-      });
+    if (hoursOld >= SELF_QUOTE_MIN_HOURS && hoursOld <= SELF_QUOTE_MAX_HOURS) {
+      candidates.push({ post, hoursOld, inWindow: true });
+    } else if (hoursOld < SELF_QUOTE_MIN_HOURS && post.kind === "quote") {
+      upcomingCount += 1;
     }
   }
-  return candidates.toSorted((a, b) => Number(b.inWindow) - Number(a.inWindow)).slice(0, 5);
+  return {
+    candidates: candidates.toSorted((a, b) => b.post.views - a.post.views).slice(0, 5),
+    upcomingCount,
+  };
 }
 
 function SelfQuoteRow({
@@ -139,18 +146,21 @@ function SelfQuoteDraftEditor({
 
 function SelfQuoteCandidateList({
   candidates,
+  upcomingCount,
   leftOutDraft,
   onUsePost,
 }: {
   readonly candidates: readonly SelfQuoteCandidate[];
+  readonly upcomingCount: number;
   readonly leftOutDraft: string;
   readonly onUsePost: (post: RadarPostDto, text: string) => void;
 }) {
   if (candidates.length === 0) {
     return (
       <p className="rounded-[6px] border border-[#cbd5e1] bg-white p-3 text-[12px] text-[#475569]">
-        No published posts in the 18–24h window yet. Save a quote on the left with your &ldquo;thing
-        you left out&rdquo; note so it surfaces here tomorrow.
+        {upcomingCount > 0
+          ? `No published posts in the 18–24h window right now. ${String(upcomingCount)} saved quote${upcomingCount === 1 ? "" : "s"} queued for tomorrow's 18–24h self-quote window.`
+          : 'No published posts in the 18–24h window yet. Save a quote on the left with your "thing you left out" note so it surfaces here tomorrow.'}
       </p>
     );
   }
@@ -209,7 +219,7 @@ export function NextDaySelfQuoteCard({
   leftOutDraft,
   nowMs,
 }: NextDaySelfQuoteProps) {
-  const candidates = useMemo(
+  const { candidates, upcomingCount } = useMemo(
     () => findNextDaySelfQuoteCandidates(publishedPosts, nowMs),
     [nowMs, publishedPosts],
   );
@@ -234,6 +244,7 @@ export function NextDaySelfQuoteCard({
         candidates={candidates}
         leftOutDraft={leftOutDraft}
         onUsePost={s.handleUsePost}
+        upcomingCount={upcomingCount}
       />
       <SelfQuoteDraftEditor
         draft={s.selfQuoteDraft}

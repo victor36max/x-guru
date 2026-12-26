@@ -22,6 +22,17 @@ export interface IncomingCommentItem {
   readonly ageMinutes: number;
 }
 
+function computeReplyAgeMinutes(createdAt: string | null, nowMs: number): number {
+  if (createdAt === null || createdAt.trim().length === 0) {
+    return 0;
+  }
+  const parsedMs = Date.parse(createdAt);
+  if (Number.isNaN(parsedMs)) {
+    return 0;
+  }
+  return Math.max(0, Math.round((nowMs - parsedMs) / 60_000));
+}
+
 function useXApiRepliesSync(
   cleanConvId: string,
   onLoadedReplies: (items: readonly IncomingCommentItem[]) => void,
@@ -49,6 +60,7 @@ function useXApiRepliesSync(
         setSyncError(res.error ?? "Reply sync blocked.");
         return;
       }
+      const syncedAtMs = Date.now();
       const fetched = (res.data ?? []).map((reply, idx) => ({
         id: reply.id,
         handle: reply.authorId === null ? `replier_${String(idx + 1)}` : `user_${reply.authorId}`,
@@ -56,7 +68,7 @@ function useXApiRepliesSync(
         isMutual: false,
         askedQuestion: reply.text.includes("?"),
         xPostId: reply.id,
-        ageMinutes: 10,
+        ageMinutes: computeReplyAgeMinutes(reply.createdAt, syncedAtMs),
       }));
       onLoadedReplies(fetched);
       setSyncError(null);
@@ -119,7 +131,7 @@ function SyncBarControls(p: {
           Post URL or Conversation ID (Manual Sync)
         </FieldLabel>
         <Input
-          className="w-full rounded-[6px] border border-[#36497a] bg-[#080e24] px-3 py-2 text-[13px] text-[#f8fafc] placeholder:text-[#94a3b8] focus-visible:border-[#1e5bff]"
+          className="w-full rounded-[6px] border border-[#36497a] bg-[#080e24] px-3 py-2 text-[13px] text-[#f8fafc] placeholder:text-[#94a3b8] focus-visible:border-[#1e5bff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
           onValueChange={p.onConversationIdChange}
           placeholder="e.g. 2134111191274328459"
           value={p.conversationId}

@@ -2,6 +2,7 @@ import {
   type ReplyCapStatus,
   type ReplyScaffold,
   type ReplyScaffoldId,
+  detectAiSlop,
   lintReply,
 } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -48,8 +49,11 @@ function validateStrangerSubmit(
   if (trimmed.length === 0) {
     return "Write one specific question or standalone reply before logging.";
   }
-  if (!lintReply(trimmed).passed) {
-    return 'Fix flagged generic slop or receptionist reply ("great post, bro" / "Thanks!") before logging.';
+  if (
+    !lintReply(trimmed).passed ||
+    detectAiSlop(trimmed, { parentPostText: flow.readSummary }).isSlop
+  ) {
+    return 'Fix flagged generic slop, AI-slop, or receptionist reply ("great post, bro" / "Thanks!") before logging.';
   }
   if (capStatus === "friction" && !flow.frictionConfirmed) {
     return "Confirm the 80/day cap notice before logging another reply.";

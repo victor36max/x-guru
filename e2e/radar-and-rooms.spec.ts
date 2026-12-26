@@ -31,7 +31,10 @@ async function runOfflineMovingTrainChecks(page: Page) {
   await coach.getByRole("button", { name: "Run 6-Point Preflight" }).click();
   await expect(coach.getByTestId("quote-preflight-score")).toContainText("6 / 6");
   await coach.getByRole("button", { name: "Save to Tracker" }).click();
-  await expect(coach.getByText(/Saved quote/u)).toBeVisible();
+  await expect(coach.getByText(/Saved published quote/u)).toBeVisible();
+  await expect(page.getByTestId("next-day-self-quote-card")).toContainText(
+    /1 saved quote queued for tomorrow/u,
+  );
 
   const tracker = page.getByTestId("first-20-tracker");
   await tracker.getByLabel("Responder @Handle").fill("@alice_dev");
@@ -66,7 +69,7 @@ async function runOfflineStrangerRoomChecks(page: Page) {
 async function runOfflineWhyTriageAndCrmChecks(page: Page) {
   await page.getByRole("tab", { name: /Why\?.*Inbox/u }).click();
   const sprint = page.getByTestId("why-reply-sprint-card");
-  await sprint.getByLabel("Commenter @Handle").fill("@mutual_maya");
+  await sprint.getByLabel("Commenter @Handle").fill("@stranger_sam");
   await sprint.getByLabel("Their Comment").fill("Nice chart, we saw this too.");
   await sprint.getByRole("checkbox", { name: /Mutual follower \(4x priority/u }).click();
   await sprint.getByRole("button", { name: "Add to Priority Queue" }).click();
@@ -76,7 +79,8 @@ async function runOfflineWhyTriageAndCrmChecks(page: Page) {
   const composer = page.getByTestId("why-reply-composer");
   await composer.getByRole("button", { name: "Why?" }).click();
   await composer.getByRole("button", { name: "Log Human Reply" }).click();
-  await expect(composer.getByText(/Logged human reply to @mutual_maya/u)).toBeVisible();
+  await expect(composer.getByText(/Logged human reply to @stranger_sam/u)).toBeVisible();
+  await expect(page.getByTestId("radar-guardrail-bar")).toContainText("3 / 80");
 
   const triage = page.getByTestId("critic-triage-card");
   await triage.getByLabel("Critic @Handle").fill("@precise_reader");
@@ -86,6 +90,7 @@ async function runOfflineWhyTriageAndCrmChecks(page: Page) {
   await triage.getByRole("button", { name: "Classify Critic" }).click();
   await triage.getByRole("button", { name: /Send Precise Objection to V2/u }).click();
   await expect(triage.getByText(/Sent precise objection to V2 backlog/u)).toBeVisible();
+  await expect(page.getByTestId("radar-guardrail-bar")).toContainText("3 / 80");
 
   await triage.getByLabel("Critic @Handle").fill("@troll_01");
   await triage.getByLabel("Critical / Negative Comment").fill("trash");
@@ -93,13 +98,14 @@ async function runOfflineWhyTriageAndCrmChecks(page: Page) {
   await triage.getByRole("button", { name: "Classify Critic" }).click();
   await triage.getByRole("button", { name: "Log Mute (Troll)" }).click();
   await expect(triage.getByText(/0 impact on your 80\/day reply cap/u)).toBeVisible();
+  await expect(page.getByTestId("radar-guardrail-bar")).toContainText("3 / 80");
 
   const crm = page.getByTestId("audience-crm-card");
   await crm.getByLabel("Person @Handle").fill("@regular_sam");
   await crm.getByLabel("What They Are Building").fill("Open-source SQLite explorer");
   await crm.getByRole("button", { name: "Save to Audience CRM" }).click();
   await expect(crm.getByText(/Saved @regular_sam to your Audience CRM/u)).toBeVisible();
-  await crm.getByRole("button", { name: "Show All People" }).click();
+  await expect(crm.getByTestId("audience-crm-list")).toContainText("@stranger_sam");
   await crm.getByRole("button", { name: "Log Zero-Pitch Check-In" }).first().click();
   await expect(crm.getByTestId("weekly-regulars-progress")).toContainText("1 / 3 this week");
 }
@@ -134,27 +140,42 @@ async function runMockedXApiRadarFlow(page: Page, webUrl: string, seenPaths: rea
   expect(seenPaths).toHaveLength(2);
 }
 
+async function runOfflineRadarFlow(page: Page, webUrl: string, seenPaths: readonly string[]) {
+  await page.goto(`${webUrl}/radar`);
+  await expect(page.getByRole("heading", { level: 1, name: "Radar & Rooms" })).toBeVisible();
+  await expect(page.getByTestId("radar-xapi-mode")).toContainText("X API OFF · Local Mode");
+  await expect(page.getByRole("button", { name: /auto-reply|auto-post/iu })).toHaveCount(0);
+
+  await runOfflineMovingTrainChecks(page);
+  await runOfflineStrangerRoomChecks(page);
+  await runOfflineWhyTriageAndCrmChecks(page);
+
+  await page.reload();
+  await expect(page.getByTestId("first-20-count")).toContainText("1 / 20");
+  await expect(page.getByTestId("radar-guardrail-bar")).toContainText("3 / 80");
+  await page.getByRole("tab", { name: /Why\?.*Inbox/u }).click();
+  await expect(page.getByTestId("weekly-regulars-progress")).toContainText("1 / 3 this week");
+  await expect(page.getByTestId("daily-5-targets-card")).toContainText("@regular_sam");
+  expect(seenPaths).toHaveLength(0);
+}
+
 test.describe("Workspace 3 (Radar & Rooms) E2E", () => {
   test("completes Moving-Train, Stranger Rooms, Why? Inbox, Triage & CRM 100% offline", async ({
     page,
+    baseURL,
   }) => {
-    const errors = trackPageErrors(page);
-    await page.goto("/radar");
-    await expect(page.getByRole("heading", { level: 1, name: "Radar & Rooms" })).toBeVisible();
-    await expect(page.getByTestId("radar-xapi-mode")).toContainText("X API OFF · Local Mode");
-    await expect(page.getByRole("button", { name: /auto-reply|auto-post/iu })).toHaveCount(0);
-
-    await runOfflineMovingTrainChecks(page);
-    await runOfflineStrangerRoomChecks(page);
-    await runOfflineWhyTriageAndCrmChecks(page);
-
-    await page.reload();
-    await expect(page.getByTestId("first-20-count")).toContainText("1 / 20");
-    await page.getByRole("tab", { name: /Why\?.*Inbox/u }).click();
-    await expect(page.getByTestId("weekly-regulars-progress")).toContainText("1 / 3 this week");
-    await expect(page.getByTestId("daily-5-targets-card")).toContainText("@regular_sam");
-    expect(errors.consoleErrors).toStrictEqual([]);
-    expect(errors.pageErrors).toStrictEqual([]);
+    if (baseURL === undefined) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+    const stack = await startIsolatedXApiStack(baseURL);
+    try {
+      const errors = trackPageErrors(page);
+      await runOfflineRadarFlow(page, stack.webUrl, stack.seenPaths);
+      expect(errors.consoleErrors).toStrictEqual([]);
+      expect(errors.pageErrors).toStrictEqual([]);
+    } finally {
+      await stack.cleanup();
+    }
   });
 
   test("runs manual X API ON <2h moving-train radar (rejecting >2h stations) and reply sync", async ({

@@ -11,6 +11,7 @@ import {
   fetchRadarReplies,
   formatHandle,
   formatStageLabel,
+  isSentHumanReply,
   queryKeys,
   useLiveEvents,
 } from "../lib";
@@ -122,15 +123,13 @@ function useRadarViewModel(
   const allContacts = q.crmQuery.data?.allContacts ?? regulars;
   const dailyTargetsDone = useMemo(() => {
     const replied = new Set(
-      repliesToday
-        .filter((e) => e.criticTriageBucket !== "mute")
-        .map((e) => e.targetHandle.toLowerCase()),
+      repliesToday.filter((e) => isSentHumanReply(e)).map((e) => e.targetHandle.toLowerCase()),
     );
     return dailyTargets.filter((t) => replied.has(t.handle.toLowerCase())).length;
   }, [dailyTargets, repliesToday]);
   const weeklyRegularsDone = useMemo(
-    () => countWeeklyZeroPitchDms(allContacts, nowMs),
-    [allContacts, nowMs],
+    () => countWeeklyZeroPitchDms(regulars, nowMs),
+    [nowMs, regulars],
   );
   return {
     profile,
@@ -227,7 +226,12 @@ export function RadarWorkspace() {
   const q = useRadarQueries();
   const vm = useRadarViewModel(q, snapshot, nowMs);
   const isInitialLoading = q.repliesQuery.isLoading && q.crmQuery.isLoading;
-  const hasError = q.repliesQuery.isError || q.crmQuery.isError || q.profileQuery.isError;
+  const hasError =
+    q.repliesQuery.isError ||
+    q.crmQuery.isError ||
+    q.profileQuery.isError ||
+    q.triageQuery.isError ||
+    q.postsQuery.isError;
   const subtitle =
     vm.profile === undefined
       ? "Loading Moving-Train Quote Coach, Stranger Rooms, and Audience CRM…"

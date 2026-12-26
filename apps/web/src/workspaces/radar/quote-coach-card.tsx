@@ -13,6 +13,7 @@ import {
   copyWithCallback,
   createRadarPost,
   extractXPostIdFromUrl,
+  markRadarPostPublished,
   queryKeys,
   runQuoteCoach,
 } from "../../lib";
@@ -36,7 +37,7 @@ export interface QuoteCoachCardProps {
   readonly onErrorMessage: (msg: string | null) => void;
 }
 
-function useQuoteCoachMutations(p: QuoteCoachCardProps, parsedAge: number) {
+function useQuoteCoachMutations(p: QuoteCoachCardProps, parsedAge: number | null) {
   const queryClient = useQueryClient();
   const [serverValidation, setServerValidation] = useState<MovingTrainQuoteValidation | null>(null);
   const verifyMutation = useMutation({
@@ -44,8 +45,8 @@ function useQuoteCoachMutations(p: QuoteCoachCardProps, parsedAge: number) {
       runQuoteCoach({
         quoteText: p.form.quoteText,
         quotePostUrl: p.form.sourceUrl.trim() || undefined,
-        sourceAgeMinutes: parsedAge,
-        sourceIsClimbing: p.form.sourceIsClimbing,
+        sourceAgeMinutes: parsedAge ?? 999,
+        sourceIsClimbing: parsedAge !== null && p.form.sourceIsClimbing,
         topic: p.form.topic,
         canStayForFirst20Replies: p.form.canStayForFirst20,
       }),
@@ -63,18 +64,20 @@ function useQuoteCoachMutations(p: QuoteCoachCardProps, parsedAge: number) {
     },
   });
   const saveQuoteMutation = useMutation({
-    mutationFn: () =>
-      createRadarPost({
+    mutationFn: async () => {
+      const created = await createRadarPost({
         kind: "quote",
         body: p.form.quoteText.trim(),
         rawDraft: p.form.sourceText.trim() || p.form.quoteText.trim(),
         deliberateOmission: p.form.leftOutNote.trim() || null,
         quotedXPostId: extractXPostIdFromUrl(p.form.sourceUrl),
-      }),
+      });
+      return markRadarPostPublished(created.post.id);
+    },
     onSuccess: () => {
       p.onErrorMessage(null);
       p.onStatusMessage(
-        'Saved quote & "thing you left out" note to your tracker. Now stay for the first 20 replies!',
+        'Saved published quote & "thing you left out" note to your tracker. It will surface in the 18–24h Self-Quote prompt tomorrow!',
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.publishedPosts });
     },
@@ -115,8 +118,19 @@ function QuoteCoachActions(p: {
   );
 }
 
+function validateVerifyInputs(parsedAge: number | null, quoteText: string): string | null {
+  if (parsedAge === null) {
+    return "Enter a valid positive source post age in minutes before running checks.";
+  }
+  if (quoteText.trim().length === 0) {
+    return "Write your standalone quote sentence before running the 6 checks.";
+  }
+  return null;
+}
+
 function useQuoteCoachHandlers(
   p: QuoteCoachCardProps,
+  parsedAge: number | null,
   setServerValidation: (v: MovingTrainQuoteValidation | null) => void,
   verifyMutate: () => void,
   saveMutate: () => void,
@@ -131,13 +145,14 @@ function useQuoteCoachHandlers(
   const handleVerify = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (p.form.quoteText.trim().length === 0) {
-        p.onErrorMessage("Write your standalone quote sentence before running the 6 checks.");
+      const err = validateVerifyInputs(parsedAge, p.form.quoteText);
+      if (err !== null) {
+        p.onErrorMessage(err);
         return;
       }
       verifyMutate();
     },
-    [p, verifyMutate],
+    [p, parsedAge, verifyMutate],
   );
   const handleCopy = useCallback(() => {
     const text = p.form.quoteText.trim();
@@ -183,25 +198,48 @@ function QuoteCoachHeader({ badge }: { readonly badge: ReturnType<typeof trainBa
   );
 }
 
-function parseAgeMinutes(raw: string): number {
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+function parseAgeMinutes(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
+}
+
+function buildLiveValidation(
+  form: QuoteCoachFormState,
+  parsedAge: number | null,
+): MovingTrainQuoteValidation {
+  const base = validateMovingTrainQuote({
+    sourceAgeMinutes: parsedAge ?? 999,
+    sourceIsClimbing: parsedAge !== null && form.sourceIsClimbing,
+    topic: form.topic,
+    quoteText: form.quoteText,
+    canStayForFirst20Replies: form.canStayForFirst20,
+  });
+  if (parsedAge !== null) {
+    return base;
+  }
+  return {
+    ...base,
+    checks: base.checks.map((check) =>
+      check.key === "stillClimbingUnder2h"
+        ? {
+            key: check.key,
+            label: check.label,
+            passed: false,
+            detail: "Enter a valid positive source post age in minutes (strictly <120m).",
+          }
+        : check,
+    ),
+  };
 }
 
 export function QuoteCoachCard(p: QuoteCoachCardProps) {
   const parsedAge = parseAgeMinutes(p.form.sourceAgeMinutes);
   const mut = useQuoteCoachMutations(p, parsedAge);
-  const liveValidation = useMemo(
-    () =>
-      validateMovingTrainQuote({
-        sourceAgeMinutes: parsedAge,
-        sourceIsClimbing: p.form.sourceIsClimbing,
-        topic: p.form.topic,
-        quoteText: p.form.quoteText,
-        canStayForFirst20Replies: p.form.canStayForFirst20,
-      }),
-    [p.form.canStayForFirst20, p.form.quoteText, p.form.sourceIsClimbing, p.form.topic, parsedAge],
-  );
+  const liveValidation = useMemo(() => buildLiveValidation(p.form, parsedAge), [p.form, parsedAge]);
   const activeValidation = mut.serverValidation ?? liveValidation;
   const quoteIntentUrl = useMemo(
     () => buildClientPostIntentUrl(p.form.quoteText, p.form.sourceUrl),
@@ -209,6 +247,7 @@ export function QuoteCoachCard(p: QuoteCoachCardProps) {
   );
   const h = useQuoteCoachHandlers(
     p,
+    parsedAge,
     mut.setServerValidation,
     mut.verifyMutation.mutate,
     mut.saveQuoteMutation.mutate,

@@ -61,6 +61,20 @@ export function makeDefaultContacts(): AudienceCrmContactDto[] {
       createdAt: "2026-12-21T09:00:00.000Z",
       updatedAt: "2026-12-25T09:00:00.000Z",
     },
+    {
+      id: "crm-3",
+      handle: "user_777",
+      displayName: "Synced Mutual",
+      isMutual: true,
+      isDailyReplyTarget: false,
+      topicPillarId: null,
+      interactionsCount: 1,
+      buildingWhatNotes: "Building local benchmarks",
+      lastInteractionAt: "2026-12-26T08:00:00.000Z",
+      lastZeroPitchDmAt: null,
+      createdAt: "2026-12-21T09:00:00.000Z",
+      updatedAt: "2026-12-26T08:00:00.000Z",
+    },
   ];
 }
 
@@ -79,6 +93,21 @@ export function makeDefaultPosts(nowMs: number): RadarPostDto[] {
       replies: 9,
       bookmarks: 4,
       publishedAt: new Date(nowMs - 20 * 3_600_000).toISOString(),
+      auditionEndsAt: null,
+    },
+    {
+      id: "post-48h-old",
+      kind: "quote",
+      status: "published",
+      body: "Old quote from two days ago that should stay outside the 18-24h window.",
+      deliberateOmission: "Old omission",
+      quotedXPostId: null,
+      xPostId: null,
+      views: 900,
+      likes: 30,
+      replies: 5,
+      bookmarks: 2,
+      publishedAt: new Date(nowMs - 48 * 3_600_000).toISOString(),
       auditionEndsAt: null,
     },
   ];

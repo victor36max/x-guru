@@ -52,6 +52,17 @@ describe("Radar replies & critic triage (/api/radar)", () => {
     await expect(
       (await app.request(jsonReq("/api/radar/replies/log", "POST", replyBody))).json(),
     ).resolves.toMatchObject({ dailyCount: 1, capStatus: "ok" });
+    await expect(
+      (
+        await app.request(
+          jsonReq("/api/radar/replies/log", "POST", {
+            targetHandle: "@precise_critic",
+            replyBody: "[V2 Backlog] Missing Germany.",
+            criticTriageBucket: "precise",
+          }),
+        )
+      ).json(),
+    ).resolves.toMatchObject({ dailyCount: 1, capStatus: "ok", crmContact: null });
     await expect((await app.request("/api/radar/replies")).json()).resolves.toMatchObject({
       count: 1,
       capStatus: "ok",
@@ -96,6 +107,26 @@ describe("Radar quote coach & Audience CRM (/api/radar)", () => {
     expect((await app.request("/api/radar/crm/max/zero-pitch-dm", { method: "POST" })).status).toBe(
       200,
     );
+    const createdQuoteId = await readEntityId(
+      await app.request(
+        jsonReq("/api/posts", "POST", {
+          kind: "quote",
+          body: "No, SQLite handles 10K reads/s.",
+          deliberateOmission: "WAL mode needs single-writer discipline.",
+        }),
+      ),
+      "post",
+    );
+    await expect(
+      (
+        await app.request(jsonReq(`/api/posts/${createdQuoteId}/mark-published`, "POST", {}))
+      ).json(),
+    ).resolves.toMatchObject({
+      post: { id: createdQuoteId, status: "published", kind: "quote" },
+    });
+    expect(
+      (await app.request("/api/posts/missing-id/mark-published", { method: "POST" })).status,
+    ).toBe(404);
   });
 });
 

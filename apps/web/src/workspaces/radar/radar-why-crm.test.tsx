@@ -43,6 +43,34 @@ async function runWhyInboxQueueAndComposer() {
   expect(await within(composer).findByText(/Logged human reply to @maya_ships/iu)).toBeTruthy();
 }
 
+async function runCriticOverrideAndMuteChecks(triage: HTMLElement) {
+  setFieldValue(within(triage).getByLabelText("Critic @Handle"), "@override_reader");
+  setFieldValue(
+    within(triage).getByLabelText("Critical / Negative Comment"),
+    "Actually you missed Poland too.",
+  );
+  fireEvent.click(within(triage).getByRole("button", { name: "Classify Critic" }));
+  await within(triage).findByTestId("critic-triage-verdict");
+  fireEvent.click(within(triage).getByRole("button", { name: /Override: Answer as Funny/iu }));
+  setFieldValue(
+    within(triage).getByLabelText("Your Witty Human Reply"),
+    "Fair hit — adding Poland to V2 tonight.",
+  );
+  fireEvent.click(within(triage).getByRole("button", { name: "Log Funny Reply" }));
+  expect(await within(triage).findByText(/Logged funny critic exchange/iu)).toBeTruthy();
+
+  setFieldValue(within(triage).getByLabelText("Critic @Handle"), "@troll_99");
+  setFieldValue(within(triage).getByLabelText("Critical / Negative Comment"), "trash");
+  fireEvent.click(within(triage).getByRole("checkbox", { name: /Mark abusive/iu }));
+  fireEvent.click(within(triage).getByRole("button", { name: "Classify Critic" }));
+  await within(triage).findByTestId("critic-triage-verdict");
+  fireEvent.click(within(triage).getByRole("button", { name: "Log Mute (Troll)" }));
+  expect(await within(triage).findByText(/Logged troll mute/iu)).toBeTruthy();
+
+  fireEvent.click(within(triage).getByRole("button", { name: "Muted" }));
+  expect(within(triage).getByTestId("critic-triage-log").textContent).toContain("@troll_99");
+}
+
 async function runCriticTriageChecks() {
   const triage = screen.getByTestId("critic-triage-card");
   setFieldValue(within(triage).getByLabelText("Critic @Handle"), "@funny_person");
@@ -67,19 +95,12 @@ async function runCriticTriageChecks() {
   );
   fireEvent.click(within(triage).getByRole("button", { name: "Classify Critic" }));
   await within(triage).findByTestId("critic-triage-verdict");
+  expect(within(triage).getByRole("button", { name: /Override: Answer as Funny/iu })).toBeTruthy();
   fireEvent.click(within(triage).getByRole("button", { name: /Send Precise Objection to V2/iu }));
   expect(await within(triage).findByText(/Sent precise objection to V2 backlog/iu)).toBeTruthy();
+  expect(screen.getByTestId("radar-guardrail-bar").textContent).toContain("2 / 80");
 
-  setFieldValue(within(triage).getByLabelText("Critic @Handle"), "@troll_99");
-  setFieldValue(within(triage).getByLabelText("Critical / Negative Comment"), "trash");
-  fireEvent.click(within(triage).getByRole("checkbox", { name: /Mark abusive/iu }));
-  fireEvent.click(within(triage).getByRole("button", { name: "Classify Critic" }));
-  await within(triage).findByTestId("critic-triage-verdict");
-  fireEvent.click(within(triage).getByRole("button", { name: "Log Mute (Troll)" }));
-  expect(await within(triage).findByText(/Logged troll mute/iu)).toBeTruthy();
-
-  fireEvent.click(within(triage).getByRole("button", { name: "Muted" }));
-  expect(within(triage).getByTestId("critic-triage-log").textContent).toContain("@troll_99");
+  await runCriticOverrideAndMuteChecks(triage);
 }
 
 async function runTargetsAndCrmChecks() {
@@ -89,11 +110,19 @@ async function runTargetsAndCrmChecks() {
   const crm = screen.getByTestId("audience-crm-card");
   fireEvent.click(within(crm).getByRole("button", { name: "Show All People" }));
   expect(within(crm).getByTestId("audience-crm-list").textContent).toContain("@dan_metrics");
+  const allDmButtons = within(crm).getAllByRole("button", { name: "Log Zero-Pitch Check-In" });
+  fireEvent.click(allDmButtons[1]!);
+  expect(
+    await within(crm).findByText(/Logged weekly zero-pitch check-in with @dan_metrics/iu),
+  ).toBeTruthy();
+  expect(screen.getByTestId("weekly-regulars-progress").textContent).toContain("0 / 3");
   fireEvent.click(within(crm).getByRole("button", { name: "Show Regulars Only" }));
 
   fireEvent.click(within(crm).getByRole("button", { name: "Copy Zero-Pitch DM" }));
   fireEvent.click(within(crm).getByRole("button", { name: "Log Zero-Pitch Check-In" }));
-  expect(await within(crm).findByText(/Logged weekly zero-pitch check-in/iu)).toBeTruthy();
+  expect(
+    await within(crm).findByText(/Logged weekly zero-pitch check-in with @maya_ships/iu),
+  ).toBeTruthy();
 
   setFieldValue(within(crm).getByLabelText("Person @Handle"), "@new_regular");
   setFieldValue(within(crm).getByLabelText("What They Are Building"), "Open-source SQLite UI");
@@ -146,8 +175,14 @@ describe("RadarWorkspace X API ON replies sync & guardrails", () => {
     expect(await within(syncBar).findByText(/1 billable call/iu)).toBeTruthy();
     fireEvent.click(within(syncBar).getByRole("button", { name: "Fetch Replies" }));
     expect(await within(syncBar).findByText(/Fetched 1 replies/iu)).toBeTruthy();
+    const syncedQueue = await screen.findByTestId("reply-sprint-queue");
+    expect(within(syncedQueue).getByTestId("mutual-priority-badge").textContent).toContain(
+      "4x Mutual Priority (20 vs 5)",
+    );
+    fireEvent.click(within(syncedQueue).getByRole("button", { name: /Answer with/iu }));
 
     const composer = screen.getByTestId("why-reply-composer");
+    expect(within(composer).getByText(/4x Mutual \(20 vs 5\)/iu)).toBeTruthy();
     setFieldValue(within(composer).getByLabelText("Target @Handle"), "@maya_ships");
     setFieldValue(within(composer).getByLabelText(/Your Reply/iu), "What changed after week 2?");
     fireEvent.click(within(composer).getByRole("button", { name: "Log Human Reply" }));

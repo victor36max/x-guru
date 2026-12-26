@@ -7,6 +7,8 @@
     "build": "vite build",
     "dev": "vite",
     "preview": "vite preview",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,10 +25,12 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-plugin": "^1.170.3",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

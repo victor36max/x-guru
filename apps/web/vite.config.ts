@@ -15,7 +15,7 @@ function firstNonEmpty(...values: ReadonlyArray<string | undefined>): string | u
 
 function parsePort(rawValue: string | undefined, fallback: number, min = 0): number {
   const trimmed = rawValue?.trim();
-  if (trimmed === undefined || trimmed === "" || !/^\d+$/.test(trimmed)) {
+  if (trimmed === undefined || trimmed === "" || !/^\d+$/u.test(trimmed)) {
     return fallback;
   }
   const parsed = Number(trimmed);

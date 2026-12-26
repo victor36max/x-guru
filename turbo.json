@@ -11,6 +11,25 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "tsconfig.json", "$TURBO_ROOT$/tsconfig.base.json"]
     },
+    "test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "vitest.config.ts",
+        "$TURBO_ROOT$/vitest.shared.mjs",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ]
+    },
+    "test:coverage": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "vitest.config.ts",
+        "$TURBO_ROOT$/vitest.shared.mjs",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ],
+      "outputs": ["coverage/**"]
+    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,

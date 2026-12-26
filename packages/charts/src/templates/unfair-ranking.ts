@@ -181,13 +181,10 @@ function renderRankingBody(spec: UnfairRankingChartSpec, layout: FrameLayout): s
     );
   }
 
-  const availableH = contentHeight - headerReserve;
+  const availableH = contentHeight - headerReserve - 8;
   const gap = items.length >= 7 ? 18 : 26;
-  const rowHeight = clamp(
-    Math.floor((availableH - gap * (items.length - 1)) / items.length),
-    138,
-    250,
-  );
+  const availableRowHeight = Math.floor((availableH - gap * (items.length - 1)) / items.length);
+  const rowHeight = Math.max(1, Math.min(availableRowHeight, 250));
   const startY = contentTop + headerReserve + 8;
 
   const rowsSvg = items

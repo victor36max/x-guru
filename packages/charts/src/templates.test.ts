@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  auditRenderedSvg,
   checkWcagAaContrast,
   getContrastRatio,
   readPngDimensions,
@@ -110,6 +111,101 @@ describe("WCAG contrast, text wrapping, and PNG header utilities", () => {
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x58, 0x58, 0x58, 0x58, 0, 0, 7,
       0xd0, 0, 0, 7, 0xd0,
     ]);
+    expect(badChunk.length).toBeGreaterThan(0);
     expect(() => readPngDimensions(badChunk)).toThrow(/IHDR/u);
+  });
+});
+
+describe("price breakdown footer overflow regression", () => {
+  it("keeps 8 items above footer with 2-line title, 2-line subtitle, stacked bar, and disclaimer", () => {
+    const baseItems = Array.from({ length: 7 }, (_, idx) => ({
+      label: `Operating Line Item ${String(idx + 1)}`,
+      amount: (idx + 1) * 20,
+      formattedValue: `$${String((idx + 1) * 20)}`,
+      note: `Budget note for bucket ${String(idx + 1)}`,
+    }));
+    const svg = renderChartSvg({
+      kind: "price_breakdown",
+      title:
+        "Complete Monthly Creator Operating Cost Breakdown Across Every Tool and Workflow Layer",
+      subtitle:
+        "Detailed line-by-line allocation across eight distinct categories with stacked proportional bar and full mobile legibility",
+      watermarkHandle: "@demo_creator",
+      disclaimer: "Based on vibes and lived receipts. Not advice.",
+      totalLabel: "MONTHLY OPERATING BUDGET",
+      totalValue: "$1,280",
+      unit: "Split across 8 operating buckets",
+      showStackedBar: true,
+      items: [
+        ...baseItems,
+        {
+          label: "Operating Line Item 8",
+          amount: 160,
+          formattedValue: "$160",
+          note: "Budget note for bucket 8",
+          shareLabel: "CUSTOM VERY LONG SHARE LABEL 99%",
+        },
+      ],
+    });
+
+    const rowRects = [
+      ...svg.matchAll(
+        /<g data-role="breakdown-item"[^>]*><rect x="[^"]+" y="(\d+(?:\.\d+)?)" width="[^"]+" height="(\d+(?:\.\d+)?)"/gu,
+      ),
+    ];
+    expect(rowRects).toHaveLength(8);
+    const maxBottom = Math.max(...rowRects.map((match) => Number(match[1]) + Number(match[2])));
+    expect(maxBottom).toBeLessThanOrEqual(1808);
+    expect(
+      auditRenderedSvg(svg, { expectedWatermark: "@demo_creator", requireDisclaimer: true }).ok,
+    ).toBe(true);
+  });
+});
+
+describe("pill padding and clamped text truncation regressions", () => {
+  it("balances watermark pill right padding and truncates clamped watermark and before/after pills", () => {
+    const normalSvg = renderChartSvg({
+      kind: "table",
+      title: "Normal Pill",
+      watermarkHandle: "@xguru_demo",
+      columns: [{ label: "A" }, { label: "B" }],
+      rows: [{ cells: ["1", "2"] }],
+    });
+    const normalWatermarkMatch =
+      /<g data-role="watermark"><rect x="[^"]+" y="[^"]+" width="(\d+(?:\.\d+)?)"/u.exec(normalSvg);
+    expect(Number(normalWatermarkMatch?.[1])).toBeGreaterThanOrEqual(296);
+
+    const longHandle = "@extremely_long_creator_handle_that_would_overflow_the_max_watermark_pill";
+    const longPillSvg = renderChartSvg({
+      kind: "before_after",
+      title: "Clamped Pills",
+      watermarkHandle: longHandle,
+      deltaBadge: "+9,400% MASSIVE BREAKOUT DELTA BADGE EXCEEDING MAX WIDTH",
+      before: {
+        label: "ATTEMPT #1 VERY LONG HEADER LABEL EXCEEDING PILL",
+        date: "November 29, 2026 — Extended Window Label",
+        headline: "100 views",
+        points: ["Point 1"],
+      },
+      after: {
+        label: "ATTEMPT #2 VERY LONG HEADER LABEL EXCEEDING PILL",
+        date: "December 8, 2026 — Extended Window Label",
+        headline: "10,000 views",
+        points: ["Point 2"],
+      },
+    });
+
+    const watermarkTextMatch =
+      /<g data-role="watermark"[^>]*>[\s\S]*?<text[^>]*>([^<]+)<\/text><\/g>/u.exec(longPillSvg);
+    expect(watermarkTextMatch?.[1]).toContain("...");
+    expect(auditRenderedSvg(longPillSvg, { expectedWatermark: longHandle }).ok).toBe(true);
+
+    const beforeDateMatch = /data-role="before-date">([^<]+)<\/text>/u.exec(longPillSvg);
+    const afterDateMatch = /data-role="after-date">([^<]+)<\/text>/u.exec(longPillSvg);
+    const deltaTextMatch =
+      /<g data-role="delta-badge">[\s\S]*?<text[^>]*>([^<]+)<\/text><\/g>/u.exec(longPillSvg);
+    expect(beforeDateMatch?.[1]).toContain("...");
+    expect(afterDateMatch?.[1]).toContain("...");
+    expect(deltaTextMatch?.[1]).toContain("...");
   });
 });

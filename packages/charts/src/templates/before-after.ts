@@ -5,6 +5,7 @@ import {
   estimateTextWidthPx,
   fmt,
   renderMultilineText,
+  truncateLineToWidth,
   wrapText,
 } from "../text-utils.js";
 import {
@@ -59,16 +60,28 @@ function renderPanelHeader(
   theme: ChartThemePalette,
 ): string {
   const innerWidth = cardWidth - innerPad * 2;
+  const labelPad = 48;
+  const datePad = 48;
   const labelText = panel.label.trim().toUpperCase();
-  const labelW = clamp(Math.ceil(estimateTextWidthPx(labelText, 32) + 44), 148, innerWidth * 0.48);
+  const labelW = clamp(
+    Math.ceil(estimateTextWidthPx(labelText, 32) * 1.05 + labelPad),
+    148,
+    Math.floor(innerWidth * 0.47),
+  );
+  const labelDisplay = truncateLineToWidth(labelText, Math.floor((labelW - labelPad) / 1.05), 32);
   const dateText = panel.date.trim();
-  const dateW = clamp(Math.ceil(estimateTextWidthPx(dateText, 32) + 44), 148, innerWidth * 0.5);
+  const dateW = clamp(
+    Math.ceil(estimateTextWidthPx(dateText, 32) + datePad),
+    148,
+    Math.floor(innerWidth * 0.49),
+  );
+  const dateDisplay = truncateLineToWidth(dateText, dateW - datePad, 32);
   const dateX = x + cardWidth - innerPad - dateW;
   return (
     `<rect x="${fmt(x + innerPad)}" y="${fmt(headerY)}" width="${fmt(labelW)}" height="54" rx="12" fill="${palette.fill}"/>` +
-    `<text x="${fmt(x + innerPad + labelW / 2)}" y="${fmt(headerY + 38)}" fill="${palette.textOnFill}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="0.05em">${escapeXml(labelText)}</text>` +
+    `<text x="${fmt(x + innerPad + labelW / 2)}" y="${fmt(headerY + 38)}" fill="${palette.textOnFill}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" letter-spacing="0.05em">${escapeXml(labelDisplay)}</text>` +
     `<rect x="${fmt(dateX)}" y="${fmt(headerY)}" width="${fmt(dateW)}" height="54" rx="27" fill="${theme.recessedBg}" stroke="${theme.border}" stroke-width="2.5"/>` +
-    `<text x="${fmt(dateX + dateW / 2)}" y="${fmt(headerY + 38)}" fill="${theme.textPrimary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" font-variant-numeric="tabular-nums" data-role="${sideRole}-date">${escapeXml(dateText)}</text>`
+    `<text x="${fmt(dateX + dateW / 2)}" y="${fmt(headerY + 38)}" fill="${theme.textPrimary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" font-variant-numeric="tabular-nums" data-role="${sideRole}-date">${escapeXml(dateDisplay)}</text>`
   );
 }
 
@@ -137,14 +150,16 @@ function renderBridgeAndDelta(
   if (deltaBadge === undefined || deltaBadge.trim().length === 0) {
     return arrowSvg;
   }
+  const badgePad = 52;
   const badgeText = deltaBadge.trim().toUpperCase();
-  const badgeW = clamp(Math.ceil(estimateTextWidthPx(badgeText, 32) + 52), 180, 520);
+  const badgeW = clamp(Math.ceil(estimateTextWidthPx(badgeText, 32) + badgePad), 180, 520);
+  const badgeDisplay = truncateLineToWidth(badgeText, badgeW - badgePad, 32);
   const badgeY = topY + cardHeight - 92;
   return (
     arrowSvg +
     `<g data-role="delta-badge">` +
     `<rect x="${fmt(centerX - badgeW / 2)}" y="${fmt(badgeY)}" width="${fmt(badgeW)}" height="56" rx="28" fill="${CHART_COLORS.signalAmber}" stroke="${theme.canvasBg}" stroke-width="6"/>` +
-    `<text x="${fmt(centerX)}" y="${fmt(badgeY + 39)}" fill="${CHART_COLORS.midnightRail}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" font-variant-numeric="tabular-nums">${escapeXml(badgeText)}</text>` +
+    `<text x="${fmt(centerX)}" y="${fmt(badgeY + 39)}" fill="${CHART_COLORS.midnightRail}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="700" text-anchor="middle" font-variant-numeric="tabular-nums">${escapeXml(badgeDisplay)}</text>` +
     `</g>`
   );
 }

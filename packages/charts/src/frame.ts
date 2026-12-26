@@ -6,6 +6,7 @@ import {
   normalizeWatermarkHandle,
   renderMultilineText,
   resolveDisclaimer,
+  truncateLineToWidth,
   wrapText,
 } from "./text-utils.js";
 import { CHART_COLORS, CHART_TYPOGRAPHY, getChartTheme, type ChartThemePalette } from "./tokens.js";
@@ -35,11 +36,23 @@ function renderTopBar(
   contentRight: number,
 ): string {
   const watermarkPosition = spec.watermarkPosition ?? "top-right";
+  const watermarkTextLeftPad = 48;
+  const watermarkTextRightPad = 32;
+  const watermarkHorizontalPad = watermarkTextLeftPad + watermarkTextRightPad;
   const watermarkWidth = clamp(
-    Math.ceil(estimateTextWidthPx(watermarkText, CHART_TYPOGRAPHY.watermarkSizePx) + 56),
+    Math.ceil(
+      estimateTextWidthPx(watermarkText, CHART_TYPOGRAPHY.watermarkSizePx) + watermarkHorizontalPad,
+    ),
     200,
     560,
   );
+  const watermarkDisplay = truncateLineToWidth(
+    watermarkText,
+    watermarkWidth - watermarkHorizontalPad,
+    CHART_TYPOGRAPHY.watermarkSizePx,
+  );
+  const watermarkHandleAttr =
+    watermarkDisplay === watermarkText ? "" : ` data-handle="${escapeXml(watermarkText)}"`;
   const watermarkHeight = 64;
   const watermarkY = 80;
   const watermarkX = watermarkPosition === "top-left" ? contentLeft : contentRight - watermarkWidth;
@@ -49,10 +62,10 @@ function renderTopBar(
   const accentBar = `<rect x="${fmt(metaLeftX)}" y="${fmt(watermarkY + 24)}" width="108" height="12" rx="6" fill="${theme.accentLine}"/>`;
   const slideBadge = renderSlideBadge(spec.slideIndicator, theme, metaLeftX + 132, watermarkY + 4);
   const watermarkPill =
-    `<g data-role="watermark">` +
+    `<g data-role="watermark"${watermarkHandleAttr}>` +
     `<rect x="${fmt(watermarkX)}" y="${fmt(watermarkY)}" width="${fmt(watermarkWidth)}" height="${String(watermarkHeight)}" rx="32" fill="${theme.watermarkBg}" stroke="${theme.watermarkBorder}" stroke-width="3"/>` +
     `<circle cx="${fmt(watermarkX + 28)}" cy="${fmt(watermarkY + watermarkHeight / 2)}" r="8" fill="${CHART_COLORS.transitCobalt}"/>` +
-    `<text x="${fmt(watermarkX + 48)}" y="${fmt(watermarkY + 44)}" fill="${theme.watermarkText}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="${String(CHART_TYPOGRAPHY.watermarkSizePx)}" font-weight="700" text-anchor="start">${escapeXml(watermarkText)}</text>` +
+    `<text x="${fmt(watermarkX + watermarkTextLeftPad)}" y="${fmt(watermarkY + 44)}" fill="${theme.watermarkText}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="${String(CHART_TYPOGRAPHY.watermarkSizePx)}" font-weight="700" text-anchor="start">${escapeXml(watermarkDisplay)}</text>` +
     `</g>`;
 
   return `${accentBar}${slideBadge}${watermarkPill}`;

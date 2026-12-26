@@ -39,17 +39,25 @@ describe("auditRenderedSvg standards checks", () => {
     );
   });
 
-  it("flags mismatched watermark handles on rendered SVGs", () => {
+  it("flags mismatched watermark handles on rendered SVGs even when expected handle appears in title", () => {
     const svg = renderChartSvg({
       kind: "table",
-      title: "Demo",
+      title: "Reviewing @bob metrics",
       watermarkHandle: "@alice",
       columns: [{ label: "A" }, { label: "B" }],
       rows: [{ cells: ["1", "2"] }],
     });
     const report = auditRenderedSvg(svg, { expectedWatermark: "@bob" });
     expect(report.ok).toBe(false);
+    expect(report.watermarkHandle).toBe("@alice");
     expect(report.issues.map((i) => i.code)).toContain("WATERMARK_MISMATCH");
+
+    const emptyWatermarkSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="0 0 2000 2000"><g data-role="watermark"></g></svg>';
+    const emptyReport = auditRenderedSvg(emptyWatermarkSvg, { expectedWatermark: "@bob" });
+    expect(emptyReport.ok).toBe(false);
+    expect(emptyReport.watermarkHandle).toBeUndefined();
+    expect(emptyReport.issues.map((i) => i.code)).toContain("WATERMARK_MISMATCH");
   });
 });
 
@@ -128,6 +136,51 @@ describe("auditCarouselSlides media, duplicates, and watermark errors", () => {
     expect(emptyReport.ok).toBe(false);
     expect(emptyReport.issues.map((i) => i.code)).toEqual(
       expect.arrayContaining(["INVALID_EXPECTED_SLIDE_COUNT", "EMPTY_CAROUSEL"]),
+    );
+  });
+});
+
+describe("auditCarouselSlides SVG-only watermark verification", () => {
+  it("enforces expected watermark and consistency on SVG-only carousel slides", () => {
+    const slide1Alice = renderChartSvg({ ...makeSlideSpec(1), watermarkHandle: "@alice" });
+    const slide2Alice = renderChartSvg({ ...makeSlideSpec(2), watermarkHandle: "@alice" });
+    const slide2Bob = renderChartSvg({ ...makeSlideSpec(2), watermarkHandle: "@bob" });
+
+    const validSvgOnly = auditCarouselSlides(
+      [
+        { slideNumber: 1, svg: slide1Alice },
+        { slideNumber: 2, svg: slide2Alice },
+      ],
+      { expectedTotalSlides: 2, expectedWatermarkHandle: "@alice" },
+    );
+    expect(validSvgOnly.ok).toBe(true);
+
+    const mismatchedExpected = auditCarouselSlides(
+      [
+        { slideNumber: 1, svg: slide1Alice },
+        { slideNumber: 2, svg: slide2Bob },
+      ],
+      { expectedTotalSlides: 2, expectedWatermarkHandle: "@alice" },
+    );
+    expect(mismatchedExpected.ok).toBe(false);
+    expect(mismatchedExpected.issues.map((i) => i.code)).toEqual(
+      expect.arrayContaining([
+        "SLIDE_SVG_AUDIT_FAILED",
+        "WATERMARK_MISMATCH",
+        "INCONSISTENT_WATERMARKS",
+      ]),
+    );
+
+    const inconsistentWithoutExpected = auditCarouselSlides(
+      [
+        { slideNumber: 1, svg: slide1Alice },
+        { slideNumber: 2, svg: slide2Bob },
+      ],
+      { expectedTotalSlides: 2 },
+    );
+    expect(inconsistentWithoutExpected.ok).toBe(true);
+    expect(inconsistentWithoutExpected.issues.map((i) => i.code)).toContain(
+      "INCONSISTENT_WATERMARKS",
     );
   });
 });

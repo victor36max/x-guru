@@ -1,6 +1,6 @@
 import { readPngDimensions } from "./contrast.js";
 import type { ChartQaIssue } from "./qa-spec.js";
-import { auditRenderedSvg } from "./qa-svg.js";
+import { auditRenderedSvg, extractWatermarkFromSvg } from "./qa-svg.js";
 import { normalizeWatermarkHandle } from "./text-utils.js";
 import { CHART_DIMENSION_PX } from "./types.js";
 
@@ -53,6 +53,7 @@ function auditSlidePng(slideNumber: number, png: Uint8Array, issues: ChartQaIssu
 
 function auditSlideMedia(
   slide: CarouselSlideInput,
+  expectedWatermarkHandle: string | undefined,
   seenSvgBodies: Map<string, number>,
   issues: ChartQaIssue[],
 ): void {
@@ -69,7 +70,12 @@ function auditSlideMedia(
     });
   }
   if (slide.svg !== undefined) {
-    const svgAudit = auditRenderedSvg(slide.svg);
+    const svgAudit = auditRenderedSvg(
+      slide.svg,
+      expectedWatermarkHandle === undefined
+        ? undefined
+        : { expectedWatermark: expectedWatermarkHandle },
+    );
     if (!svgAudit.ok) {
       issues.push({
         code: "SLIDE_SVG_AUDIT_FAILED",
@@ -93,6 +99,23 @@ function auditSlideMedia(
   }
 }
 
+function collectSlideWatermarks(slide: CarouselSlideInput): readonly string[] {
+  const handles: string[] = [];
+  if (slide.watermarkHandle !== undefined && slide.watermarkHandle.trim().length > 0) {
+    handles.push(normalizeWatermarkHandle(slide.watermarkHandle));
+  }
+  if (slide.svg !== undefined) {
+    const svgWatermark = extractWatermarkFromSvg(slide.svg);
+    if (svgWatermark !== undefined) {
+      const normalizedSvg = normalizeWatermarkHandle(svgWatermark);
+      if (!handles.includes(normalizedSvg)) {
+        handles.push(normalizedSvg);
+      }
+    }
+  }
+  return handles;
+}
+
 function auditCarouselWatermarks(
   slides: readonly CarouselSlideInput[],
   expectedWatermarkHandle: string | undefined,
@@ -105,17 +128,15 @@ function auditCarouselWatermarks(
       : normalizeWatermarkHandle(expectedWatermarkHandle);
 
   for (const slide of slides) {
-    if (slide.watermarkHandle === undefined || slide.watermarkHandle.trim().length === 0) {
-      continue;
-    }
-    const normalized = normalizeWatermarkHandle(slide.watermarkHandle);
-    watermarks.add(normalized);
-    if (normalizedExpected !== undefined && normalized !== normalizedExpected) {
-      issues.push({
-        code: "WATERMARK_MISMATCH",
-        severity: "error",
-        message: `Slide ${String(slide.slideNumber)} watermark "${slide.watermarkHandle}" does not match expected "${normalizedExpected}".`,
-      });
+    for (const normalized of collectSlideWatermarks(slide)) {
+      watermarks.add(normalized);
+      if (normalizedExpected !== undefined && normalized !== normalizedExpected) {
+        issues.push({
+          code: "WATERMARK_MISMATCH",
+          severity: "error",
+          message: `Slide ${String(slide.slideNumber)} watermark "${normalized}" does not match expected "${normalizedExpected}".`,
+        });
+      }
     }
   }
   if (watermarks.size > 1) {
@@ -218,7 +239,7 @@ export function auditCarouselSlides(
         message: `Slide number ${String(num)} is outside expected range 1..${String(expectedTotal)}.`,
       });
     }
-    auditSlideMedia(slide, seenSvgBodies, issues);
+    auditSlideMedia(slide, options.expectedWatermarkHandle, seenSvgBodies, issues);
   }
 
   const { missingSlides, duplicateSlides } = computeSlideGaps(seenCounts, expectedTotal, issues);

@@ -29,7 +29,6 @@ export const CHART_COLORS = {
   signalGreenTint: "#ecfdf1",
   signalAmber: "#ffc20e",
   signalAmberInk: "#b45309",
-  signalAmberDeep: "#7d5300",
   signalAmberTint: "#fffbeb",
   signalScarlet: "#e21d2d",
   signalScarletInk: "#b31623",
@@ -189,7 +188,7 @@ const PORCELAIN_TONES: Readonly<Record<ChartTone, TonePalette>> = {
     textOnFill: CHART_COLORS.midnightRail,
     surfaceBg: CHART_COLORS.signalAmberTint,
     border: CHART_COLORS.signalAmberInk,
-    ink: CHART_COLORS.signalAmberDeep,
+    ink: CHART_COLORS.signalAmberInk,
   },
   scarlet: {
     fill: CHART_COLORS.signalScarlet,

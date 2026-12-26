@@ -5,6 +5,7 @@ import {
   estimateTextWidthPx,
   fmt,
   renderMultilineText,
+  truncateLineToWidth,
   wrapText,
 } from "../text-utils.js";
 import { CHART_COLORS, CHART_TYPOGRAPHY, getTonePalette } from "../tokens.js";
@@ -36,21 +37,28 @@ function formatAutoShare(amount: number, totalPositive: number): string {
   return pct < 1 ? "<1%" : `${String(Math.round(pct))}%`;
 }
 
-function renderTotalBanner(spec: PriceBreakdownChartSpec, layout: FrameLayout): string {
+function renderTotalBanner(
+  spec: PriceBreakdownChartSpec,
+  layout: FrameLayout,
+  compact: boolean,
+): string {
   const { theme, contentLeft, contentRight, contentWidth, contentTop } = layout;
-  const heroHeight = 196;
+  const heroHeight = compact ? 168 : 196;
+  const labelY = compact ? contentTop + 66 : contentTop + 78;
+  const unitY = compact ? contentTop + 116 : contentTop + 132;
+  const valueY = compact ? contentTop + 108 : contentTop + 124;
   const unitSvg =
     spec.unit !== undefined && spec.unit.trim().length > 0
-      ? `<text x="${fmt(contentLeft + 44)}" y="${fmt(contentTop + 132)}" fill="${theme.textSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="600">${escapeXml(spec.unit.trim())}</text>`
+      ? `<text x="${fmt(contentLeft + 44)}" y="${fmt(unitY)}" fill="${theme.textSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="32" font-weight="600">${escapeXml(spec.unit.trim())}</text>`
       : "";
 
   return (
     `<g data-role="price-total">` +
     `<rect x="${fmt(contentLeft)}" y="${fmt(contentTop)}" width="${fmt(contentWidth)}" height="${String(heroHeight)}" rx="20" fill="${theme.panelBg}" stroke="${theme.border}" stroke-width="3"/>` +
     `<rect x="${fmt(contentLeft)}" y="${fmt(contentTop)}" width="14" height="${String(heroHeight)}" rx="7" fill="${CHART_COLORS.transitCobalt}"/>` +
-    `<text x="${fmt(contentLeft + 44)}" y="${fmt(contentTop + 78)}" fill="${theme.textSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="34" font-weight="700" letter-spacing="0.06em">${escapeXml(spec.totalLabel.trim().toUpperCase())}</text>` +
+    `<text x="${fmt(contentLeft + 44)}" y="${fmt(labelY)}" fill="${theme.textSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="34" font-weight="700" letter-spacing="0.06em">${escapeXml(spec.totalLabel.trim().toUpperCase())}</text>` +
     unitSvg +
-    `<text x="${fmt(contentRight - 40)}" y="${fmt(contentTop + 124)}" fill="${theme.textPrimary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="76" font-weight="700" text-anchor="end" font-variant-numeric="tabular-nums">${escapeXml(spec.totalValue.trim())}</text>` +
+    `<text x="${fmt(contentRight - 40)}" y="${fmt(valueY)}" fill="${theme.textPrimary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="76" font-weight="700" text-anchor="end" font-variant-numeric="tabular-nums">${escapeXml(spec.totalValue.trim())}</text>` +
     `</g>`
   );
 }
@@ -59,6 +67,7 @@ function renderStackedBar(
   items: readonly PriceBreakdownItem[],
   totalPositive: number,
   y: number,
+  barHeight: number,
   layout: FrameLayout,
 ): string {
   const positiveItems = items
@@ -73,7 +82,7 @@ function renderStackedBar(
     const rawW = (entry.item.amount / totalPositive) * usableBarW;
     const segW = isLast ? Math.max(layout.contentRight - segX, 12) : Math.max(rawW, 12);
     const palette = getTonePalette(resolveItemTone(entry.item, entry.idx), layout.theme.mode);
-    const rect = `<rect x="${fmt(segX)}" y="${fmt(y)}" width="${fmt(segW)}" height="46" rx="10" fill="${palette.fill}"/>`;
+    const rect = `<rect x="${fmt(segX)}" y="${fmt(y)}" width="${fmt(segW)}" height="${String(barHeight)}" rx="10" fill="${palette.fill}"/>`;
     segX += segW + segGap;
     return rect;
   });
@@ -135,6 +144,7 @@ function renderBreakdownRow(
       ? item.shareLabel.trim()
       : formatAutoShare(item.amount, totalPositive);
   const sharePillW = clamp(Math.ceil(estimateTextWidthPx(shareText, 32) + 36), 108, 220);
+  const shareDisplay = truncateLineToWidth(shareText, sharePillW - 36, 32);
   const valueText = item.formattedValue.trim();
   const valueW = clamp(Math.ceil(estimateTextWidthPx(valueText, 44) + 32), 140, 380);
   const textLeftX = contentLeft + 62;
@@ -148,7 +158,7 @@ function renderBreakdownRow(
   const noteSvg = renderBreakdownNote(item.note, textLeftX, labelY, textMaxW, theme.textSecondary);
   const metricSvg = renderBreakdownRightMetric(
     valueText,
-    shareText,
+    shareDisplay,
     sharePillW,
     y,
     rowHeight,
@@ -161,16 +171,21 @@ function renderBreakdownRow(
 function renderBreakdownBody(spec: PriceBreakdownChartSpec, layout: FrameLayout): string {
   const { theme, contentLeft, contentWidth, contentTop, contentBottom } = layout;
   const items = spec.items.slice(0, 8);
+  const compact = items.length >= 7;
   const totalPositive = items.reduce(
     (sum, item) => (Number.isFinite(item.amount) && item.amount > 0 ? sum + item.amount : sum),
     0,
   );
-  const heroSvg = renderTotalBanner(spec, layout);
-  let cursorY = contentTop + 228;
+  const heroHeight = compact ? 168 : 196;
+  const heroGap = compact ? 24 : 32;
+  const heroSvg = renderTotalBanner(spec, layout, compact);
+  let cursorY = contentTop + heroHeight + heroGap;
   const showBar = spec.showStackedBar !== false && items.length > 0 && totalPositive > 0;
-  const barSvg = showBar ? renderStackedBar(items, totalPositive, cursorY, layout) : "";
+  const barHeight = compact ? 40 : 46;
+  const barGap = compact ? 24 : 32;
+  const barSvg = showBar ? renderStackedBar(items, totalPositive, cursorY, barHeight, layout) : "";
   if (showBar) {
-    cursorY += 78;
+    cursorY += barHeight + barGap;
   }
 
   if (items.length === 0) {
@@ -181,12 +196,11 @@ function renderBreakdownBody(spec: PriceBreakdownChartSpec, layout: FrameLayout)
     );
   }
 
-  const gap = items.length >= 7 ? 16 : 24;
-  const rowHeight = clamp(
-    Math.floor((contentBottom - cursorY - gap * (items.length - 1)) / items.length),
-    118,
-    220,
+  const gap = compact ? 14 : 24;
+  const availableRowHeight = Math.floor(
+    (contentBottom - cursorY - gap * (items.length - 1)) / items.length,
   );
+  const rowHeight = Math.max(1, Math.min(availableRowHeight, 220));
   const rowsSvg = items
     .map((item, idx) =>
       renderBreakdownRow(

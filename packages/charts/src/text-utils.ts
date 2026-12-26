@@ -25,6 +25,15 @@ export function escapeXml(raw: string): string {
     .replaceAll("'", "&#39;");
 }
 
+export function unescapeXml(raw: string): string {
+  return raw
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&gt;", ">")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&amp;", "&");
+}
+
 export function normalizeWatermarkHandle(handle: string): string {
   const trimmed = handle.trim();
   if (trimmed.length === 0) {
@@ -66,7 +75,7 @@ export function estimateTextWidthPx(text: string, fontSizePx: number): number {
   return units * fontSizePx;
 }
 
-function truncateLineToWidth(line: string, maxWidthPx: number, fontSizePx: number): string {
+export function truncateLineToWidth(line: string, maxWidthPx: number, fontSizePx: number): string {
   const ellipsis = "...";
   const ellipsisWidth = estimateTextWidthPx(ellipsis, fontSizePx);
   if (estimateTextWidthPx(line, fontSizePx) <= maxWidthPx) {

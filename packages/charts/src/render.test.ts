@@ -207,7 +207,7 @@ describe("@x-guru/charts deterministic 2000x2000 SVG and PNG rendering", () => {
     const porcelainSpec: QuadrantChartSpec = {
       ...SAMPLE_QUADRANT,
       title: "R&D <Speed> vs \"Safety\" & 'Craft'",
-      watermarkHandle: "@@victor36max_",
+      watermarkHandle: "@@demo_creator",
       watermarkPosition: "top-left",
       theme: "porcelain",
       slideIndicator: { current: 2, total: 4 },
@@ -215,7 +215,7 @@ describe("@x-guru/charts deterministic 2000x2000 SVG and PNG rendering", () => {
     };
 
     const svg = renderChartSvg(porcelainSpec);
-    expect(svg).toContain("@victor36max_");
+    expect(svg).toContain("@demo_creator");
     expect(svg).toContain("SLIDE 02 / 04");
     expect(svg).toContain("&lt;Speed&gt;");
     expect(svg).toContain(CHART_COLORS.porcelainWhite);
@@ -227,6 +227,7 @@ describe("@x-guru/charts deterministic 2000x2000 SVG and PNG rendering", () => {
 describe("@x-guru/charts WCAG AA contrast and browser entry", () => {
   it("enforces WCAG AA (>= 4.5:1) on every Midnight and Porcelain token pair", () => {
     const tones: readonly ChartTone[] = ["neutral", "cobalt", "green", "amber", "scarlet"];
+    expect(getTonePalette("amber", "porcelain").ink).toBe(CHART_COLORS.signalAmberInk);
     for (const mode of ["midnight", "porcelain"] as const) {
       const theme = getChartTheme(mode);
       expect(checkWcagAaContrast(theme.textPrimary, theme.canvasBg).passes).toBe(true);

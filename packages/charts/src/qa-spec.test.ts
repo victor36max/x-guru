@@ -183,3 +183,116 @@ describe("extractNumericQaItems (Ch 16 numeric QA warning)", () => {
     expect(priceItems).toHaveLength(2);
   });
 });
+
+describe("extractNumericQaItems — extended visible text fields (Ch 16)", () => {
+  it("extracts before/after points, labels, takeaway, and ranking notes", () => {
+    const beforeAfterItems = extractNumericQaItems({
+      kind: "before_after",
+      title: "Same Lines, Different Week",
+      watermarkHandle: "@tester",
+      takeaway: "Never bury a post that passed the 5-Check Gate after 1 quiet afternoon.",
+      before: {
+        label: "ATTEMPT #1",
+        date: "Nov 29",
+        headline: "Quiet",
+        points: ["Posted late with 2 replies", "No numbers here"],
+      },
+      after: {
+        label: "ATTEMPT #2",
+        date: "Dec 8",
+        headline: "Loud",
+        points: ["967 replies & 2,700 follows"],
+      },
+    });
+    expect(beforeAfterItems.map((i) => i.field)).toEqual(
+      expect.arrayContaining([
+        "before.label",
+        "before.points[0]",
+        "after.label",
+        "after.points[0]",
+        "takeaway",
+      ]),
+    );
+
+    const rankingItems = extractNumericQaItems({
+      kind: "unfair_ranking",
+      title: "Habits",
+      watermarkHandle: "@tester",
+      metricLabel: "TOP 100 LEVERAGE",
+      items: [{ rank: 1, label: "Write hooks", note: "Line 4 and 5 are real" }],
+    });
+    expect(rankingItems.map((i) => i.field)).toEqual(
+      expect.arrayContaining(["metricLabel", "items[0]", "items[0].note"]),
+    );
+  });
+});
+
+describe("extractNumericQaItems — breakdown and table notes (Ch 16)", () => {
+  it("extracts breakdown unit/share/note and table headers/summaryNote", () => {
+    const breakdownItems = extractNumericQaItems({
+      kind: "price_breakdown",
+      title: "Sprint",
+      watermarkHandle: "@tester",
+      totalLabel: "60-MINUTE BUDGET",
+      totalValue: "60 min",
+      unit: "Split 20 / 20 / 20",
+      items: [
+        {
+          label: "Replies",
+          amount: 20,
+          formattedValue: "20 min",
+          shareLabel: "33% share",
+          note: "5 replies minimum",
+        },
+      ],
+    });
+    expect(breakdownItems.map((i) => i.field)).toEqual(
+      expect.arrayContaining([
+        "totalLabel",
+        "totalValue",
+        "unit",
+        "items[0]",
+        "items[0].shareLabel",
+        "items[0].note",
+      ]),
+    );
+
+    const tableItems = extractNumericQaItems({
+      kind: "table",
+      title: "Baselines",
+      watermarkHandle: "@tester",
+      summaryNote: "Under-1K creators face a ~100-view median ceiling.",
+      columns: [{ label: "Plan" }, { label: "30-Day Views" }],
+      rows: [{ cells: ["Free", "< 100"] }],
+    });
+    expect(tableItems.map((i) => i.field)).toEqual(
+      expect.arrayContaining(["columns[1].label", "rows[0].cells[1]", "summaryNote"]),
+    );
+  });
+});
+
+describe("extractNumericQaItems — quadrant labels and badges (Ch 16)", () => {
+  it("extracts numeric axis labels, zone labels, and point badges", () => {
+    const quadrantItems = extractNumericQaItems({
+      kind: "quadrant",
+      title: "Stack Map",
+      watermarkHandle: "@tester",
+      xAxis: { leftLabel: "0 SIGNAL", rightLabel: "100 SIGNAL" },
+      yAxis: { topLabel: "1-DAY SHIP", bottomLabel: "90-DAY PAIN" },
+      quadrantLabels: { topLeft: "Tier 3", topRight: "Tier 1" },
+      points: [{ id: "p1", label: "SQLite", badge: "V2", x: 75, y: 80 }],
+    });
+    expect(quadrantItems.map((i) => i.field)).toEqual(
+      expect.arrayContaining([
+        "xAxis.leftLabel",
+        "xAxis.rightLabel",
+        "yAxis.topLabel",
+        "yAxis.bottomLabel",
+        "quadrantLabels.topLeft",
+        "quadrantLabels.topRight",
+        "points.p1",
+        "points.p1.badge",
+      ]),
+    );
+  });
+});

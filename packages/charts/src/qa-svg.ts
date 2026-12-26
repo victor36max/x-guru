@@ -1,5 +1,5 @@
 import type { ChartQaIssue } from "./qa-spec.js";
-import { normalizeWatermarkHandle } from "./text-utils.js";
+import { normalizeWatermarkHandle, unescapeXml } from "./text-utils.js";
 import { MIN_FOOTNOTE_FONT_PX, MIN_MOBILE_LABEL_FONT_PX } from "./tokens.js";
 import { CHART_DIMENSION_PX } from "./types.js";
 
@@ -9,9 +9,32 @@ export interface SvgAuditReport {
   readonly height: number | undefined;
   readonly viewBox: string | undefined;
   readonly hasWatermark: boolean;
+  readonly watermarkHandle: string | undefined;
   readonly hasDisclaimer: boolean;
   readonly minFontSizePx: number | undefined;
   readonly issues: readonly ChartQaIssue[];
+}
+
+const WATERMARK_GROUP_REGEX = /<g\b([^>]*\bdata-role="watermark"[^>]*)>([\s\S]*?)<\/g>/u;
+
+export function extractWatermarkFromSvg(svg: string): string | undefined {
+  const groupMatch = WATERMARK_GROUP_REGEX.exec(svg);
+  if (groupMatch === null) {
+    return undefined;
+  }
+  const attrs = groupMatch[1] ?? "";
+  const inner = groupMatch[2] ?? "";
+  const dataHandleMatch = /\bdata-handle="([^"]+)"/u.exec(attrs);
+  if (dataHandleMatch?.[1] !== undefined) {
+    const decoded = unescapeXml(dataHandleMatch[1]).trim();
+    return decoded.length > 0 ? decoded : undefined;
+  }
+  const textMatch = /<text\b[^>]*>([\s\S]*?)<\/text>/u.exec(inner);
+  if (textMatch?.[1] === undefined) {
+    return undefined;
+  }
+  const stripped = unescapeXml(textMatch[1].replaceAll(/<[^>]+>/gu, "")).trim();
+  return stripped.length > 0 ? stripped : undefined;
 }
 
 function parseNumericAttr(svg: string, attrName: string): number | undefined {
@@ -40,8 +63,13 @@ function auditSvgWatermarkAndDisclaimer(
   svg: string,
   issues: ChartQaIssue[],
   options?: { readonly expectedWatermark?: string; readonly requireDisclaimer?: boolean },
-): { readonly hasWatermark: boolean; readonly hasDisclaimer: boolean } {
-  const hasWatermark = svg.includes('data-role="watermark"');
+): {
+  readonly hasWatermark: boolean;
+  readonly watermarkHandle: string | undefined;
+  readonly hasDisclaimer: boolean;
+} {
+  const hasWatermark = WATERMARK_GROUP_REGEX.test(svg);
+  const watermarkHandle = hasWatermark ? extractWatermarkFromSvg(svg) : undefined;
   if (!hasWatermark) {
     issues.push({
       code: "MISSING_WATERMARK_NODE",
@@ -50,11 +78,13 @@ function auditSvgWatermarkAndDisclaimer(
     });
   } else if (options?.expectedWatermark !== undefined) {
     const expected = normalizeWatermarkHandle(options.expectedWatermark);
-    if (!svg.includes(expected)) {
+    const actual =
+      watermarkHandle === undefined ? undefined : normalizeWatermarkHandle(watermarkHandle);
+    if (actual !== expected) {
       issues.push({
         code: "WATERMARK_MISMATCH",
         severity: "error",
-        message: `Rendered SVG watermark does not include expected handle "${expected}".`,
+        message: `Rendered SVG watermark "${actual ?? "(empty)"}" does not match expected handle "${expected}".`,
       });
     }
   }
@@ -67,19 +97,21 @@ function auditSvgWatermarkAndDisclaimer(
       message: "Rendered SVG is missing the requested disclaimer node.",
     });
   }
-  return { hasWatermark, hasDisclaimer };
+  return { hasWatermark, watermarkHandle, hasDisclaimer };
 }
 
-export function auditRenderedSvg(
+function auditSvgDimensions(
   svg: string,
-  options?: { readonly expectedWatermark?: string; readonly requireDisclaimer?: boolean },
-): SvgAuditReport {
-  const issues: ChartQaIssue[] = [];
+  issues: ChartQaIssue[],
+): {
+  readonly width: number | undefined;
+  readonly height: number | undefined;
+  readonly viewBox: string | undefined;
+} {
   const width = parseNumericAttr(svg, "width");
   const height = parseNumericAttr(svg, "height");
   const viewBox = /<svg[^>]*\bviewBox="([^"]+)"/u.exec(svg)?.[1];
   const expectedViewBox = `0 0 ${String(CHART_DIMENSION_PX)} ${String(CHART_DIMENSION_PX)}`;
-
   if (width !== CHART_DIMENSION_PX || height !== CHART_DIMENSION_PX) {
     issues.push({
       code: "INVALID_DIMENSIONS",
@@ -94,8 +126,20 @@ export function auditRenderedSvg(
       message: `SVG viewBox must be "${expectedViewBox}" (got "${String(viewBox)}").`,
     });
   }
+  return { width, height, viewBox };
+}
 
-  const { hasWatermark, hasDisclaimer } = auditSvgWatermarkAndDisclaimer(svg, issues, options);
+export function auditRenderedSvg(
+  svg: string,
+  options?: { readonly expectedWatermark?: string; readonly requireDisclaimer?: boolean },
+): SvgAuditReport {
+  const issues: ChartQaIssue[] = [];
+  const { width, height, viewBox } = auditSvgDimensions(svg, issues);
+  const { hasWatermark, watermarkHandle, hasDisclaimer } = auditSvgWatermarkAndDisclaimer(
+    svg,
+    issues,
+    options,
+  );
   const minFontSizePx = findMinFontSizePx(svg);
   if (minFontSizePx !== undefined && minFontSizePx < MIN_FOOTNOTE_FONT_PX) {
     issues.push({
@@ -111,6 +155,7 @@ export function auditRenderedSvg(
     height,
     viewBox,
     hasWatermark,
+    watermarkHandle,
     hasDisclaimer,
     minFontSizePx,
     issues,

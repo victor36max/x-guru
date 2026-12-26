@@ -7,6 +7,10 @@ export function setFieldValue(element: HTMLElement, value: string): void {
   fireEvent.input(element, { target: { value } });
 }
 
+export function readInputValue(element: HTMLElement): string {
+  return element instanceof HTMLInputElement ? element.value : "";
+}
+
 export function extractUrl(input: RequestInfo | URL): string {
   return typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 }
@@ -27,6 +31,7 @@ export function getActiveAgentEntries(agent: ReturnType<typeof createAgent>) {
         entry.offPage !== true && entry.component !== "more" && entry.component !== "closed",
     );
 }
+import { THIRTY_DAY_QUESTS, evaluateMonthFocusGuard, evaluateReplyCap } from "@x-guru/core";
 import type { ReactNode } from "react";
 import type {
   AccountProfileDto,
@@ -34,6 +39,7 @@ import type {
   DailySprintDto,
   LiveSnapshotDto,
   ProfileResponseDto,
+  QuestListResponseDto,
   TodayResponseDto,
   XApiStatusDto,
 } from "../lib";
@@ -142,28 +148,83 @@ export function makeSprint(overrides: Partial<DailySprintDto> = {}): DailySprint
   };
 }
 
+export function makeQuestListResponse(
+  completedDays: readonly number[] = [1],
+): QuestListResponseDto {
+  const completedSet = new Set(completedDays);
+  const days = THIRTY_DAY_QUESTS.map((def) => ({
+    dayNumber: def.day,
+    phase: def.phase,
+    status: completedSet.has(def.day) ? ("completed" as const) : ("pending" as const),
+    notes: null,
+    evidencePostId: null,
+    completedAt: completedSet.has(def.day) ? "2026-12-26T08:00:00.000Z" : null,
+    updatedAt: "2026-12-26T08:00:00.000Z",
+    definition: def,
+  }));
+  const nextDef = THIRTY_DAY_QUESTS.find((d) => !completedSet.has(d.day));
+  return {
+    summary: {
+      completedCount: completedSet.size,
+      totalDays: 30,
+      completionPercent: (completedSet.size / 30) * 100,
+      isComplete: completedSet.size === 30,
+      nextDay: nextDef,
+      currentPhase: nextDef?.phase ?? "ride_it",
+    },
+    days,
+  };
+}
+
+function makeDefaultTodayExtras() {
+  return {
+    replyPace: {
+      cap: evaluateReplyCap(14),
+      pace: {
+        status: "ok" as const,
+        secondsSinceLastReply: 45,
+        repliesInWindow: 1,
+        cooldownMs: 0,
+        message: "Reading pace looks human and steady.",
+      },
+    },
+    recentPosts: [
+      {
+        id: "post-best-1",
+        bodyPreview: "Measured 68% higher replies when switching to concrete numbers.",
+        views: 420,
+        likes: 21,
+        replies: 8,
+        bookmarks: 14,
+        publishedAt: "2026-12-26T09:00:00.000Z",
+        shape: "list",
+        seriesName: "Builder Notes",
+      },
+    ],
+    monthFocus: {
+      accountAgeDays: 12,
+      totalPostsInWindow: 10,
+      seriesPostsInWindow: 8,
+      winningShapePostsInWindow: 8,
+      topShape: "list",
+      evaluation: evaluateMonthFocusGuard({
+        accountAgeDays: 12,
+        totalPostsInWindow: 10,
+        seriesPostsInWindow: 8,
+        winningShapePostsInWindow: 8,
+      }),
+    },
+  };
+}
+
 export function makeTodayResponse(overrides: Partial<TodayResponseDto> = {}): TodayResponseDto {
   return {
     sprint: makeSprint(),
-    questSummary: {
-      completedCount: 1,
-      totalDays: 30,
-      completionPercent: 3.33,
-      isComplete: false,
-      nextDay: {
-        day: 2,
-        phase: "get_a_face",
-        phaseLabel: "Days 1-7: Get a face",
-        task: "Fix the photo and the bio.",
-        workspace: "vault",
-        toolHint: "2-Second Profile Match Scanner",
-        dailyPostTarget: 1,
-      },
-      currentPhase: "get_a_face",
-    },
+    questSummary: makeQuestListResponse([1]).summary,
     live: makeLiveSnapshot(),
     expiredScratch: [],
     selfQuoteDue: [],
+    ...makeDefaultTodayExtras(),
     ...overrides,
   };
 }

@@ -16,9 +16,9 @@ import type {
   InterviewSessionDto,
   IntroVersionDto,
   MatrixResponseDto,
-  PostDto,
   StoryDto,
   TopicPillarDto,
+  VaultLabPostDto,
 } from "../lib";
 
 export const SAMPLE_TOPICS: readonly TopicPillarDto[] = [
@@ -62,7 +62,7 @@ export function makeSampleIntro(overrides: Partial<IntroVersionDto> = {}): Intro
   };
 }
 
-export function makeSamplePost(overrides: Partial<PostDto> = {}): PostDto {
+export function makeSamplePost(overrides: Partial<VaultLabPostDto> = {}): VaultLabPostDto {
   return {
     id: "post-1",
     status: "published",

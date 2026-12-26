@@ -8,11 +8,13 @@ import {
 import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
 import {
   type AccountProfileDto,
+  type HealthAuditRecordDto,
   type HealthHistoryResponseDto,
   queryKeys,
   saveHealthAudit,
   useCheckedToggle,
 } from "../../lib";
+import { buildMergedHealthAuditPayload } from "./lab-health-payload";
 
 function hydrateShadowbanTriggers(
   raw: readonly string[] | undefined,
@@ -143,7 +145,7 @@ function computeLiveHealth(profile: AccountProfileDto, fn: ReturnType<typeof use
 }
 
 interface SaveHealthDeps {
-  readonly latestCs: NonNullable<HealthHistoryResponseDto["latest"]>["creatorStudioJson"];
+  readonly latest: HealthAuditRecordDto | null;
   readonly fn: ReturnType<typeof useFiveNumberFields>;
   readonly sb: ReturnType<typeof useShadowbanFields>;
   readonly parsed: {
@@ -156,31 +158,29 @@ interface SaveHealthDeps {
   readonly onErr: (msg: string) => void;
 }
 
-function useSaveHealthMutation({ latestCs, fn, sb, parsed, onSaved, onErr }: SaveHealthDeps) {
+function useSaveHealthMutation({ latest, fn, sb, parsed, onSaved, onErr }: SaveHealthDeps) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () =>
-      saveHealthAudit({
-        hasLabelsOrNotices: fn.hasLabels,
-        medianViewsPerPost: parsed.median,
-        engagementRatePct: parsed.erPct,
-        nonFollowerRepliesPresent: fn.nonFollowerReplies,
-        profileVisitsWeekly: parsed.visits,
-        profileVisitsGrowing: fn.visitsGrowing,
-        newFollowersWeekly: parsed.followers,
-        followersRisingWeekly: fn.followersRising,
-        postLabelsClean: sb.postLabelsClean,
-        loginNoticesClean: sb.loginNoticesClean,
-        searchLatestVisible: sb.searchLatestVisible,
-        suggestionVisible: sb.suggestionVisible,
-        replyVisibilityOk: sb.replyVisibilityOk,
-        nonFollowerImpressionsHealthy: sb.nonFollowerImpressionsHealthy,
-        flaggedTriggers: sb.activeTriggers,
-        verifiedHomeImpressions90d: latestCs?.verifiedHomeImpressions90d ?? 0,
-        ageAndCountryEligible: latestCs?.ageAndCountryEligible ?? true,
-        identityVerified: latestCs?.identityVerified ?? false,
-        payoutAccountConnected: latestCs?.payoutAccountConnected ?? false,
-      }),
+      saveHealthAudit(
+        buildMergedHealthAuditPayload(latest, {
+          hasLabelsOrNotices: fn.hasLabels,
+          medianViewsPerPost: parsed.median,
+          engagementRatePct: parsed.erPct,
+          nonFollowerRepliesPresent: fn.nonFollowerReplies,
+          profileVisitsWeekly: parsed.visits,
+          profileVisitsGrowing: fn.visitsGrowing,
+          newFollowersWeekly: parsed.followers,
+          followersRisingWeekly: fn.followersRising,
+          postLabelsClean: sb.postLabelsClean,
+          loginNoticesClean: sb.loginNoticesClean,
+          searchLatestVisible: sb.searchLatestVisible,
+          suggestionVisible: sb.suggestionVisible,
+          replyVisibilityOk: sb.replyVisibilityOk,
+          nonFollowerImpressionsHealthy: sb.nonFollowerImpressionsHealthy,
+          flaggedTriggers: sb.activeTriggers,
+        }),
+      ),
     onSuccess: (res) => {
       onSaved(`Saved weekly health audit (first failing step: ${res.audit.firstFailingStep}).`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.healthHistory });
@@ -222,7 +222,7 @@ export function useLabHealthController(
     setErrorMsg(null);
   }, []);
   const saveMutation = useSaveHealthMutation({
-    latestCs: healthHistory.latest?.creatorStudioJson,
+    latest: healthHistory.latest,
     fn,
     sb,
     parsed: computed,

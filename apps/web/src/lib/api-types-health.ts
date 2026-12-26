@@ -1,4 +1,6 @@
 import type {
+  CreatorStudioApplicationStatus,
+  CreatorStudioPayoutEntry,
   CreatorStudioReadinessResult,
   CreatorStudioState,
   FiveNumberHealthReport,
@@ -27,8 +29,14 @@ export interface SaveHealthAuditPayload {
   readonly flaggedTriggers?: readonly string[];
   readonly verifiedHomeImpressions90d?: number;
   readonly ageAndCountryEligible?: boolean;
+  readonly originalPostsOnly?: boolean;
   readonly identityVerified?: boolean;
   readonly payoutAccountConnected?: boolean;
+  readonly applicationStatus?: CreatorStudioApplicationStatus;
+  readonly rejectedAt?: string | null;
+  readonly appealSubmittedAt?: string | null;
+  readonly retryEligibleDate?: string | null;
+  readonly payouts?: readonly CreatorStudioPayoutEntry[];
   readonly notes?: string | null;
 }
 

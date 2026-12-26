@@ -21,11 +21,7 @@ import type {
   TopicShapeMatrixResult,
   WinningShapeResult,
 } from "@x-guru/core";
-import type {
-  BilingualCleanResult,
-  ContextInjectedPromptPack,
-  LifeInterviewPromptPack,
-} from "@x-guru/core/ai";
+import type { ContextInjectedPromptPack, LifeInterviewPromptPack } from "@x-guru/core/ai";
 
 export interface InterviewSessionDto {
   readonly id: string;
@@ -74,35 +70,13 @@ export interface UpdateStoryPayload {
   readonly onlyIKnowFact?: string;
 }
 
-export interface IntroVersionDto {
-  readonly id: string;
-  readonly versionNumber: number;
-  readonly line1Number: string;
-  readonly line2Role: string;
-  readonly line3Splinter: string;
-  readonly line4Who: string;
-  readonly durationSec: number;
-  readonly xPostId: string | null;
-  readonly views: number;
-  readonly replies: number;
-  readonly bookmarks: number;
-  readonly followsGained: number;
-  readonly isPinned: boolean;
-  readonly createdAt: string;
-}
-
-export interface IntrosResponseDto {
-  readonly pinned: IntroVersionDto | null;
-  readonly versions: readonly IntroVersionDto[];
-}
-
 export interface SetTopicInputDto {
   readonly slot: 1 | 2 | 3;
   readonly label: string;
   readonly category: TopicPillarCategory;
 }
 
-export interface PostDto {
+export interface VaultLabPostDto {
   readonly id: string;
   readonly status: PostStatus;
   readonly kind: PostKind;
@@ -136,10 +110,10 @@ export interface PostDto {
 }
 
 export interface PostsResponseDto {
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
 }
 
-export interface CreatePostPayload {
+export interface CreateScratchPostPayload {
   readonly kind?: PostKind;
   readonly shape?: PostShape | null;
   readonly topicPillarId?: string | null;
@@ -270,7 +244,6 @@ export interface CrmResponseDto {
   readonly dailyTargets: readonly CrmContactDto[];
 }
 
-export type BilingualCleanResponseDto = BilingualCleanResult;
 export type LifeInterviewPromptResponseDto = LifeInterviewPromptPack;
 
 export type { RepairRowKey };

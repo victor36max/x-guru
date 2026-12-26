@@ -124,8 +124,12 @@ async function runCompleteExperimentAndPayoutVolatilityFlow() {
 
   setFieldValue(screen.getByLabelText("Fresh Topic Tested"), "Topic A");
   fireEvent.click(screen.getByRole("button", { name: /Add Topic Test/iu }));
-  fireEvent.click(screen.getByRole("button", { name: /^Remove$/iu }));
+  fireEvent.click(screen.getByRole("button", { name: /Remove topic test Topic A/iu }));
   expect(screen.queryByText(/Test #1: Topic A/iu)).toBeNull();
+
+  setFieldValue(screen.getByLabelText("Unique Repliers (10p)"), "6");
+  fireEvent.click(screen.getByRole("button", { name: /Auto-Diagnose Symptom/iu }));
+  expect(await screen.findByText(/Same ten people every time/iu)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("tab", { name: /Monetization & Runway/iu }));
   expect(await screen.findByTestId("payout-periods-empty")).toBeTruthy();

@@ -1,5 +1,4 @@
 import {
-  type PayoutPeriodInput,
   type PayoutPeriodMetrics,
   QUALIFIED_IMPRESSION_MIN_VIEWPORT_PERCENT,
   calculatePayoutVolatility,
@@ -13,40 +12,11 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
 } from "../../components/ui";
+import type { StoredPayoutEntry } from "./lab-monetization-hooks";
 
-const PAYOUT_PERIODS_STORAGE_KEY = "xguru.payoutPeriods.v1";
-
-function isValidPayoutPeriod(item: unknown): item is PayoutPeriodInput {
-  if (typeof item !== "object" || item === null) return false;
-  return (
-    "periodLabel" in item &&
-    "payoutUsd" in item &&
-    "impressions" in item &&
-    typeof item.periodLabel === "string" &&
-    typeof item.payoutUsd === "number" &&
-    typeof item.impressions === "number"
-  );
-}
-
-function loadStoredPayoutPeriods(): readonly PayoutPeriodInput[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(PAYOUT_PERIODS_STORAGE_KEY);
-    if (raw === null) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((entry) => isValidPayoutPeriod(entry)) : [];
-  } catch {
-    return [];
-  }
-}
-
-function persistPayoutPeriods(periods: readonly PayoutPeriodInput[]) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(PAYOUT_PERIODS_STORAGE_KEY, JSON.stringify(periods));
-  } catch {
-    // Ignore storage quota errors in restricted browsers.
-  }
+interface KeyedPayoutRow {
+  readonly id: string;
+  readonly metrics: PayoutPeriodMetrics;
 }
 
 function formatDeltaPct(delta: number | undefined): string {
@@ -103,17 +73,16 @@ function PayoutEntryForm(p: PayoutEntryFormProps) {
 }
 
 function PayoutPeriodRow({
-  item,
-  index,
+  row,
   onRemove,
 }: {
-  readonly item: PayoutPeriodMetrics;
-  readonly index: number;
-  readonly onRemove: (index: number) => void;
+  readonly row: KeyedPayoutRow;
+  readonly onRemove: (id: string) => void;
 }) {
+  const { metrics: item } = row;
   const handleRemove = useCallback(() => {
-    onRemove(index);
-  }, [index, onRemove]);
+    onRemove(row.id);
+  }, [onRemove, row.id]);
   const payoutText = `$${item.payoutUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   const impText = item.impressions.toLocaleString("en-US");
   return (
@@ -150,13 +119,13 @@ function PayoutPeriodRow({
 }
 
 function LoggedPayoutPeriodsTable({
-  periods,
+  rows,
   onRemove,
 }: {
-  readonly periods: readonly PayoutPeriodMetrics[];
-  readonly onRemove: (index: number) => void;
+  readonly rows: readonly KeyedPayoutRow[];
+  readonly onRemove: (id: string) => void;
 }) {
-  if (periods.length === 0) {
+  if (rows.length === 0) {
     return (
       <p
         className="rounded-[4px] border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 text-[12px] text-[#475569]"
@@ -183,13 +152,8 @@ function LoggedPayoutPeriodsTable({
           </tr>
         </thead>
         <tbody className="divide-y divide-[#e2e8f0]">
-          {periods.map((item, index) => (
-            <PayoutPeriodRow
-              key={`${item.periodLabel}-${String(index)}`}
-              index={index}
-              item={item}
-              onRemove={onRemove}
-            />
+          {rows.map((row) => (
+            <PayoutPeriodRow key={row.id} onRemove={onRemove} row={row} />
           ))}
         </tbody>
       </table>
@@ -197,38 +161,52 @@ function LoggedPayoutPeriodsTable({
   );
 }
 
-function usePayoutPeriodsState() {
-  const [periods, setPeriods] = useState<readonly PayoutPeriodInput[]>(loadStoredPayoutPeriods);
-  const [label, setLabel] = useState(
-    () => `Period ${String(loadStoredPayoutPeriods().length + 1)}`,
+export interface QualifiedVolatilityPanelProps {
+  readonly payouts: readonly StoredPayoutEntry[];
+  readonly onAddPayout: (entry: {
+    readonly periodLabel: string;
+    readonly payoutUsd: number;
+    readonly impressions: number;
+  }) => void;
+  readonly onRemovePayout: (id: string) => void;
+}
+
+function computeVolatilityRows(payouts: readonly StoredPayoutEntry[]) {
+  const volatility = calculatePayoutVolatility(
+    payouts.map((entry) => ({
+      periodLabel: entry.paidAt,
+      payoutUsd: entry.amountUsd,
+      impressions: entry.impressions ?? 0,
+    })),
   );
+  const rows: readonly KeyedPayoutRow[] = volatility.periods.map((metrics, idx) => ({
+    id: payouts[idx]?.id ?? `row-${metrics.periodLabel}`,
+    metrics,
+  }));
+  return { volatility, rows };
+}
+
+function useVolatilityPanelState(
+  payouts: readonly StoredPayoutEntry[],
+  onAddPayout: QualifiedVolatilityPanelProps["onAddPayout"],
+) {
+  const [label, setLabel] = useState(() => `Period ${String(payouts.length + 1)}`);
   const [payoutStr, setPayoutStr] = useState("");
   const [impStr, setImpStr] = useState("");
-  const volatility = useMemo(() => calculatePayoutVolatility(periods), [periods]);
-  const onAddPeriod = useCallback(
+  const { volatility, rows } = useMemo(() => computeVolatilityRows(payouts), [payouts]);
+  const onSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
       const usd = Number(payoutStr);
       const imp = Number(impStr);
       if (label.trim().length === 0 || Number.isNaN(usd) || Number.isNaN(imp) || imp <= 0) return;
-      setPeriods((prev) => {
-        const next = [...prev, { periodLabel: label.trim(), payoutUsd: usd, impressions: imp }];
-        persistPayoutPeriods(next);
-        setLabel(`Period ${String(next.length + 1)}`);
-        return next;
-      });
+      onAddPayout({ periodLabel: label.trim(), payoutUsd: usd, impressions: imp });
+      setLabel(`Period ${String(payouts.length + 2)}`);
       setPayoutStr("");
       setImpStr("");
     },
-    [impStr, label, payoutStr],
+    [impStr, label, onAddPayout, payoutStr, payouts.length],
   );
-  const onRemovePeriod = useCallback((removeIndex: number) => {
-    setPeriods((prev) => {
-      const next = prev.filter((_, idx) => idx !== removeIndex);
-      persistPayoutPeriods(next);
-      return next;
-    });
-  }, []);
   return {
     label,
     setLabel,
@@ -237,14 +215,18 @@ function usePayoutPeriodsState() {
     impStr,
     setImpStr,
     volatility,
-    onAddPeriod,
-    onRemovePeriod,
+    rows,
+    onSubmit,
   };
 }
 
-export function QualifiedVolatilityPanel() {
-  const s = usePayoutPeriodsState();
-  const hasPeriods = s.volatility.periods.length > 0;
+export function QualifiedVolatilityPanel({
+  payouts,
+  onAddPayout,
+  onRemovePayout,
+}: QualifiedVolatilityPanelProps) {
+  const s = useVolatilityPanelState(payouts, onAddPayout);
+  const hasPeriods = s.rows.length > 0;
   return (
     <div className="space-y-3 rounded-[6px] border border-[#cbd5e1] bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -273,11 +255,11 @@ export function QualifiedVolatilityPanel() {
           volatility.
         </p>
       ) : null}
-      <LoggedPayoutPeriodsTable onRemove={s.onRemovePeriod} periods={s.volatility.periods} />
+      <LoggedPayoutPeriodsTable onRemove={onRemovePayout} rows={s.rows} />
       <PayoutEntryForm
         impStr={s.impStr}
         label={s.label}
-        onSubmit={s.onAddPeriod}
+        onSubmit={s.onSubmit}
         payoutStr={s.payoutStr}
         setImpStr={s.setImpStr}
         setLabel={s.setLabel}

@@ -4,7 +4,7 @@ import {
   type DualEngineFunnelReport,
 } from "@x-guru/core";
 import { ENAMEL_CARD } from "../../components/ui";
-import type { PostDto } from "../../lib";
+import type { VaultLabPostDto } from "../../lib";
 import { DistributionUtilityCard } from "./lab-distribution-card";
 import { CoreFunnelRatiosCard } from "./lab-funnels-ratios";
 
@@ -102,7 +102,7 @@ export function LabFunnelsSection({
   stage,
 }: {
   readonly dualEngine: DualEngineFunnelReport;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly stage: AccountStage;
 }) {
   return (

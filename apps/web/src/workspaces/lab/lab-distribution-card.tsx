@@ -3,7 +3,7 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useCallback, useMemo, useState } from "react";
 import { FIELD_LABEL_PORCELAIN, PORCELAIN_CARD, PORCELAIN_INPUT } from "../../components/ui";
-import type { PostDto } from "../../lib";
+import type { VaultLabPostDto } from "../../lib";
 
 type ReactionFieldKey = keyof typeof REACTION_WEIGHTS;
 
@@ -29,7 +29,7 @@ const REACTION_FIELD_SPECS: readonly ReactionFieldSpec[] = [
 
 const EMPTY_OVERRIDES: Partial<Record<ReactionFieldKey, string>> = {};
 
-function sumPostReactions(posts: readonly PostDto[]): Record<ReactionFieldKey, number> {
+function sumPostReactions(posts: readonly VaultLabPostDto[]): Record<ReactionFieldKey, number> {
   let copyLink = 0;
   let quote = 0;
   let reply = 0;
@@ -175,7 +175,7 @@ interface ReactionOverrideState {
   readonly values: Partial<Record<ReactionFieldKey, string>>;
 }
 
-function useFeedScoreInputs(posts: readonly PostDto[]) {
+function useFeedScoreInputs(posts: readonly VaultLabPostDto[]) {
   const agg = useMemo(() => sumPostReactions(posts), [posts]);
   const signature = useMemo(() => buildReactionsSignature(posts.length, agg), [agg, posts.length]);
   const [overrides, setOverrides] = useState<ReactionOverrideState>({
@@ -203,7 +203,7 @@ function useFeedScoreInputs(posts: readonly PostDto[]) {
   return { values, onFieldChange, score };
 }
 
-export function DistributionUtilityCard({ posts }: { readonly posts: readonly PostDto[] }) {
+export function DistributionUtilityCard({ posts }: { readonly posts: readonly VaultLabPostDto[] }) {
   const f = useFeedScoreInputs(posts);
   return (
     <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>

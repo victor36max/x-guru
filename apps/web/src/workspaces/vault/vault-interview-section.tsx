@@ -20,6 +20,39 @@ import {
 } from "./vault-interview-hooks";
 import { ActiveInterviewSessionPanel } from "./vault-interview-transcript";
 
+function PromptFeedbackLines({
+  copyFeedback,
+  copyError,
+  promptText,
+}: {
+  readonly copyFeedback: string | null;
+  readonly copyError: string | null;
+  readonly promptText: string | null;
+}) {
+  return (
+    <>
+      {copyFeedback === null ? null : (
+        <output className="mt-3 block text-[12px] font-semibold text-[#7ede99]">
+          {copyFeedback}
+        </output>
+      )}
+      {copyError === null ? null : (
+        <output className="mt-3 block text-[12px] font-semibold text-[#fcc2c7]" role="alert">
+          {copyError}
+        </output>
+      )}
+      {promptText === null ? null : (
+        <pre
+          className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px] leading-[1.5] text-[#dbe4f5]"
+          data-testid="life-interview-prompt-box"
+        >
+          {promptText}
+        </pre>
+      )}
+    </>
+  );
+}
+
 function VerbatimPromptCard({
   verbatimPrompt,
   starterIndex,
@@ -51,19 +84,11 @@ function VerbatimPromptCard({
           {copier.isPending ? "Building…" : "Copy Context Interview Prompt"}
         </Button>
       </div>
-      {copier.copyFeedback === null ? null : (
-        <output className="mt-3 block text-[12px] font-semibold text-[#7ede99]">
-          {copier.copyFeedback}
-        </output>
-      )}
-      {copier.promptText === null ? null : (
-        <pre
-          className="mt-3 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px] leading-[1.5] text-[#dbe4f5]"
-          data-testid="life-interview-prompt-box"
-        >
-          {copier.promptText}
-        </pre>
-      )}
+      <PromptFeedbackLines
+        copyError={copier.copyError}
+        copyFeedback={copier.copyFeedback}
+        promptText={copier.promptText}
+      />
     </section>
   );
 }

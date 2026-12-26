@@ -15,10 +15,11 @@ function parsePostedJson(
   spy: ReturnType<typeof setupVaultLabMockFetch>["spy"],
   pathPart: string,
 ): unknown {
-  const match = spy.mock.calls.find(
+  const matches = spy.mock.calls.filter(
     ([input, init]) => extractUrl(input).includes(pathPart) && init?.method === "POST",
   );
-  const rawBody = typeof match?.[1]?.body === "string" ? match[1].body : "{}";
+  const last = matches.at(-1);
+  const rawBody = typeof last?.[1]?.body === "string" ? last[1].body : "{}";
   return JSON.parse(rawBody);
 }
 
@@ -101,6 +102,48 @@ async function runMonetizationStageFlow() {
   expect(await screen.findByText(/Logged off-platform UTM\/conversion entry/iu)).toBeTruthy();
 }
 
+async function runCreatorStudioPersistenceFlow() {
+  const { spy } = setupVaultLabMockFetch({
+    profileOverrides: { currentStage: "1k_10k", followerCount: 2_800, verifiedFollowerCount: 540 },
+  });
+  const first = renderAppAtRoute("/lab");
+  fireEvent.click(await screen.findByRole("tab", { name: /Monetization & Runway/iu }));
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Original posts only/iu }));
+  setFieldValue(screen.getByLabelText(/Last Rejection Date/iu), "2026-12-10");
+  fireEvent.click(screen.getByRole("checkbox", { name: /1 appeal already used/iu }));
+
+  const payoutInput = screen.getByLabelText("Payout ($ USD)");
+  const payoutForm = payoutInput.closest("form");
+  expect(payoutForm).toBeTruthy();
+  setFieldValue(payoutInput, "1500");
+  setFieldValue(screen.getByLabelText("Impressions"), "5000000");
+  if (payoutForm !== null) fireEvent.submit(payoutForm);
+  const saveBtn = await screen.findByRole("button", { name: /Save Creator Studio Readiness/iu });
+  fireEvent.click(saveBtn);
+  expect(await screen.findByText(/Saved Creator Studio readiness/iu)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("tab", { name: /Health & Shadowban/iu }));
+  const saveHealthBtn = await screen.findByRole("button", {
+    name: /Save Health & Shadowban Audit/iu,
+  });
+  const healthForm = saveHealthBtn.closest("form");
+  if (healthForm !== null) fireEvent.submit(healthForm);
+  expect(await screen.findByText(/Saved weekly health audit/iu)).toBeTruthy();
+
+  expect(parsePostedJson(spy, "/api/lab/health")).toMatchObject({
+    originalPostsOnly: false,
+    rejectedAt: "2026-12-10",
+    applicationStatus: "appealing",
+    payouts: [{ paidAt: "Period 1", amountUsd: 1500, impressions: 5_000_000 }],
+  });
+  first.unmount();
+
+  renderAppAtRoute("/lab");
+  fireEvent.click(await screen.findByRole("tab", { name: /Monetization & Runway/iu }));
+  expect(await screen.findByTestId("payout-periods-list")).toBeTruthy();
+}
+
 describe("LabWorkspace health, shadowban, checklist, and monetization", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -111,11 +154,19 @@ describe("LabWorkspace health, shadowban, checklist, and monetization", () => {
   it("runs 5-Number Health Wizard, 6-Step Shadowban Audit with login-verification warning, and 19-Step Checklist", async () => {
     await runHealthAndShadowbanFlow();
     expect(screen.getByText(/Official X Rate-Ceiling Monitor/iu)).toBeTruthy();
+    expect(screen.getByText(/Replies Today:/iu).className).toContain("tnum");
   });
 
   it("collapses Creator Studio in Pre-1K, expands in 1K-10K, keeps Day-0 paperwork visible, and logs UTM conversions", async () => {
     await runMonetizationStageFlow();
     expect(screen.getByText(/spring-kit-launch/iu)).toBeTruthy();
+  });
+
+  it("persists Ch 17 rejection, appeal, originality, and payouts across Monetization and Health saves", async () => {
+    await runCreatorStudioPersistenceFlow();
+    expect(screen.getByTestId("creator-studio-retry-status").textContent).toMatch(
+      /Appeal already used/iu,
+    );
   });
 
   it("exposes named Lab controls to createAgent() and switches tabs cleanly", async () => {

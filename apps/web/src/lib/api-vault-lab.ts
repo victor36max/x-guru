@@ -1,11 +1,10 @@
 import type {
   AppendInterviewTurnPayload,
   BatchesResponseDto,
-  BilingualCleanResponseDto,
   ContextPromptResponseDto,
   ConversionsResponseDto,
   CreateInterviewPayload,
-  CreatePostPayload,
+  CreateScratchPostPayload,
   CreateStoryPayload,
   CrmResponseDto,
   ExperimentDto,
@@ -13,12 +12,10 @@ import type {
   ImportPostsResponseDto,
   InterviewSessionDto,
   InterviewsResponseDto,
-  IntrosResponseDto,
   LifeInterviewPromptResponseDto,
   LogConversionPayload,
   MatrixResponseDto,
   OffPlatformConversionDto,
-  PostDto,
   PostsResponseDto,
   RepairDiagnosePayload,
   RepairDiagnoseResponseDto,
@@ -30,7 +27,9 @@ import type {
   StoryDto,
   TopicPillarDto,
   UpdateStoryPayload,
+  VaultLabPostDto,
 } from "./api-types";
+import type { BilingualCleanResponseDto } from "./studio-types";
 import { hasAllKeys, requestJson } from "./api-client";
 
 const isInterviewsRes = (v: unknown): v is InterviewsResponseDto =>
@@ -40,11 +39,10 @@ const isSessionRes = (v: unknown): v is { readonly session: InterviewSessionDto 
 const isStoryRes = (v: unknown): v is { readonly story: StoryDto } => hasAllKeys(v, ["story"]);
 const isDeletedRes = (v: unknown): v is { readonly deleted: boolean; readonly id: string } =>
   hasAllKeys(v, ["deleted", "id"]);
-const isIntrosRes = (v: unknown): v is IntrosResponseDto => hasAllKeys(v, ["pinned", "versions"]);
 const isTopicsRes = (v: unknown): v is { readonly topics: readonly TopicPillarDto[] } =>
   hasAllKeys(v, ["topics"]);
 const isPostsRes = (v: unknown): v is PostsResponseDto => hasAllKeys(v, ["posts"]);
-const isPostRes = (v: unknown): v is { readonly post: PostDto } => hasAllKeys(v, ["post"]);
+const isPostRes = (v: unknown): v is { readonly post: VaultLabPostDto } => hasAllKeys(v, ["post"]);
 const isMatrixRes = (v: unknown): v is MatrixResponseDto =>
   hasAllKeys(v, ["topics", "shapes", "matrix", "winner"]);
 const isBatchesRes = (v: unknown): v is BatchesResponseDto =>
@@ -129,10 +127,6 @@ export function deleteStory(
   });
 }
 
-export function fetchIntros(): Promise<IntrosResponseDto> {
-  return requestJson("/api/vault/intros", isIntrosRes);
-}
-
 export function saveTopicPillars(
   topics: readonly SetTopicInputDto[],
 ): Promise<{ readonly topics: readonly TopicPillarDto[] }> {
@@ -142,15 +136,21 @@ export function saveTopicPillars(
   });
 }
 
-export function fetchPublishedPosts(): Promise<PostsResponseDto> {
+export function fetchPublishedPostRecords(): Promise<PostsResponseDto> {
   return requestJson("/api/posts?status=published", isPostsRes);
+}
+
+export function fetchAllPosts(): Promise<PostsResponseDto> {
+  return requestJson("/api/posts", isPostsRes);
 }
 
 export function fetchResurrectionCandidates(): Promise<PostsResponseDto> {
   return requestJson("/api/posts/resurrection", isPostsRes);
 }
 
-export function createScratchPost(payload: CreatePostPayload): Promise<{ readonly post: PostDto }> {
+export function createScratchPost(
+  payload: CreateScratchPostPayload,
+): Promise<{ readonly post: VaultLabPostDto }> {
   return requestJson("/api/posts", isPostRes, {
     method: "POST",
     body: JSON.stringify(payload),

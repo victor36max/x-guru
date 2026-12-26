@@ -13,7 +13,7 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
 } from "../../components/ui";
-import type { ExperimentDto, ExperimentsResponseDto, PostDto } from "../../lib";
+import type { ExperimentDto, ExperimentsResponseDto, VaultLabPostDto } from "../../lib";
 import { ActiveExperimentPanel } from "./lab-active-experiment";
 import { useRepairExperimentForm } from "./lab-repair-hooks";
 
@@ -119,6 +119,17 @@ function RepairDiagInputs({ f }: { readonly f: ReturnType<typeof useRepairExperi
           placeholder="Optional"
           type="number"
           value={f.prevMedian}
+        />
+      </Field>
+      <Field className="w-36 space-y-1" name="repairDiagUniqueRepliers">
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Unique Repliers (10p)</FieldLabel>
+        <Input
+          className={`${PORCELAIN_INPUT} tnum`}
+          min={0}
+          onValueChange={f.setUniqueRepliers}
+          placeholder="Optional"
+          type="number"
+          value={f.uniqueRepliers}
         />
       </Field>
       <Button
@@ -255,7 +266,7 @@ export function LabRepairSection({
   readonly rows: readonly RepairTableRow[];
   readonly experimentsData: ExperimentsResponseDto;
   readonly baselineMedianViews: number;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
 }) {
   const f = useRepairExperimentForm(baselineMedianViews, posts);
   const matchedKeys = useMemo(

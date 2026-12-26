@@ -15,7 +15,7 @@ import {
   type AccountProfileDto,
   type ConversionsResponseDto,
   type IntroVersionDto,
-  type PostDto,
+  type VaultLabPostDto,
   logConversion,
   queryKeys,
 } from "../../lib";
@@ -27,7 +27,7 @@ function ProfileProductFunnelCard({
 }: {
   readonly profile: AccountProfileDto;
   readonly pinnedIntro: IntroVersionDto | null;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
 }) {
   const bioAudit = useMemo(() => lintProfileBio(profile.bio), [profile.bio]);
   const mainPostLinksCount = useMemo(
@@ -267,7 +267,7 @@ export function LabProfileFunnelAndConversions({
 }: {
   readonly profile: AccountProfileDto;
   readonly pinnedIntro: IntroVersionDto | null;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly conversionsData: ConversionsResponseDto;
 }) {
   return (

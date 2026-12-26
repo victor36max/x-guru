@@ -7,11 +7,12 @@ import { vi } from "vitest";
 import type {
   AccountProfileDto,
   ExperimentDto,
+  HealthHistoryResponseDto,
   InterviewSessionDto,
   OffPlatformConversionDto,
-  PostDto,
   StoryDto,
   TopicPillarDto,
+  VaultLabPostDto,
 } from "../lib";
 import {
   handleExperimentMutations,
@@ -54,9 +55,10 @@ interface MockState {
   topics: TopicPillarDto[];
   stories: StoryDto[];
   sessions: InterviewSessionDto[];
-  posts: PostDto[];
+  posts: VaultLabPostDto[];
   activeExperiment: ExperimentDto | null;
   conversions: OffPlatformConversionDto[];
+  healthHistory: HealthHistoryResponseDto;
   failVaultOnce: boolean;
   failLabOnce: boolean;
   matrixWinner: boolean;
@@ -76,6 +78,7 @@ function createInitialState(opts?: VaultLabMockOptions): MockState {
     ],
     activeExperiment: opts?.activeExperiment ?? null,
     conversions: [...makeSampleConversions().conversions],
+    healthHistory: makeSampleHealthHistory(profileResp.profile.planTier),
     failVaultOnce: opts?.failVaultOnce === true,
     failLabOnce: opts?.failLabOnce === true,
     matrixWinner: opts?.matrixWinner === true,
@@ -225,6 +228,7 @@ function handleProfileAndPostMutations(
       seriesPart: typeof body["seriesPart"] === "number" ? body["seriesPart"] : null,
       body: typeof body["body"] === "string" ? body["body"] : "Scratch",
     });
+    state.posts = [created, ...state.posts];
     return jsonResponse({ post: created }, 201);
   }
   return null;
@@ -243,12 +247,17 @@ function handleGetRequests(state: MockState, url: string): Response {
     });
   }
   if (url.includes("/api/vault/stories")) return jsonResponse({ stories: state.stories });
-  if (url.includes("/api/vault/intros")) {
+  if (url.includes("/api/vault/intros"))
     return jsonResponse({ pinned: makeSampleIntro(), versions: [makeSampleIntro()] });
-  }
   if (url.includes("/api/lab/matrix")) return jsonResponse(makeSampleMatrix(state.matrixWinner));
-  if (url.includes("/api/posts/resurrection")) return jsonResponse({ posts: [state.posts[0]] });
-  if (url.includes("/api/posts")) return jsonResponse({ posts: state.posts });
+  if (url.includes("/api/posts/resurrection"))
+    return jsonResponse({ posts: state.posts.filter((p) => p.status === "published").slice(0, 1) });
+  if (url.includes("/api/posts"))
+    return jsonResponse({
+      posts: url.includes("status=published")
+        ? state.posts.filter((p) => p.status === "published")
+        : state.posts,
+    });
   if (url.includes("/api/lab/batches")) {
     if (state.failLabOnce) {
       state.failLabOnce = false;
@@ -257,12 +266,9 @@ function handleGetRequests(state: MockState, url: string): Response {
     return jsonResponse(makeSampleBatches());
   }
   if (url.includes("/api/lab/repair")) return jsonResponse({ rows: SAMPLE_REPAIR_ROWS });
-  if (url.includes("/api/lab/experiments")) {
+  if (url.includes("/api/lab/experiments"))
     return jsonResponse({ active: state.activeExperiment, history: [] });
-  }
-  if (url.includes("/api/lab/health")) {
-    return jsonResponse(makeSampleHealthHistory(state.profileResp.profile.planTier));
-  }
+  if (url.includes("/api/lab/health")) return jsonResponse(state.healthHistory);
   if (url.includes("/api/lab/conversions")) return jsonResponse({ conversions: state.conversions });
   if (url.includes("/api/radar/crm")) return jsonResponse({ regulars: [], dailyTargets: [] });
   if (url.includes("/api/profile")) return jsonResponse(state.profileResp);

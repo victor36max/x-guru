@@ -20,7 +20,7 @@ import {
   type ConversionsResponseDto,
   type HealthHistoryResponseDto,
   type IntroVersionDto,
-  type PostDto,
+  type VaultLabPostDto,
   formatPlanLabel,
 } from "../../lib";
 import { LabProfileFunnelAndConversions } from "./lab-conversions-section";
@@ -165,7 +165,11 @@ function CreatorStudioBarsBody({
           ))}
         </ul>
       )}
-      <QualifiedVolatilityPanel />
+      <QualifiedVolatilityPanel
+        onAddPayout={m.onAddPayoutPeriod}
+        onRemovePayout={m.onRemovePayoutPeriod}
+        payouts={m.payouts}
+      />
     </div>
   );
 }
@@ -217,7 +221,7 @@ export interface LabMonetizationSectionProps {
   readonly healthHistory: HealthHistoryResponseDto;
   readonly conversionsData: ConversionsResponseDto;
   readonly pinnedIntro: IntroVersionDto | null;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly storyCount: number;
   readonly regularsCount: number;
   readonly questCompletedCount: number;

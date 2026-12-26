@@ -19,8 +19,9 @@ import {
 } from "../../components/ui";
 import {
   type MatrixResponseDto,
-  type PostDto,
+  type VaultLabPostDto,
   createScratchPost,
+  fetchAllPosts,
   fetchTopicShapeMatrix,
   queryKeys,
 } from "../../lib";
@@ -41,12 +42,16 @@ function winnerHeading(winner: MatrixResponseDto["winner"], shapeLabel: string):
 }
 
 function summarizeSeriesSprints(
-  posts: readonly PostDto[],
+  posts: readonly VaultLabPostDto[],
   spawnedSeriesName: string | null,
 ): readonly { readonly name: string; readonly count: number }[] {
   const counts = new Map<string, number>();
   for (const post of posts) {
-    if (post.seriesName !== null && post.seriesName.trim().length > 0) {
+    if (
+      post.status !== "archived" &&
+      post.seriesName !== null &&
+      post.seriesName.trim().length > 0
+    ) {
       counts.set(post.seriesName, (counts.get(post.seriesName) ?? 0) + 1);
     }
   }
@@ -187,6 +192,7 @@ function useSpawnSeriesMutation() {
       setSpawnedSeriesName(seriesLabel);
       setSpawnMessage(`Spawned 20-Post Series Sprint (${seriesLabel} · Part 1/20 saved).`);
       setSpawnError(null);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.postsAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.postsPublished });
     },
     onError: (err) => {
@@ -222,7 +228,7 @@ function MatrixErrorState({ onRetry }: { readonly onRetry: () => void }) {
   );
 }
 
-export function VaultMatrixSection({ posts }: { readonly posts: readonly PostDto[] }) {
+function useMatrixSectionData(posts: readonly VaultLabPostDto[]) {
   const [daysTestingInput, setDaysTestingInput] = useState("7");
   const daysTesting = Math.max(0, Math.min(365, Math.floor(Number(daysTestingInput) || 0)));
   const matrixQuery = useQuery({
@@ -230,14 +236,32 @@ export function VaultMatrixSection({ posts }: { readonly posts: readonly PostDto
     queryFn: () => fetchTopicShapeMatrix(daysTesting),
     staleTime: 15_000,
   });
+  const allPostsQuery = useQuery({
+    queryKey: queryKeys.postsAll,
+    queryFn: fetchAllPosts,
+    staleTime: 15_000,
+  });
   const spawn = useSpawnSeriesMutation();
+  const seriesPosts = allPostsQuery.data?.posts ?? posts;
   const seriesSprints = useMemo(
-    () => summarizeSeriesSprints(posts, spawn.spawnedSeriesName),
-    [posts, spawn.spawnedSeriesName],
+    () => summarizeSeriesSprints(seriesPosts, spawn.spawnedSeriesName),
+    [seriesPosts, spawn.spawnedSeriesName],
   );
   const onRetry = useCallback(() => void matrixQuery.refetch(), [matrixQuery]);
+  return {
+    daysTestingInput,
+    setDaysTestingInput,
+    daysTesting,
+    matrixQuery,
+    spawn,
+    seriesSprints,
+    onRetry,
+  };
+}
 
-  if (matrixQuery.isLoading) {
+export function VaultMatrixSection({ posts }: { readonly posts: readonly VaultLabPostDto[] }) {
+  const s = useMatrixSectionData(posts);
+  if (s.matrixQuery.isLoading) {
     return (
       <div className={`${ENAMEL_CARD} space-y-3 p-5`}>
         <div className={`h-6 w-64 ${SKELETON_ENAMEL}`} />
@@ -245,29 +269,29 @@ export function VaultMatrixSection({ posts }: { readonly posts: readonly PostDto
       </div>
     );
   }
-  if (matrixQuery.isError || matrixQuery.data === undefined) {
-    return <MatrixErrorState onRetry={onRetry} />;
+  if (s.matrixQuery.isError || s.matrixQuery.data === undefined) {
+    return <MatrixErrorState onRetry={s.onRetry} />;
   }
   return (
     <div className="space-y-5">
       <WinnerBanner
-        data={matrixQuery.data}
-        isSpawning={spawn.isSpawning}
-        onSpawnSeries={spawn.onSpawnSeries}
-        spawnError={spawn.spawnError}
-        spawnMessage={spawn.spawnMessage}
+        data={s.matrixQuery.data}
+        isSpawning={s.spawn.isSpawning}
+        onSpawnSeries={s.spawn.onSpawnSeries}
+        spawnError={s.spawn.spawnError}
+        spawnMessage={s.spawn.spawnMessage}
       />
-      <SeriesSprintProgressCard sprints={seriesSprints} />
+      <SeriesSprintProgressCard sprints={s.seriesSprints} />
       <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <PatienceAnchorBox
-            daysTesting={daysTesting}
-            daysTestingInput={daysTestingInput}
-            onDaysChange={setDaysTestingInput}
+            daysTesting={s.daysTesting}
+            daysTestingInput={s.daysTestingInput}
+            onDaysChange={s.setDaysTestingInput}
           />
-          <CoverageSummaryBox data={matrixQuery.data} />
+          <CoverageSummaryBox data={s.matrixQuery.data} />
         </div>
-        <MatrixGridTable data={matrixQuery.data} />
+        <MatrixGridTable data={s.matrixQuery.data} />
       </section>
     </div>
   );

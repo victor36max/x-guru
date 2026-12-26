@@ -5,14 +5,16 @@ import {
   evaluateFiveNumberHealth,
   evaluateStallDiagnosis,
 } from "@x-guru/core";
-import type { ExperimentDto, OffPlatformConversionDto } from "../lib";
+import type { ExperimentDto, HealthHistoryResponseDto, OffPlatformConversionDto } from "../lib";
+import { mergeMockHealthAudit } from "./lab-health-mock";
 import { jsonResponse, type makeProfileResponse } from "./test-helpers";
-import { makeSampleExperiment, makeSampleHealthHistory } from "./vault-lab-fixtures";
+import { makeSampleExperiment } from "./vault-lab-fixtures";
 
 export interface LabMockSlice {
   profileResp: ReturnType<typeof makeProfileResponse>;
   activeExperiment: ExperimentDto | null;
   conversions: OffPlatformConversionDto[];
+  healthHistory: HealthHistoryResponseDto;
 }
 
 function buildRepairDiagnosisResponse(body: Record<string, unknown>): Response {
@@ -27,6 +29,10 @@ function buildRepairDiagnosisResponse(body: Record<string, unknown>): Response {
         typeof body["bookmarkToViewRate"] === "number" ? body["bookmarkToViewRate"] : undefined,
       likesCount: typeof body["likesCount"] === "number" ? body["likesCount"] : undefined,
       repliesCount: typeof body["repliesCount"] === "number" ? body["repliesCount"] : undefined,
+      uniqueRepliersLast10Posts:
+        typeof body["uniqueRepliersLast10Posts"] === "number"
+          ? body["uniqueRepliersLast10Posts"]
+          : undefined,
       hasSingleHitWithoutRepeatFormat: body["hasSingleHitWithoutRepeatFormat"] === true,
       hatesOpeningApp: body["hatesOpeningApp"] === true,
     }),
@@ -126,12 +132,13 @@ export function handleHealthAndConversionMutations(
   body: Record<string, unknown>,
 ): Response | null {
   if (url.includes("/api/lab/health") && method === "POST") {
-    const hh = makeSampleHealthHistory(state.profileResp.profile.planTier);
+    const saved = mergeMockHealthAudit(state, body);
+    state.healthHistory = { latest: saved, history: [saved, ...state.healthHistory.history] };
     const healthReport = evaluateFiveNumberHealth({
       planTier: state.profileResp.profile.planTier,
       hasPostLabels: false,
       hasAccountNotices: false,
-      medianViewsPerPost: 1_400,
+      medianViewsPerPost: saved.medianViewsPerPost,
       engagementRate: 0.014,
       receivingNonFollowerReplies: true,
       currentWeekProfileVisits: 85,
@@ -139,7 +146,7 @@ export function handleHealthAndConversionMutations(
       currentWeekNewFollowers: 18,
       previousWeekNewFollowers: 12,
     });
-    return jsonResponse({ audit: hh.latest, healthReport }, 201);
+    return jsonResponse({ audit: saved, healthReport }, 201);
   }
   if (url.includes("/api/lab/conversions") && method === "POST") {
     const conv: OffPlatformConversionDto = {

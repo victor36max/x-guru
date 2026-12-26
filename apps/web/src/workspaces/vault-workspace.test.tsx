@@ -98,7 +98,7 @@ async function runTopicsAndProfileFlow() {
 
 async function runMatrixWinnerFlow() {
   const { spy } = setupVaultLabMockFetch({ matrixWinner: true });
-  renderAppAtRoute("/vault");
+  const first = renderAppAtRoute("/vault");
   fireEvent.click(await screen.findByRole("tab", { name: /3×10 Matrix/iu }));
 
   expect(await screen.findByTestId("cover-topics-winner-banner")).toBeTruthy();
@@ -110,6 +110,13 @@ async function runMatrixWinnerFlow() {
   expect(screen.getByTestId("series-sprint-progress-card")).toBeTruthy();
   expect(screen.getByText(/1 \/ 20/iu)).toBeTruthy();
   expect(spy).toHaveBeenCalledWith("/api/posts", expect.objectContaining({ method: "POST" }));
+  expect(screen.getByText(/Open Series Part 1 in Studio/iu)).toBeTruthy();
+
+  first.unmount();
+  renderAppAtRoute("/vault");
+  fireEvent.click(await screen.findByRole("tab", { name: /3×10 Matrix/iu }));
+  expect(await screen.findByTestId("series-sprint-progress-card")).toBeTruthy();
+  expect(screen.getByText(/1 \/ 20/iu)).toBeTruthy();
 }
 
 describe("VaultWorkspace end-to-end tabs", () => {
@@ -133,7 +140,7 @@ describe("VaultWorkspace end-to-end tabs", () => {
 
   it("shows Day 46 Patience Anchor and spawns 20-Post Series Sprint on >=3/5 winner", async () => {
     await runMatrixWinnerFlow();
-    expect(screen.getByText(/Open Series Part 1 in Studio/iu)).toBeTruthy();
+    expect(screen.getByTestId("series-sprint-progress-card")).toBeTruthy();
   });
 });
 

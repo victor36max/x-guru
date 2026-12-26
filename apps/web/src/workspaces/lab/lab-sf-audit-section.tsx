@@ -12,7 +12,7 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_TEXTAREA,
 } from "../../components/ui";
-import { type PostDto, importXAnalyticsCsv, queryKeys, splitPastedPosts } from "../../lib";
+import { type VaultLabPostDto, importXAnalyticsCsv, queryKeys, splitPastedPosts } from "../../lib";
 
 function SfSummaryTiles({ sfAudit }: { readonly sfAudit: StrangerAuditSummary }) {
   return (
@@ -70,7 +70,7 @@ function SfAuditItemsList({ sfAudit }: { readonly sfAudit: StrangerAuditSummary 
   );
 }
 
-function SfAuditorCard({ posts }: { readonly posts: readonly PostDto[] }) {
+function SfAuditorCard({ posts }: { readonly posts: readonly VaultLabPostDto[] }) {
   const [pastedText, setPastedText] = useState("");
   const auditedInputs = useMemo(() => {
     const pasted = splitPastedPosts(pastedText);
@@ -189,7 +189,7 @@ function CsvImportCard() {
   );
 }
 
-export function LabSfAuditAndCsvGrid({ posts }: { readonly posts: readonly PostDto[] }) {
+export function LabSfAuditAndCsvGrid({ posts }: { readonly posts: readonly VaultLabPostDto[] }) {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
       <SfAuditorCard posts={posts} />

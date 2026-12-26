@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   CheckboxField,
@@ -11,6 +11,10 @@ import {
   PORCELAIN_INPUT,
 } from "../../components/ui";
 import type { StallDiagnosisResponseDto } from "../../lib";
+
+export interface KeyedStallTopicTest extends StallTopicTest {
+  readonly id: string;
+}
 
 export const SHAPE_OPTIONS = CANDIDATE_SHAPES.map((s) => ({ value: s.id, label: s.label }));
 
@@ -22,7 +26,8 @@ export function useStallNumericFields() {
   const [currImp, setCurrImp] = useState("200000");
   const [currFol, setCurrFol] = useState("110");
   const [viewsStalled, setViewsStalled] = useState(true);
-  const [topicTests, setTopicTests] = useState<readonly StallTopicTest[]>([]);
+  const [topicTests, setTopicTests] = useState<readonly KeyedStallTopicTest[]>([]);
+  const nextTestIdRef = useRef(1);
   const onShapeChange = useCallback((next: string | null) => {
     if (next !== null) setLockedShape(next);
   }, []);
@@ -30,10 +35,11 @@ export function useStallNumericFields() {
     setViewsStalled(c === true);
   }, []);
   const onAddTest = useCallback((t: StallTopicTest) => {
-    setTopicTests((p) => [...p, t]);
+    const id = `stall-test-${String(nextTestIdRef.current++)}`;
+    setTopicTests((p) => [...p, { ...t, id }]);
   }, []);
-  const onRemoveTest = useCallback((index: number) => {
-    setTopicTests((p) => p.filter((_, idx) => idx !== index));
+  const onRemoveTest = useCallback((id: string) => {
+    setTopicTests((p) => p.filter((item) => item.id !== id));
   }, []);
   return {
     lockedShape,
@@ -116,23 +122,27 @@ export function StallResultBox({ result }: { readonly result: StallDiagnosisResp
 
 function TopicTestEntryRow({
   test,
-  index,
+  order,
   onRemove,
 }: {
-  readonly test: StallTopicTest;
-  readonly index: number;
-  readonly onRemove: (idx: number) => void;
+  readonly test: KeyedStallTopicTest;
+  readonly order: number;
+  readonly onRemove: (id: string) => void;
 }) {
   const handleRemove = useCallback(() => {
-    onRemove(index);
-  }, [index, onRemove]);
+    onRemove(test.id);
+  }, [onRemove, test.id]);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[#cbd5e1] bg-white px-3 py-2 text-[12px]">
       <span className="font-semibold text-[#0f172a]">
-        Test #{String(index + 1)}: {test.topic} ({String(test.postCount)}p · median{" "}
+        Test #{String(order)}: {test.topic} ({String(test.postCount)}p · median{" "}
         {String(test.medianViews)} · {test.succeeded ? "Worked" : "Died"})
       </span>
-      <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleRemove}>
+      <Button
+        aria-label={`Remove topic test ${test.topic}`}
+        className={BTN_PORCELAIN_SECONDARY}
+        onClick={handleRemove}
+      >
         Remove
       </Button>
     </li>
@@ -189,19 +199,14 @@ function TopicTestList({
   tests,
   onRemove,
 }: {
-  readonly tests: readonly StallTopicTest[];
-  readonly onRemove: (idx: number) => void;
+  readonly tests: readonly KeyedStallTopicTest[];
+  readonly onRemove: (id: string) => void;
 }) {
   if (tests.length === 0) return null;
   return (
     <ul className="space-y-1.5">
       {tests.map((t, idx) => (
-        <TopicTestEntryRow
-          key={`${t.topic}-${String(idx)}`}
-          index={idx}
-          onRemove={onRemove}
-          test={t}
-        />
+        <TopicTestEntryRow key={t.id} onRemove={onRemove} order={idx + 1} test={t} />
       ))}
     </ul>
   );
@@ -212,9 +217,9 @@ export function StallTopicTestAdder({
   onAdd,
   onRemove,
 }: {
-  readonly topicTests: readonly StallTopicTest[];
+  readonly topicTests: readonly KeyedStallTopicTest[];
   readonly onAdd: (test: StallTopicTest) => void;
-  readonly onRemove: (idx: number) => void;
+  readonly onRemove: (id: string) => void;
 }) {
   const [name, setName] = useState("");
   const [median, setMedian] = useState("120");

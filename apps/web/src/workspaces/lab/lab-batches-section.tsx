@@ -6,7 +6,7 @@ import {
 } from "@x-guru/core";
 import { useMemo } from "react";
 import { ENAMEL_CARD, PORCELAIN_CARD, ProgressBarField } from "../../components/ui";
-import type { BatchesResponseDto, PostDto } from "../../lib";
+import type { BatchesResponseDto, VaultLabPostDto } from "../../lib";
 import { LabBatchRetroDialog } from "./lab-batch-retro-dialog";
 import { LabSfAuditAndCsvGrid } from "./lab-sf-audit-section";
 
@@ -104,7 +104,7 @@ function BinomialHitCurveCard({
   posts,
   fallbackCurve,
 }: {
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly fallbackCurve: readonly BinomialCurvePoint[];
 }) {
   const calibrated = useMemo(() => calibrateHitRate(posts), [posts]);
@@ -212,7 +212,7 @@ export function LabBatchesSection({
   hasByokConfigured,
 }: {
   readonly batchesData: BatchesResponseDto;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly hasByokConfigured: boolean;
 }) {
   return (

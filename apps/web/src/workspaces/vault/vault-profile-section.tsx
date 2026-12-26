@@ -11,7 +11,7 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_TEXTAREA,
 } from "../../components/ui";
-import type { AccountProfileDto, IntroVersionDto, PostDto } from "../../lib";
+import type { AccountProfileDto, IntroVersionDto, VaultLabPostDto } from "../../lib";
 import { AvatarFacePreview, PinnedIntroPreview, TopFiveFeedCohesion } from "./vault-profile-cards";
 import { useVaultProfileState } from "./vault-profile-hooks";
 
@@ -136,7 +136,7 @@ export function VaultProfileSection({
 }: {
   readonly profile: AccountProfileDto;
   readonly pinnedIntro: IntroVersionDto | null;
-  readonly recentPosts: readonly PostDto[];
+  readonly recentPosts: readonly VaultLabPostDto[];
 }) {
   const s = useVaultProfileState(profile, pinnedIntro, recentPosts);
   return (

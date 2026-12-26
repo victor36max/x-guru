@@ -10,7 +10,7 @@ import {
 } from "../components/ui";
 import {
   type ConversionsResponseDto,
-  type PostDto,
+  type VaultLabPostDto,
   formatHandle,
   formatStageLabel,
   useLiveEvents,
@@ -27,7 +27,7 @@ import {
 } from "./lab/index";
 import { useLabWorkspaceQueries } from "./lab/use-lab-queries";
 
-const EMPTY_POSTS: readonly PostDto[] = [];
+const EMPTY_POSTS: readonly VaultLabPostDto[] = [];
 const EMPTY_REPAIR_ROWS: readonly RepairTableRow[] = [];
 const EMPTY_CONVERSIONS: ConversionsResponseDto = { conversions: [] };
 

@@ -36,6 +36,7 @@ export const queryKeys = {
   interviews: ["vault", "interviews"] as const,
   intros: ["vault", "intros"] as const,
   postsPublished: ["posts", "published"] as const,
+  postsAll: ["posts", "all"] as const,
   resurrection: ["posts", "resurrection"] as const,
   matrix: ["lab", "matrix"] as const,
   batches: ["lab", "batches"] as const,

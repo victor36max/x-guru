@@ -229,6 +229,7 @@ export interface ShadowbanAuditState {
 }
 
 export interface CreatorStudioPayoutEntry {
+  id?: string;
   paidAt: string;
   amountUsd: number;
   impressions?: number;
@@ -240,6 +241,7 @@ export interface CreatorStudioState {
   verifiedFollowersCount: number;
   verifiedHomeImpressions90d: number;
   ageAndCountryEligible: boolean;
+  originalPostsOnly?: boolean;
   identityVerified: boolean;
   payoutAccountConnected: boolean;
   applicationStatus: CreatorStudioApplicationStatus;

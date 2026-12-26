@@ -71,7 +71,9 @@ async function runEmptyAndErrorVaultFlow() {
   expect(await screen.findByText(/Simulated local write error/iu)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: /Copy Context Interview Prompt/iu }));
-  expect(await screen.findByText(/Could not generate prompt pack/iu)).toBeTruthy();
+  const promptErr = await screen.findByText(/Could not generate prompt pack/iu);
+  expect(promptErr.getAttribute("role")).toBe("alert");
+  expect(promptErr.className).toContain("text-[#fcc2c7]");
 
   fireEvent.click(screen.getByRole("tab", { name: /Story Bank/iu }));
   expect(await screen.findByText(/No matching story cards yet/iu)).toBeTruthy();

@@ -1,6 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { evaluateCreatorStudioReadiness } from "@x-guru/core";
-import { useCallback, useMemo, useState } from "react";
+import {
+  type CreatorStudioApplicationStatus,
+  type CreatorStudioPayoutEntry,
+  evaluateCreatorStudioReadiness,
+} from "@x-guru/core";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   type AccountProfileDto,
   type HealthHistoryResponseDto,
@@ -8,6 +12,11 @@ import {
   saveHealthAudit,
   useCheckedToggle,
 } from "../../lib";
+import { buildMergedHealthAuditPayload } from "./lab-health-payload";
+
+export interface StoredPayoutEntry extends CreatorStudioPayoutEntry {
+  readonly id: string;
+}
 
 function parseDateToMs(raw: string): number | undefined {
   const trimmed = raw.trim();
@@ -16,43 +25,75 @@ function parseDateToMs(raw: string): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
+function normalizePayoutEntries(
+  raw: readonly CreatorStudioPayoutEntry[] | undefined,
+): readonly StoredPayoutEntry[] {
+  if (raw === undefined || raw.length === 0) return [];
+  return raw.map((entry, idx) => ({
+    ...entry,
+    id: entry.id ?? `payout-${entry.paidAt}-${String(entry.amountUsd)}-${String(idx + 1)}`,
+  }));
+}
+
+function resolveNextAppStatus(
+  appealUsed: boolean,
+  rejectedAt: string | null,
+  previous: CreatorStudioApplicationStatus | undefined,
+): CreatorStudioApplicationStatus {
+  if (appealUsed) return "appealing";
+  if (rejectedAt !== null) return "rejected";
+  return previous === "approved" || previous === "pending" ? previous : "not_applied";
+}
+
+interface MonetizationSaveInput {
+  readonly parsedImpressions: number;
+  readonly ageCountryOk: boolean;
+  readonly originalPostsOnly: boolean;
+  readonly identityVerified: boolean;
+  readonly payoutConnected: boolean;
+  readonly lastRejectionDate: string;
+  readonly appealUsed: boolean;
+  readonly retryEligibleAtMs: number | undefined;
+  readonly nowMs: number;
+}
+
 function useCreatorStudioSave(
   healthHistory: HealthHistoryResponseDto,
-  payload: {
-    readonly parsedImpressions: number;
-    readonly ageCountryOk: boolean;
-    readonly identityVerified: boolean;
-    readonly payoutConnected: boolean;
-  },
+  input: MonetizationSaveInput,
   onSaved: () => void,
   onErr: (msg: string) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => {
-      const latest = healthHistory.latest;
-      const latestSb = latest?.shadowbanStepsJson;
-      return saveHealthAudit({
-        hasLabelsOrNotices: latest?.hasLabelsOrNotices ?? false,
-        medianViewsPerPost: latest?.medianViewsPerPost ?? 0,
-        engagementRatePct: latest?.engagementRatePct ?? 0,
-        nonFollowerRepliesPresent: latest?.nonFollowerRepliesPresent ?? true,
-        profileVisitsWeekly: latest?.profileVisitsWeekly ?? 0,
-        profileVisitsGrowing: latest?.profileVisitsGrowing ?? false,
-        newFollowersWeekly: latest?.newFollowersWeekly ?? 0,
-        followersRisingWeekly: latest?.followersRisingWeekly ?? false,
-        postLabelsClean: latestSb?.postLabelsClean ?? true,
-        loginNoticesClean: latestSb?.loginNoticesClean ?? true,
-        searchLatestVisible: latestSb?.searchLatestVisible ?? true,
-        suggestionVisible: latestSb?.suggestionVisible ?? true,
-        replyVisibilityOk: latestSb?.replyVisibilityOk ?? true,
-        nonFollowerImpressionsHealthy: latestSb?.nonFollowerImpressionsHealthy ?? true,
-        flaggedTriggers: latestSb?.flaggedTriggers ?? [],
-        verifiedHomeImpressions90d: payload.parsedImpressions,
-        ageAndCountryEligible: payload.ageCountryOk,
-        identityVerified: payload.identityVerified,
-        payoutAccountConnected: payload.payoutConnected,
-      });
+    mutationFn: (payoutsOverride: readonly StoredPayoutEntry[]) => {
+      const latestCs = healthHistory.latest?.creatorStudioJson;
+      const trimmedRejection = input.lastRejectionDate.trim();
+      const rejectedAt = trimmedRejection.length > 0 ? trimmedRejection : null;
+      const appealSubmittedAt = input.appealUsed
+        ? (latestCs?.appealSubmittedAt ?? new Date(input.nowMs).toISOString().slice(0, 10))
+        : null;
+      const retryEligibleDate =
+        input.retryEligibleAtMs === undefined
+          ? null
+          : new Date(input.retryEligibleAtMs).toISOString().slice(0, 10);
+      return saveHealthAudit(
+        buildMergedHealthAuditPayload(healthHistory.latest, {
+          verifiedHomeImpressions90d: input.parsedImpressions,
+          ageAndCountryEligible: input.ageCountryOk,
+          originalPostsOnly: input.originalPostsOnly,
+          identityVerified: input.identityVerified,
+          payoutAccountConnected: input.payoutConnected,
+          applicationStatus: resolveNextAppStatus(
+            input.appealUsed,
+            rejectedAt,
+            latestCs?.applicationStatus,
+          ),
+          rejectedAt,
+          appealSubmittedAt,
+          retryEligibleDate,
+          payouts: payoutsOverride,
+        }),
+      );
     },
     onSuccess: () => {
       onSaved();
@@ -71,13 +112,16 @@ function useMonetizationInputs(
     String(latestCs?.verifiedHomeImpressions90d ?? 0),
   );
   const [ageCountryOk, setAgeCountryOk] = useState(latestCs?.ageAndCountryEligible ?? true);
-  const [originalPostsOnly, setOriginalPostsOnly] = useState(true);
+  const [originalPostsOnly, setOriginalPostsOnly] = useState(latestCs?.originalPostsOnly ?? true);
   const [identityVerified, setIdentityVerified] = useState(latestCs?.identityVerified ?? false);
   const [payoutConnected, setPayoutConnected] = useState(latestCs?.payoutAccountConnected ?? false);
   const [lastRejectionDate, setLastRejectionDate] = useState(
     () => latestCs?.rejectedAt?.slice(0, 10) ?? "",
   );
   const [appealUsed, setAppealUsed] = useState(latestCs?.appealSubmittedAt !== undefined);
+  const [payouts, setPayouts] = useState<readonly StoredPayoutEntry[]>(() =>
+    normalizePayoutEntries(latestCs?.payouts),
+  );
   const onIdentityToggle = useCheckedToggle(setIdentityVerified);
   const onPayoutToggle = useCheckedToggle(setPayoutConnected);
   const onAgeCountryToggle = useCheckedToggle(setAgeCountryOk);
@@ -94,12 +138,56 @@ function useMonetizationInputs(
     lastRejectionDate,
     setLastRejectionDate,
     appealUsed,
+    payouts,
+    setPayouts,
     onIdentityToggle,
     onPayoutToggle,
     onAgeCountryToggle,
     onOriginalPostsToggle,
     onAppealUsedToggle,
   };
+}
+
+function usePayoutCallbacks(
+  payouts: readonly StoredPayoutEntry[],
+  setPayouts: (next: readonly StoredPayoutEntry[]) => void,
+  mutate: (next: readonly StoredPayoutEntry[]) => void,
+  nowMs: number,
+) {
+  const nextIdRef = useRef(payouts.length + 1);
+  const onSaveReadiness = useCallback(() => {
+    mutate(payouts);
+  }, [mutate, payouts]);
+  const onAddPayoutPeriod = useCallback(
+    (entry: {
+      readonly periodLabel: string;
+      readonly payoutUsd: number;
+      readonly impressions: number;
+    }) => {
+      const id = `payout-${String(nowMs)}-${String(nextIdRef.current++)}`;
+      const next: readonly StoredPayoutEntry[] = [
+        ...payouts,
+        {
+          id,
+          paidAt: entry.periodLabel,
+          amountUsd: entry.payoutUsd,
+          impressions: entry.impressions,
+        },
+      ];
+      setPayouts(next);
+      mutate(next);
+    },
+    [mutate, nowMs, payouts, setPayouts],
+  );
+  const onRemovePayoutPeriod = useCallback(
+    (id: string) => {
+      const next = payouts.filter((entry) => entry.id !== id);
+      setPayouts(next);
+      mutate(next);
+    },
+    [mutate, payouts, setPayouts],
+  );
+  return { onSaveReadiness, onAddPayoutPeriod, onRemovePayoutPeriod };
 }
 
 export function useMonetizationState(
@@ -134,16 +222,19 @@ export function useMonetizationState(
     setSavedMsg("Saved Creator Studio readiness & Day-0 paperwork status.");
     setErrorMsg(null);
   }, []);
-  const saveMutation = useCreatorStudioSave(healthHistory, f, onSaved, setErrorMsg);
-  const onSaveReadiness = useCallback(() => {
-    saveMutation.mutate();
-  }, [saveMutation]);
+  const saveMutation = useCreatorStudioSave(
+    healthHistory,
+    { ...f, retryEligibleAtMs: readiness.retryTracker.retryEligibleAtMs, nowMs },
+    onSaved,
+    setErrorMsg,
+  );
+  const actions = usePayoutCallbacks(f.payouts, f.setPayouts, saveMutation.mutate, nowMs);
   return {
     ...f,
+    ...actions,
     readiness,
     savedMsg,
     errorMsg,
     isPending: saveMutation.isPending,
-    onSaveReadiness,
   };
 }

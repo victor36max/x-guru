@@ -14,13 +14,13 @@ import {
   type AccountProfileDto,
   type InterviewsResponseDto,
   type IntroVersionDto,
-  type PostDto,
+  type VaultLabPostDto,
   type StoryDto,
   type TopicPillarDto,
   fetchInterviews,
   fetchIntros,
   fetchProfile,
-  fetchPublishedPosts,
+  fetchPublishedPostRecords,
   fetchStories,
   formatHandle,
   formatStageLabel,
@@ -36,7 +36,7 @@ import {
 
 const EMPTY_TOPICS: readonly TopicPillarDto[] = [];
 const EMPTY_STORIES: readonly StoryDto[] = [];
-const EMPTY_POSTS: readonly PostDto[] = [];
+const EMPTY_POSTS: readonly VaultLabPostDto[] = [];
 
 function VaultHeader({
   handle,
@@ -88,7 +88,7 @@ function VaultTabs({
   readonly interviews: InterviewsResponseDto;
   readonly stories: readonly StoryDto[];
   readonly pinnedIntro: IntroVersionDto | null;
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
 }) {
   return (
     <Tabs className="space-y-4" defaultValue="interview">
@@ -148,7 +148,7 @@ function useVaultWorkspaceData() {
   });
   const postsQuery = useQuery({
     queryKey: queryKeys.postsPublished,
-    queryFn: fetchPublishedPosts,
+    queryFn: fetchPublishedPostRecords,
     staleTime: 30_000,
   });
   const handleRetry = useCallback(() => {

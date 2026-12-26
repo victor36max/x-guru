@@ -18,10 +18,12 @@ import { TURN_ROLE_OPTIONS, useInterviewTurnControls } from "./vault-interview-h
 
 function TurnItem({
   turn,
+  turnNumber,
   isExtracting,
   onExtract,
 }: {
   readonly turn: InterviewTurn;
+  readonly turnNumber: number;
   readonly isExtracting: boolean;
   readonly onExtract: (raw: string, sharpened: string | undefined) => void;
 }) {
@@ -43,6 +45,7 @@ function TurnItem({
         </span>
         {isInterviewer ? null : (
           <Button
+            aria-label={`Extract to Story Bank (turn ${String(turnNumber)})`}
             className={BTN_PORCELAIN_SECONDARY}
             disabled={isExtracting}
             onClick={handleExtract}
@@ -216,12 +219,13 @@ export function ActiveInterviewSessionPanel({
           </p>
         ) : (
           <ul className="space-y-2.5" data-testid="interview-turns-list">
-            {session.turnsJson.map((turn) => (
+            {session.turnsJson.map((turn, idx) => (
               <TurnItem
                 key={turn.id}
                 isExtracting={c.isExtracting}
                 onExtract={c.onExtractTurn}
                 turn={turn}
+                turnNumber={idx + 1}
               />
             ))}
           </ul>

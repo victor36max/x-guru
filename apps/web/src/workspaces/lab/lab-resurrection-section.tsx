@@ -14,7 +14,7 @@ import {
   FormStatusLine,
   PORCELAIN_CARD,
 } from "../../components/ui";
-import { type PostDto, createScratchPost, queryKeys } from "../../lib";
+import { type VaultLabPostDto, createScratchPost, queryKeys } from "../../lib";
 
 function formatRetryBadge(evaluation: ResurrectionEvaluation | undefined): string {
   if (evaluation?.retryWindowStatus === "ready_now") return "Ready (7–14d window)";
@@ -26,7 +26,7 @@ function ResurrectionRowMeta({
   post,
   evaluation,
 }: {
-  readonly post: PostDto;
+  readonly post: VaultLabPostDto;
   readonly evaluation: ResurrectionEvaluation | undefined;
 }) {
   return (
@@ -52,10 +52,10 @@ function ResurrectionRow({
   isPending,
   onRetry,
 }: {
-  readonly post: PostDto;
+  readonly post: VaultLabPostDto;
   readonly evaluation: ResurrectionEvaluation | undefined;
   readonly isPending: boolean;
-  readonly onRetry: (post: PostDto, mode: "verbatim" | "new_hook") => void;
+  readonly onRetry: (post: VaultLabPostDto, mode: "verbatim" | "new_hook") => void;
 }) {
   const handleVerbatim = useCallback(() => {
     onRetry(post, "verbatim");
@@ -115,7 +115,7 @@ function useResurrectionRetry() {
       post,
       mode,
     }: {
-      readonly post: PostDto;
+      readonly post: VaultLabPostDto;
       readonly mode: "verbatim" | "new_hook";
     }) =>
       createScratchPost({
@@ -139,7 +139,7 @@ function useResurrectionRetry() {
     },
   });
   const onRetry = useCallback(
-    (post: PostDto, mode: "verbatim" | "new_hook") => {
+    (post: VaultLabPostDto, mode: "verbatim" | "new_hook") => {
       retryMutation.mutate({ post, mode });
     },
     [retryMutation],
@@ -170,7 +170,7 @@ export function LabResurrectionSection({
   candidates,
   nowMs,
 }: {
-  readonly candidates: readonly PostDto[];
+  readonly candidates: readonly VaultLabPostDto[];
   readonly nowMs: number;
 }) {
   const r = useResurrectionRetry();

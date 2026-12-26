@@ -125,7 +125,12 @@ function useStallDiagnosisRunner() {
         previousTwoWeekFollows: Math.max(0, Number(s.prevFol) || 0),
         currentTwoWeekImpressions: Math.max(0, Number(s.currImp) || 0),
         currentTwoWeekFollows: Math.max(0, Number(s.currFol) || 0),
-        newTopicTests: s.topicTests,
+        newTopicTests: s.topicTests.map(({ topic, postCount, medianViews, succeeded }) => ({
+          topic,
+          postCount,
+          medianViews,
+          succeeded,
+        })),
         viewsStalled: s.viewsStalled,
       });
     },

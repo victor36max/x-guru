@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AccountProfileDto,
   type IntroVersionDto,
-  type PostDto,
+  type VaultLabPostDto,
   type ProfileAuditResponseDto,
   patchProfile,
   queryKeys,
@@ -136,7 +136,7 @@ function useProfileScanActions(
 export function useVaultProfileState(
   profile: AccountProfileDto,
   pinnedIntro: IntroVersionDto | null,
-  recentPosts: readonly PostDto[],
+  recentPosts: readonly VaultLabPostDto[],
 ) {
   const [serverResult, setServerResult] = useState<ProfileAuditResponseDto | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);

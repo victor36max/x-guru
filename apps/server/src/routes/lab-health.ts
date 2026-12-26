@@ -1,7 +1,10 @@
 import {
+  CREATOR_STUDIO_APPLICATION_STATUSES,
+  type CreatorStudioApplicationStatus,
+  type CreatorStudioPayoutEntry,
   SHADOWBAN_TRIGGERS,
+  type ShadowbanAuditState,
   type ShadowbanTriggerId,
-  evaluateCreatorStudioReadiness,
   evaluateFiveNumberHealth,
   evaluateShadowbanAudit,
 } from "@x-guru/core";
@@ -10,9 +13,11 @@ import {
   asNullableString,
   asOptBoolean,
   asOptNumber,
+  asOptString,
   asStringArray,
   parseEnum,
 } from "../http-utils.js";
+import { buildMonetizationState, parsePayoutEntries } from "./lab-health-monetization.js";
 
 const SHADOWBAN_TRIGGER_IDS: readonly ShadowbanTriggerId[] = SHADOWBAN_TRIGGERS.map((t) => t.id);
 
@@ -36,8 +41,14 @@ export interface SaveHealthAuditRequest {
   readonly flaggedTriggers?: readonly string[];
   readonly verifiedHomeImpressions90d?: number;
   readonly ageAndCountryEligible?: boolean;
+  readonly originalPostsOnly?: boolean;
   readonly identityVerified?: boolean;
   readonly payoutAccountConnected?: boolean;
+  readonly applicationStatus?: CreatorStudioApplicationStatus;
+  readonly rejectedAt?: string | null;
+  readonly appealSubmittedAt?: string | null;
+  readonly retryEligibleDate?: string | null;
+  readonly payouts?: readonly CreatorStudioPayoutEntry[];
   readonly notes?: string | null;
 }
 
@@ -59,11 +70,23 @@ export function parseSaveHealthAuditBody(body: Record<string, unknown>): SaveHea
     suggestionVisible: asOptBoolean(body, "suggestionVisible"),
     replyVisibilityOk: asOptBoolean(body, "replyVisibilityOk"),
     nonFollowerImpressionsHealthy: asOptBoolean(body, "nonFollowerImpressionsHealthy"),
-    flaggedTriggers: asStringArray(body, "flaggedTriggers"),
+    flaggedTriggers: Array.isArray(body["flaggedTriggers"])
+      ? asStringArray(body, "flaggedTriggers")
+      : undefined,
     verifiedHomeImpressions90d: asOptNumber(body, "verifiedHomeImpressions90d"),
     ageAndCountryEligible: asOptBoolean(body, "ageAndCountryEligible"),
+    originalPostsOnly: asOptBoolean(body, "originalPostsOnly"),
     identityVerified: asOptBoolean(body, "identityVerified"),
     payoutAccountConnected: asOptBoolean(body, "payoutAccountConnected"),
+    applicationStatus: parseEnum(
+      asOptString(body, "applicationStatus"),
+      CREATOR_STUDIO_APPLICATION_STATUSES,
+      "applicationStatus",
+    ),
+    rejectedAt: asNullableString(body, "rejectedAt"),
+    appealSubmittedAt: asNullableString(body, "appealSubmittedAt"),
+    retryEligibleDate: asNullableString(body, "retryEligibleDate"),
+    payouts: parsePayoutEntries(body["payouts"]),
     notes: asNullableString(body, "notes"),
   };
 }
@@ -81,15 +104,22 @@ function parseShadowbanTriggers(raw: readonly string[]): ShadowbanTriggerId[] {
   return out;
 }
 
-function buildShadowbanInput(input: SaveHealthAuditRequest) {
-  const steps = {
-    postLabelsClean: input.postLabelsClean ?? true,
-    loginNoticesClean: input.loginNoticesClean ?? true,
-    searchLatestVisible: input.searchLatestVisible ?? true,
-    suggestionVisible: input.suggestionVisible ?? true,
-    replyVisibilityOk: input.replyVisibilityOk ?? true,
-    nonFollowerImpressionsHealthy: input.nonFollowerImpressionsHealthy ?? true,
-    flaggedTriggers: [...(input.flaggedTriggers ?? [])],
+function buildShadowbanInput(
+  input: SaveHealthAuditRequest,
+  latestSb: ShadowbanAuditState | undefined,
+) {
+  const steps: ShadowbanAuditState = {
+    postLabelsClean: input.postLabelsClean ?? latestSb?.postLabelsClean ?? true,
+    loginNoticesClean: input.loginNoticesClean ?? latestSb?.loginNoticesClean ?? true,
+    searchLatestVisible: input.searchLatestVisible ?? latestSb?.searchLatestVisible ?? true,
+    suggestionVisible: input.suggestionVisible ?? latestSb?.suggestionVisible ?? true,
+    replyVisibilityOk: input.replyVisibilityOk ?? latestSb?.replyVisibilityOk ?? true,
+    nonFollowerImpressionsHealthy:
+      input.nonFollowerImpressionsHealthy ?? latestSb?.nonFollowerImpressionsHealthy ?? true,
+    flaggedTriggers:
+      input.flaggedTriggers === undefined
+        ? [...(latestSb?.flaggedTriggers ?? [])]
+        : [...input.flaggedTriggers],
   };
   const report = evaluateShadowbanAudit({
     postLabelsFound: !steps.postLabelsClean,
@@ -104,35 +134,6 @@ function buildShadowbanInput(input: SaveHealthAuditRequest) {
     activeTriggers: parseShadowbanTriggers(steps.flaggedTriggers),
   });
   return { steps, report };
-}
-
-function buildMonetizationState(ctx: ServerContext, input: SaveHealthAuditRequest) {
-  const profile = ctx.getDb().repos.profile.getOrCreateProfile();
-  const state = {
-    activePaidPlan: profile.planTier !== "free",
-    verifiedFollowersCount: profile.verifiedFollowerCount,
-    verifiedHomeImpressions90d: input.verifiedHomeImpressions90d ?? 0,
-    ageAndCountryEligible: input.ageAndCountryEligible ?? true,
-    identityVerified: input.identityVerified === true,
-    payoutAccountConnected: input.payoutAccountConnected === true,
-    applicationStatus: "not_applied" as const,
-    payouts: [],
-  };
-  const report = evaluateCreatorStudioReadiness(
-    {
-      planTier: profile.planTier,
-      subscriptionActive: state.activePaidPlan,
-      verifiedFollowers: state.verifiedFollowersCount,
-      verifiedHomeTimelineOriginalImpressions90d: state.verifiedHomeImpressions90d,
-      ageYears: state.ageAndCountryEligible ? 21 : 17,
-      eligibleCountry: state.ageAndCountryEligible,
-      originalPostsOnly: true,
-      identityCheckCompleted: state.identityVerified,
-      payoutAccountConnected: state.payoutAccountConnected,
-    },
-    ctx.now().getTime(),
-  );
-  return { state, report };
 }
 
 function buildHealthMetrics(input: SaveHealthAuditRequest) {
@@ -159,7 +160,9 @@ function buildHealthMetrics(input: SaveHealthAuditRequest) {
 }
 
 export function evaluateAndSaveHealth(ctx: ServerContext, input: SaveHealthAuditRequest) {
-  const profile = ctx.getDb().repos.profile.getOrCreateProfile();
+  const db = ctx.getDb();
+  const profile = db.repos.profile.getOrCreateProfile();
+  const latestAudit = db.repos.operations.getLatestHealthAudit();
   const m = buildHealthMetrics(input);
   const healthReport = evaluateFiveNumberHealth({
     planTier: profile.planTier,
@@ -173,9 +176,9 @@ export function evaluateAndSaveHealth(ctx: ServerContext, input: SaveHealthAudit
     currentWeekNewFollowers: m.newFollowersWeekly,
     previousWeekNewFollowers: m.prevFollowers,
   });
-  const shadowban = buildShadowbanInput(input);
-  const monetization = buildMonetizationState(ctx, input);
-  const saved = ctx.getDb().repos.operations.createHealthAudit({
+  const shadowban = buildShadowbanInput(input, latestAudit?.shadowbanStepsJson);
+  const monetization = buildMonetizationState(ctx, input, latestAudit?.creatorStudioJson);
+  const saved = db.repos.operations.createHealthAudit({
     planTier: profile.planTier,
     hasLabelsOrNotices: m.hasLabels,
     medianViewsPerPost: m.medianViews,

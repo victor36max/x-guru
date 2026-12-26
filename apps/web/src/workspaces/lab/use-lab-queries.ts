@@ -8,7 +8,7 @@ import {
   fetchIntros,
   fetchLabBatches,
   fetchProfile,
-  fetchPublishedPosts,
+  fetchPublishedPostRecords,
   fetchRepairRows,
   fetchResurrectionCandidates,
   fetchStories,
@@ -78,7 +78,7 @@ export function useLabWorkspaceQueries() {
   });
   const postsQuery = useQuery({
     queryKey: queryKeys.postsPublished,
-    queryFn: fetchPublishedPosts,
+    queryFn: fetchPublishedPostRecords,
     staleTime: 15_000,
   });
   const experimentsQuery = useQuery({

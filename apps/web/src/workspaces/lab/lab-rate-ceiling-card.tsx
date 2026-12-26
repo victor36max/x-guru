@@ -59,8 +59,8 @@ function RateCeilingHeader({
       <span
         className={
           healthy
-            ? "rounded-full border border-[#22b14c] bg-[#080e24] px-3 py-1 text-[12px] font-bold text-[#7ede99]"
-            : "rounded-full border border-[#ffc20e] bg-[#080e24] px-3 py-1 text-[12px] font-bold text-[#fde07a]"
+            ? "tnum rounded-full border border-[#22b14c] bg-[#080e24] px-3 py-1 text-[12px] font-bold text-[#7ede99]"
+            : "tnum rounded-full border border-[#ffc20e] bg-[#080e24] px-3 py-1 text-[12px] font-bold text-[#fde07a]"
         }
       >
         Replies Today: {String(repliesToday)} / 80

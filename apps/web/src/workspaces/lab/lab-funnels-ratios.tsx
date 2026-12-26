@@ -8,14 +8,14 @@ import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useCallback, useMemo, useState } from "react";
 import { FIELD_LABEL_PORCELAIN, PORCELAIN_CARD, PORCELAIN_INPUT } from "../../components/ui";
-import type { PostDto } from "../../lib";
+import type { VaultLabPostDto } from "../../lib";
 
-function summarizeFunnelDefaults(posts: readonly PostDto[]) {
+function summarizeFunnelDefaults(posts: readonly VaultLabPostDto[]) {
   let impressions = 0;
   let newFollowers = 0;
   let profileVisits = 0;
   let postsUnder5k = 0;
-  let best: PostDto | undefined;
+  let best: VaultLabPostDto | undefined;
   for (const p of posts) {
     impressions += p.views;
     newFollowers += p.followsAttributed;
@@ -209,7 +209,7 @@ export function CoreFunnelRatiosCard({
   posts,
   stage,
 }: {
-  readonly posts: readonly PostDto[];
+  readonly posts: readonly VaultLabPostDto[];
   readonly stage: AccountStage;
 }) {
   const defaults = useMemo(() => summarizeFunnelDefaults(posts), [posts]);

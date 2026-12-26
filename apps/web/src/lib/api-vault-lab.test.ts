@@ -7,7 +7,6 @@ import {
   makeSampleConversions,
   makeSampleExperiment,
   makeSampleInterview,
-  makeSampleIntro,
   makeSampleMatrix,
   makeSamplePost,
   makeSampleStory,
@@ -24,13 +23,13 @@ import {
   createStory,
   deleteStory,
   diagnoseRepair,
+  fetchAllPosts,
   fetchConversions,
   fetchCrmSummary,
   fetchExperiments,
   fetchInterviews,
-  fetchIntros,
   fetchLabBatches,
-  fetchPublishedPosts,
+  fetchPublishedPostRecords,
   fetchRepairRows,
   fetchResurrectionCandidates,
   fetchTopicShapeMatrix,
@@ -98,13 +97,11 @@ async function testVaultStoryAndMatrixEndpoints() {
   const topicRes = await saveTopicPillars([{ slot: 1, label: "Local-first", category: "money" }]);
   expect(topicRes.topics).toHaveLength(3);
 
-  mock.mockResolvedValueOnce(
-    jsonResponse({ pinned: makeSampleIntro(), versions: [makeSampleIntro()] }),
-  );
-  await expect(fetchIntros()).resolves.toMatchObject({ pinned: { id: "intro-1" } });
-
   mock.mockResolvedValueOnce(jsonResponse({ posts: [makeSamplePost()] }));
-  await expect(fetchPublishedPosts()).resolves.toMatchObject({ posts: [{ id: "post-1" }] });
+  await expect(fetchPublishedPostRecords()).resolves.toMatchObject({ posts: [{ id: "post-1" }] });
+
+  mock.mockResolvedValueOnce(jsonResponse({ posts: [makeSamplePost({ status: "scratch_24h" })] }));
+  await expect(fetchAllPosts()).resolves.toMatchObject({ posts: [{ status: "scratch_24h" }] });
 
   mock.mockResolvedValueOnce(jsonResponse({ post: makeSamplePost() }, 201));
   await expect(createScratchPost({ body: "New scratch" })).resolves.toMatchObject({

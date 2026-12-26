@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ExperimentRepairKey, RepairTableRow } from "@x-guru/core";
 import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
 import {
-  type PostDto,
+  type VaultLabPostDto,
   type RepairDiagnosePayload,
   type RepairDiagnoseResponseDto,
   diagnoseRepair,
@@ -11,7 +11,9 @@ import {
   useCheckedToggle,
 } from "../../lib";
 
-function derivePostRepairSignals(posts: readonly PostDto[]): Partial<RepairDiagnosePayload> {
+function derivePostRepairSignals(
+  posts: readonly VaultLabPostDto[],
+): Partial<RepairDiagnosePayload> {
   if (posts.length === 0) return {};
   let totalViews = 0;
   let totalFollows = 0;
@@ -73,6 +75,7 @@ function useRepairMutations(
 function useRepairFormFields(baselineMedianViews: number) {
   const [diagMedian, setDiagMedian] = useState(() => String(Math.round(baselineMedianViews)));
   const [prevMedian, setPrevMedian] = useState("");
+  const [uniqueRepliers, setUniqueRepliers] = useState("");
   const [hatesApp, setHatesApp] = useState(false);
   const [oneHitFlag, setOneHitFlag] = useState(false);
   const [diagnosis, setDiagnosis] = useState<RepairDiagnoseResponseDto | null>(null);
@@ -95,6 +98,8 @@ function useRepairFormFields(baselineMedianViews: number) {
     setDiagMedian,
     prevMedian,
     setPrevMedian,
+    uniqueRepliers,
+    setUniqueRepliers,
     hatesApp,
     onHatesAppToggle,
     oneHitFlag,
@@ -115,23 +120,53 @@ function useRepairFormFields(baselineMedianViews: number) {
   };
 }
 
+function parseOptionalNonNegative(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isNaN(parsed) || parsed < 0 ? undefined : parsed;
+}
+
 function buildRepairDiagnosePayload(
   f: ReturnType<typeof useRepairFormFields>,
   postSignals: Partial<RepairDiagnosePayload>,
 ): RepairDiagnosePayload {
-  const trimmedPrev = f.prevMedian.trim();
-  const parsedPrev = trimmedPrev.length > 0 ? Number(trimmedPrev) : undefined;
   return {
     ...postSignals,
     medianViews: Math.max(0, Number(f.diagMedian) || 0),
-    previousMedianViews:
-      parsedPrev !== undefined && !Number.isNaN(parsedPrev) ? parsedPrev : undefined,
+    previousMedianViews: parseOptionalNonNegative(f.prevMedian),
+    uniqueRepliersLast10Posts: parseOptionalNonNegative(f.uniqueRepliers),
     hasSingleHitWithoutRepeatFormat: f.oneHitFlag,
     hatesOpeningApp: f.hatesApp,
   };
 }
 
-export function useRepairExperimentForm(baselineMedianViews: number, posts: readonly PostDto[]) {
+function useRepairSubmitHandlers(
+  f: ReturnType<typeof useRepairFormFields>,
+  runDiagnose: () => void,
+  runStart: () => void,
+) {
+  const onRunAutoDiagnose = useCallback(() => {
+    runDiagnose();
+  }, [runDiagnose]);
+  const onStartSubmit = useCallback(
+    (event: SyntheticEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (f.variableChanged.trim().length === 0 || f.hypothesis.trim().length === 0) {
+        f.setErrorMsg("Hypothesis and single variable changed are required.");
+        return;
+      }
+      runStart();
+    },
+    [f, runStart],
+  );
+  return { onRunAutoDiagnose, onStartSubmit };
+}
+
+export function useRepairExperimentForm(
+  baselineMedianViews: number,
+  posts: readonly VaultLabPostDto[],
+) {
   const f = useRepairFormFields(baselineMedianViews);
   const postSignals = useMemo(() => derivePostRepairSignals(posts), [posts]);
   const diagPayload = useMemo(() => buildRepairDiagnosePayload(f, postSignals), [f, postSignals]);
@@ -159,25 +194,11 @@ export function useRepairExperimentForm(baselineMedianViews: number, posts: read
     onStarted,
     f.setErrorMsg,
   );
-  const onRunAutoDiagnose = useCallback(() => {
-    diagMutation.mutate();
-  }, [diagMutation]);
-  const onStartSubmit = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (f.variableChanged.trim().length === 0 || f.hypothesis.trim().length === 0) {
-        f.setErrorMsg("Hypothesis and single variable changed are required.");
-        return;
-      }
-      startMutation.mutate();
-    },
-    [f, startMutation],
-  );
+  const handlers = useRepairSubmitHandlers(f, diagMutation.mutate, startMutation.mutate);
   return {
     ...f,
+    ...handlers,
     isDiagnosing: diagMutation.isPending,
     isStarting: startMutation.isPending,
-    onRunAutoDiagnose,
-    onStartSubmit,
   };
 }

@@ -8,7 +8,7 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
 } from "../../components/ui";
-import { type IntroVersionDto, type PostDto, formatHandle } from "../../lib";
+import { type IntroVersionDto, type VaultLabPostDto, formatHandle } from "../../lib";
 
 function AvatarCircle({
   handle,
@@ -149,7 +149,11 @@ export function PinnedIntroPreview({
   );
 }
 
-export function TopFiveFeedCohesion({ recentPosts }: { readonly recentPosts: readonly PostDto[] }) {
+export function TopFiveFeedCohesion({
+  recentPosts,
+}: {
+  readonly recentPosts: readonly VaultLabPostDto[];
+}) {
   return (
     <div className="rounded-[6px] border border-[#cbd5e1] bg-white p-4">
       <h3 className="text-[13px] font-bold text-[#0f172a]">

@@ -1,37 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  DbConstraintError,
-  EntityNotFoundError,
-  type XguruDatabaseHandle,
-  openDatabase,
-} from "./index.js";
+import { DbConstraintError, EntityNotFoundError } from "./index.js";
+import { createTestDbHarness } from "./test-harness.js";
 
-const handles: XguruDatabaseHandle[] = [];
-const tempDirs: string[] = [];
-
-function createTestDb(): XguruDatabaseHandle {
-  const dir = mkdtempSync(join(tmpdir(), "xguru-profile-vault-"));
-  tempDirs.push(dir);
-  const handle = openDatabase({ env: { XGURU_DATA_DIR: dir } });
-  handles.push(handle);
-  return handle;
-}
+const harness = createTestDbHarness("xguru-profile-vault-");
 
 afterEach(() => {
-  for (const handle of handles.splice(0)) {
-    handle.close();
-  }
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  harness.cleanup();
 });
 
 describe("account_profile repository", () => {
   it("initializes with X API OFF and updates JSON config cleanly", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const initial = repos.profile.getOrCreateProfile();
     expect(initial.xApiEnabled).toBe(false);
     expect(initial.planTier).toBe("free");
@@ -58,7 +37,7 @@ describe("account_profile repository", () => {
 
 describe("topic_pillars strict 1..3 repository", () => {
   it("validates count, slot uniqueness, non-empty label, and preserves swap history", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     expect(() => repos.profile.setTopicPillars([])).toThrow(DbConstraintError);
     expect(() =>
       repos.profile.setTopicPillars([
@@ -89,7 +68,7 @@ describe("topic_pillars strict 1..3 repository", () => {
 
 describe("interview_sessions and story_bank repositories", () => {
   it("manages bilingual interview turns and linked story cards", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const [pillar] = repos.profile.setTopicPillars([
       { slot: 1, label: "Solo Building", category: "money" },
     ]);
@@ -130,7 +109,7 @@ describe("interview_sessions and story_bank repositories", () => {
 
 describe("intro_versions repository and error paths", () => {
   it("versions 4-line intros, enforces single pinned intro, and handles missing IDs", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const v1 = repos.vault.createIntroVersion({
       line1Number: "10 years writing code, 67 followers.",
       line2Role: "Solo builder.",

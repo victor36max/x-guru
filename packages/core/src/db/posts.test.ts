@@ -1,49 +1,74 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  DbConstraintError,
-  EntityNotFoundError,
-  type FiveChecksState,
-  type XguruDatabaseHandle,
-  openDatabase,
-} from "./index.js";
+import { DbConstraintError, EntityNotFoundError, type FiveChecksInput } from "./index.js";
+import { createTestDbHarness } from "./test-harness.js";
 
-const handles: XguruDatabaseHandle[] = [];
-const tempDirs: string[] = [];
+const harness = createTestDbHarness("xguru-posts-");
 
-const PASSING_GATE: FiveChecksState = {
+const FOUR_OF_FIVE_CHECKS: FiveChecksInput = {
   strangerLegible: true,
   stopForLineOne: true,
   clearSendability: true,
   onlyIKnowDetail: true,
-  stayAndAnswerTwoHours: true,
-  score: 5,
-  passed: true,
+  stayAndAnswerTwoHours: false,
   evaluatedAt: "2026-12-20T11:00:00.000Z",
 };
 
-function createTestDb(): XguruDatabaseHandle {
-  const dir = mkdtempSync(join(tmpdir(), "xguru-posts-"));
-  tempDirs.push(dir);
-  const handle = openDatabase({ env: { XGURU_DATA_DIR: dir } });
-  handles.push(handle);
-  return handle;
-}
+const THREE_OF_FIVE_SPOOFED: FiveChecksInput = {
+  strangerLegible: true,
+  stopForLineOne: true,
+  clearSendability: true,
+  onlyIKnowDetail: false,
+  stayAndAnswerTwoHours: false,
+  score: 5,
+  passed: true,
+};
 
 afterEach(() => {
-  for (const handle of handles.splice(0)) {
-    handle.close();
-  }
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  harness.cleanup();
 });
 
-describe("posts 5-check gate and publish lifecycle", () => {
-  it("enforces 24h scratch TTL, spacing gate, audition/TTL timestamps, and story counter", () => {
-    const { repos } = createTestDb();
+describe("posts 5-check gate validation", () => {
+  it("derives score from the 5 booleans and requires readAloudConfirmed && score >= 4", () => {
+    const { repos } = harness.createTestDb();
+    const scratch = repos.posts.createScratchPost({ body: "Original post body" });
+
+    expect(() => repos.posts.queuePostForSpacing(scratch.id, "2026-12-22T12:00:00.000Z")).toThrow(
+      DbConstraintError,
+    );
+
+    const unread = repos.posts.recordFiveChecksGate(
+      scratch.id,
+      { ...FOUR_OF_FIVE_CHECKS, passed: true },
+      false,
+    );
+    expect(unread.gatePassed).toBe(false);
+    expect(unread.fiveChecksJson?.score).toBe(4);
+    expect(unread.fiveChecksJson?.passed).toBe(false);
+    expect(() => repos.posts.queuePostForSpacing(scratch.id, "2026-12-20T12:00:00.000Z")).toThrow(
+      DbConstraintError,
+    );
+
+    const lowScore = repos.posts.recordFiveChecksGate(scratch.id, THREE_OF_FIVE_SPOOFED, true);
+    expect(lowScore.gatePassed).toBe(false);
+    expect(lowScore.fiveChecksJson?.score).toBe(3);
+    expect(lowScore.fiveChecksJson?.passed).toBe(false);
+    expect(() => repos.posts.queuePostForSpacing(scratch.id, "2026-12-20T12:00:00.000Z")).toThrow(
+      DbConstraintError,
+    );
+
+    const gated = repos.posts.recordFiveChecksGate(scratch.id, FOUR_OF_FIVE_CHECKS, true);
+    expect(gated.gatePassed).toBe(true);
+    expect(gated.fiveChecksJson?.score).toBe(4);
+    expect(gated.fiveChecksJson?.passed).toBe(true);
+    expect(repos.posts.queuePostForSpacing(scratch.id, "2026-12-20T12:00:00.000Z").status).toBe(
+      "spaced_queue",
+    );
+  });
+});
+
+describe("posts publish lifecycle and story counter", () => {
+  it("enforces 24h scratch TTL, audition/TTL timestamps, and story used_count", () => {
+    const { repos } = harness.createTestDb();
     const [pillar] = repos.profile.setTopicPillars([
       { slot: 1, label: "Tools", category: "money" },
     ]);
@@ -62,15 +87,6 @@ describe("posts 5-check gate and publish lifecycle", () => {
     });
 
     expect(repos.posts.listExpiredScratchPosts("2026-12-21T10:00:01.000Z")).toHaveLength(1);
-    expect(() => repos.posts.queuePostForSpacing(scratch.id, "2026-12-22T12:00:00.000Z")).toThrow(
-      DbConstraintError,
-    );
-
-    repos.posts.recordFiveChecksGate(scratch.id, PASSING_GATE, true);
-    expect(repos.posts.queuePostForSpacing(scratch.id, "2026-12-20T12:00:00.000Z").status).toBe(
-      "spaced_queue",
-    );
-
     const published = repos.posts.publishPost(scratch.id, {
       publishedAt: "2026-12-20T12:00:00.000Z",
       xPostId: "x-1001",
@@ -87,9 +103,37 @@ describe("posts 5-check gate and publish lifecycle", () => {
   });
 });
 
+describe("posts 2-hour audition window by kind", () => {
+  it("sets audition_ends_at only on original kinds and leaves it null on quote/self_quote", () => {
+    const { repos } = harness.createTestDb();
+    const publishedAt = "2026-12-20T12:00:00.000Z";
+
+    for (const kind of ["original", "v2", "intro", "lets_connect"] as const) {
+      const draft = repos.posts.createScratchPost({ kind, body: `Kind ${kind}` });
+      const pub = repos.posts.publishPost(draft.id, { publishedAt });
+      expect(pub.auditionEndsAt).toBe("2026-12-20T14:00:00.000Z");
+    }
+
+    for (const kind of ["quote", "self_quote"] as const) {
+      const draft = repos.posts.createScratchPost({ kind, body: `Kind ${kind}` });
+      const pub = repos.posts.publishPost(draft.id, { publishedAt });
+      expect(pub.auditionEndsAt).toBeNull();
+      expect(pub.ttlExpiresAt).toBe("2026-12-22T12:00:00.000Z");
+    }
+
+    const activeAudition = repos.posts.listActiveAuditionPosts("2026-12-20T13:00:00.000Z");
+    expect(activeAudition.map((row) => row.kind)).toEqual([
+      "original",
+      "v2",
+      "intro",
+      "lets_connect",
+    ]);
+  });
+});
+
 describe("Batch-of-30 rollover, metrics, and missing post errors", () => {
   it("rolls Batch-of-30 at post #31, updates metrics, and raises EntityNotFoundError", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     let lastId = "";
 
     for (let index = 1; index <= 31; index += 1) {
@@ -135,7 +179,7 @@ describe("Batch-of-30 rollover, metrics, and missing post errors", () => {
 
 describe("hook_candidates repository", () => {
   it("validates 5-line hook slots and enforces single selected hook", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const v1 = repos.posts.publishPost(repos.posts.createScratchPost({ body: "V1 hit" }).id);
 
     expect(() =>
@@ -168,7 +212,7 @@ describe("hook_candidates repository", () => {
 
 describe("visual_assets and v2_comment_mines repositories", () => {
   it("stores 2000x2000 visual assets and links V2 comment mines", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const v1 = repos.posts.publishPost(repos.posts.createScratchPost({ body: "V1 hit" }).id);
     const v2 = repos.posts.createScratchPost({ kind: "v2", parentPostId: v1.id, body: "V2 hit" });
 

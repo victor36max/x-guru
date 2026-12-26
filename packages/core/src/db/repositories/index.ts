@@ -26,16 +26,15 @@ export {
   type ReplyCapStatus,
   type UpsertCrmContactInput,
 } from "./engagement-repo.js";
+export { DbConstraintError, EntityNotFoundError } from "./errors.js";
 export {
-  DbConstraintError,
   addHoursIso,
   extractUtcDate,
   newId,
   normalizeHandle,
   nowIso,
   todayUtcDate,
-} from "./errors.js";
-export { EntityNotFoundError } from "./not-found-error.js";
+} from "./utils.js";
 export {
   createOperationsRepository,
   type CreateHealthAuditInput,
@@ -54,6 +53,7 @@ export {
 export {
   createPostsRepository,
   type CreateScratchPostInput,
+  type FiveChecksInput,
   type PublishPostOptions,
   type UpdatePostInput,
   type UpdatePostMetricsInput,

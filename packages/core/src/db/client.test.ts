@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import { join, resolve } from "node:path";
+import type { Readable } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_BUSY_TIMEOUT_MS,
@@ -9,24 +9,107 @@ import {
   runMigrations,
   topicPillars,
 } from "./index.js";
+import { createTestDbHarness } from "./test-harness.js";
 
-const tempDirs: string[] = [];
-
-function createTempDataDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "xguru-db-client-"));
-  tempDirs.push(dir);
-  return dir;
-}
+const harness = createTestDbHarness("xguru-db-client-");
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  harness.cleanup();
 });
+
+const CHILD_LOCK_HOLDER_SCRIPT = `
+import Database from "better-sqlite3";
+
+const [dbPath, postId, sequenceNumberRaw, holdMsRaw] = process.argv.slice(1);
+const sequenceNumber = Number(sequenceNumberRaw);
+const holdMs = Number(holdMsRaw);
+const db = new Database(dbPath, { timeout: 5000 });
+db.pragma("busy_timeout = 5000");
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+db.exec("BEGIN IMMEDIATE");
+db.prepare(
+  "UPDATE posts SET status = 'published', sequence_number = ?, batch_number = 1, published_at = '2026-12-26T10:00:00.000Z' WHERE id = ?",
+).run(sequenceNumber, postId);
+process.stdout.write("LOCKED\\n");
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+db.exec("COMMIT");
+db.close();
+`;
+
+type LockChild = ChildProcessByStdio<null, Readable, Readable>;
+
+function waitForLockedSignal(child: LockChild, readStderr: () => string): Promise<void> {
+  return new Promise<void>((resolveReady, rejectReady) => {
+    let stdout = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString("utf8");
+      if (stdout.includes("LOCKED")) {
+        resolveReady();
+      }
+    });
+    child.once("error", rejectReady);
+    child.once("exit", (code) => {
+      if (!stdout.includes("LOCKED")) {
+        rejectReady(
+          new Error(`Lock holder exited early (code=${String(code)}): ${readStderr().trim()}`),
+        );
+      }
+    });
+  });
+}
+
+function waitForCleanExit(child: LockChild, readStderr: () => string): Promise<number | null> {
+  return new Promise<number | null>((resolveExit, rejectExit) => {
+    if (child.exitCode !== null) {
+      resolveExit(child.exitCode);
+      return;
+    }
+    child.once("error", rejectExit);
+    child.once("exit", (code) => {
+      if (code !== 0) {
+        rejectExit(new Error(`Lock holder failed (code=${String(code)}): ${readStderr().trim()}`));
+        return;
+      }
+      resolveExit(code);
+    });
+  });
+}
+
+async function spawnWalLockHolder(
+  dbPath: string,
+  postId: string,
+  sequenceNumber: number,
+  holdMs: number,
+): Promise<{ waitForExit: () => Promise<number | null> }> {
+  const packageRoot = resolve(import.meta.dirname, "..", "..");
+  const child = spawn(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      CHILD_LOCK_HOLDER_SCRIPT,
+      dbPath,
+      postId,
+      String(sequenceNumber),
+      String(holdMs),
+    ],
+    { cwd: packageRoot, stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr += chunk.toString("utf8");
+  });
+
+  await waitForLockedSignal(child, () => stderr);
+  return { waitForExit: () => waitForCleanExit(child, () => stderr) };
+}
 
 describe("SQLite WAL client setup", () => {
   it("opens DB via XGURU_DATA_DIR in WAL mode with busy_timeout=5000ms", () => {
-    const dataDir = createTempDataDir();
+    const dataDir = harness.createTempDataDir();
     const handle = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
 
     try {
@@ -42,18 +125,13 @@ describe("SQLite WAL client setup", () => {
   });
 
   it("supports autoMigrate=false, explicit idempotent migrations, and custom folder", () => {
-    const dataDir = createTempDataDir();
     const migrationsFolder = resolveMigrationsFolder();
-    const handle = openDatabase({ env: { XGURU_DATA_DIR: dataDir }, autoMigrate: false });
+    const handle = harness.createTestDb({ autoMigrate: false });
 
-    try {
-      expect(handle.migrate({ migrationsFolder })).toBe(migrationsFolder);
-      expect(runMigrations(handle.db, { migrationsFolder })).toBe(migrationsFolder);
-      expect(resolveMigrationsFolder(`  ${migrationsFolder}  `)).toBe(migrationsFolder);
-      expect(handle.repos.profile.getOrCreateProfile().xApiEnabled).toBe(false);
-    } finally {
-      handle.close();
-    }
+    expect(handle.migrate({ migrationsFolder })).toBe(migrationsFolder);
+    expect(runMigrations(handle.db, { migrationsFolder })).toBe(migrationsFolder);
+    expect(resolveMigrationsFolder(`  ${migrationsFolder}  `)).toBe(migrationsFolder);
+    expect(handle.repos.profile.getOrCreateProfile().xApiEnabled).toBe(false);
   });
 });
 
@@ -76,54 +154,75 @@ describe("SQLite WAL in-memory and error handling", () => {
   });
 
   it("rolls back atomic transactions completely when an error occurs", () => {
-    const dataDir = createTempDataDir();
-    const handle = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
+    const handle = harness.createTestDb();
+
+    expect(() =>
+      handle.transaction((tx) => {
+        tx.insert(topicPillars)
+          .values({ id: "p-rollback", slot: 1, label: "Temp Pillar", category: "money" })
+          .run();
+        throw new Error("Simulated failure");
+      }),
+    ).toThrow("Simulated failure");
+
+    expect(handle.repos.profile.listTopicPillars({ activeOnly: false })).toHaveLength(0);
+  });
+});
+
+describe("SQLite WAL multi-process write-lock contention (publishPost)", () => {
+  it("waits cleanly via busy_timeout while another OS process holds a WAL write lock", async () => {
+    const dataDir = harness.createTempDataDir();
+    const writer = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
+    const reader = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
 
     try {
-      expect(() =>
-        handle.transaction((tx) => {
-          tx.insert(topicPillars)
-            .values({ id: "p-rollback", slot: 1, label: "Temp Pillar", category: "money" })
-            .run();
-          throw new Error("Simulated failure");
-        }),
-      ).toThrow("Simulated failure");
+      const postA = writer.repos.posts.createScratchPost({ body: "Child process post" });
+      const postB = writer.repos.posts.createScratchPost({ body: "Parent process post" });
+      const lockHolder = await spawnWalLockHolder(writer.dbPath, postA.id, 1, 250);
 
-      expect(handle.repos.profile.listTopicPillars({ activeOnly: false })).toHaveLength(0);
+      expect(reader.repos.posts.listPosts()).toHaveLength(2);
+
+      const startedAt = Date.now();
+      const publishedB = writer.repos.posts.publishPost(postB.id);
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(await lockHolder.waitForExit()).toBe(0);
+      expect(elapsedMs).toBeGreaterThanOrEqual(150);
+      expect(publishedB.sequenceNumber).toBe(2);
+      expect(reader.repos.posts.listBatchPosts(1).map((row) => row.sequenceNumber)).toEqual([1, 2]);
     } finally {
-      handle.close();
+      writer.close();
+      reader.close();
     }
   });
 });
 
-describe("SQLite WAL multi-handle concurrency", () => {
-  it("supports concurrent multi-handle reads and writes across separate connections", async () => {
-    const dataDir = createTempDataDir();
-    const writerA = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
-    const writerB = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
+describe("SQLite WAL multi-process write-lock contention (handle.transaction)", () => {
+  it("serializes handle.transaction via BEGIN IMMEDIATE under cross-process write contention", async () => {
+    const dataDir = harness.createTempDataDir();
+    const writer = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
     const reader = openDatabase({ env: { XGURU_DATA_DIR: dataDir } });
 
     try {
-      const targets = [writerA, writerB, writerA, writerB, writerA, writerB];
-      const published = await Promise.all(
-        targets.map((target, index) =>
-          Promise.resolve().then(() => {
-            const post = target.repos.posts.createScratchPost({
-              body: `Concurrent post #${String(index)}`,
-            });
-            return target.repos.posts.publishPost(post.id);
-          }),
-        ),
-      );
+      const post = writer.repos.posts.createScratchPost({ body: "Child lock post" });
+      const lockHolder = await spawnWalLockHolder(writer.dbPath, post.id, 1, 150);
 
-      const sequences = published
-        .map((row) => Number(row.sequenceNumber))
-        .toSorted((a, b) => a - b);
-      expect(sequences).toEqual([1, 2, 3, 4, 5, 6]);
-      expect(reader.repos.posts.listBatchPosts(1)).toHaveLength(6);
+      const startedAt = Date.now();
+      const priorCount = writer.transaction((tx) => {
+        const existing = tx.select().from(topicPillars).all();
+        tx.insert(topicPillars)
+          .values({ id: "p-wal-lock", slot: 1, label: "WAL Safe", category: "arguing" })
+          .run();
+        return existing.length;
+      });
+      const elapsedMs = Date.now() - startedAt;
+
+      expect(await lockHolder.waitForExit()).toBe(0);
+      expect(elapsedMs).toBeGreaterThanOrEqual(100);
+      expect(priorCount).toBe(0);
+      expect(reader.repos.profile.listTopicPillars()).toHaveLength(1);
     } finally {
-      writerA.close();
-      writerB.close();
+      writer.close();
       reader.close();
     }
   });

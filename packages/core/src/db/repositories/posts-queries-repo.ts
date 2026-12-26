@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, gte, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lt, lte } from "drizzle-orm";
 import type { XguruDb } from "../migrate.js";
 import { type PostRow, posts } from "../schema.js";
 import type { PostStatus } from "../types.js";
-import { addHoursIso, nowIso } from "./errors.js";
+import { addHoursIso, nowIso } from "./utils.js";
 
 const SELF_QUOTE_MIN_HOURS = 96;
 const SELF_QUOTE_MAX_HOURS = 168;
@@ -75,6 +75,7 @@ export function createPostsQueryRepository(db: XguruDb) {
         .where(
           and(
             eq(posts.status, "published"),
+            isNotNull(posts.auditionEndsAt),
             lte(posts.publishedAt, asOfIso),
             gte(posts.auditionEndsAt, asOfIso),
           ),

@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import {
   type AccountProfileRow,
   type TopicPillarRow,
@@ -13,7 +13,8 @@ import type {
   PlanTier,
   TopicPillarCategory,
 } from "../types.js";
-import { DbConstraintError, newId, nowIso, requireRow } from "./errors.js";
+import { DbConstraintError, requireRow } from "./errors.js";
+import { newId, nowIso } from "./utils.js";
 
 const DEFAULT_PROFILE_ID = "default";
 
@@ -72,7 +73,7 @@ function validateTopicPillarInputs(pillars: readonly TopicPillarInput[]): void {
   }
 }
 
-function getOrCreateProfileRow(db: XguruDb): AccountProfileRow {
+function getOrCreateProfileRow(db: XguruDb | XguruTransaction): AccountProfileRow {
   const existing = db
     .select()
     .from(accountProfile)
@@ -103,17 +104,19 @@ function getOrCreateProfileRow(db: XguruDb): AccountProfileRow {
 }
 
 function updateProfileRow(db: XguruDb, patch: UpdateProfileInput): AccountProfileRow {
-  getOrCreateProfileRow(db);
-  return requireRow(
-    db
-      .update(accountProfile)
-      .set({ ...patch, updatedAt: nowIso() })
-      .where(eq(accountProfile.id, DEFAULT_PROFILE_ID))
-      .returning()
-      .get(),
-    "PROFILE_UPDATE_FAILED",
-    "Failed to update account profile.",
-  );
+  return writeTransaction(db, (tx) => {
+    getOrCreateProfileRow(tx);
+    return requireRow(
+      tx
+        .update(accountProfile)
+        .set({ ...patch, updatedAt: nowIso() })
+        .where(eq(accountProfile.id, DEFAULT_PROFILE_ID))
+        .returning()
+        .get(),
+      "PROFILE_UPDATE_FAILED",
+      "Failed to update account profile.",
+    );
+  });
 }
 
 function listTopicPillarRows(
@@ -139,7 +142,7 @@ function listTopicPillarRows(
 function setTopicPillarRows(db: XguruDb, pillars: readonly TopicPillarInput[]): TopicPillarRow[] {
   validateTopicPillarInputs(pillars);
 
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const timestamp = nowIso();
     tx.update(topicPillars)
       .set({ isActive: false, updatedAt: timestamp })
@@ -177,7 +180,7 @@ function replaceTopicPillarRow(
 ): TopicPillarRow {
   validateTopicPillarInputs([{ slot, label: input.label, category: input.category }]);
 
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const timestamp = nowIso();
     const currentActive = tx
       .select()

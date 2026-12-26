@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, writeTransaction } from "../migrate.js";
 import {
   type HookCandidateRow,
   type V2CommentMineRow,
@@ -15,8 +15,8 @@ import type {
   VisualAssetSpec,
   VisualAssetTemplate,
 } from "../types.js";
-import { DbConstraintError, newId, nowIso, requireRow } from "./errors.js";
-import { requireEntity } from "./not-found-error.js";
+import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
+import { newId, nowIso } from "./utils.js";
 
 export interface HookCandidateInput {
   slot: 1 | 2 | 3 | 4 | 5;
@@ -102,7 +102,7 @@ function upsertHookCandidateRows(
 ): HookCandidateRow[] {
   validateHookCandidates(candidates);
 
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     requireEntity(
       tx.select({ id: posts.id }).from(posts).where(eq(posts.id, postId)).get(),
       "post",
@@ -145,7 +145,7 @@ function selectHookCandidateRow(
   postId: string,
   slot: 1 | 2 | 3 | 4 | 5,
 ): HookCandidateRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const target = requireEntity(
       tx
         .select()

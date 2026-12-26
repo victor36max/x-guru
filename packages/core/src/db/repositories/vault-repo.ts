@@ -1,5 +1,5 @@
 import { desc, eq, sql } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, writeTransaction } from "../migrate.js";
 import {
   type InterviewSessionRow,
   type StoryBankRow,
@@ -7,13 +7,13 @@ import {
   storyBank,
 } from "../schema.js";
 import type { InterviewTurn } from "../types.js";
-import { newId, nowIso, requireRow } from "./errors.js";
+import { requireEntity, requireRow } from "./errors.js";
 import {
   createIntroRepository,
   type CreateIntroVersionInput,
   type UpdateIntroMetricsInput,
 } from "./intro-repo.js";
-import { requireEntity } from "./not-found-error.js";
+import { newId, nowIso } from "./utils.js";
 
 export type { CreateIntroVersionInput, UpdateIntroMetricsInput };
 
@@ -71,7 +71,7 @@ function appendInterviewTurnRow(
   sessionId: string,
   turn: Omit<InterviewTurn, "id" | "createdAt"> & { id?: string; createdAt?: string },
 ): InterviewSessionRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const session = requireEntity(
       tx.select().from(interviewSessions).where(eq(interviewSessions.id, sessionId)).get(),
       "interview_session",

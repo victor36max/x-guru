@@ -7,10 +7,9 @@ import type {
   QuestPhase,
   ReplyScaffold,
 } from "../types.js";
+import { nowUtcSql } from "./common.js";
 import { posts } from "./posts.js";
 import { topicPillars } from "./profile.js";
-
-const nowUtcSql = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
 /**
  * 10. Reply log enforcing the <80/day anti-shadowban cap, pace tracking, 4x mutual priority,

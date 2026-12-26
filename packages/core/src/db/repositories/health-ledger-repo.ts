@@ -15,7 +15,8 @@ import type {
   ShadowbanAuditState,
   XApiTrigger,
 } from "../types.js";
-import { extractUtcDate, newId, nowIso, requireRow, todayUtcDate } from "./errors.js";
+import { requireRow } from "./errors.js";
+import { extractUtcDate, newId, nowIso, todayUtcDate } from "./utils.js";
 
 export interface CreateHealthAuditInput {
   auditDate?: string;

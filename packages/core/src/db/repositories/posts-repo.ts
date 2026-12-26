@@ -1,83 +1,41 @@
 import { desc, eq, sql } from "drizzle-orm";
-import type { XguruDb, XguruTransaction } from "../migrate.js";
+import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import { type PostRow, posts, storyBank } from "../schema.js";
-import type { FiveChecksState, HookArchetype, PostKind, PostShape, SfGrade } from "../types.js";
-import { DbConstraintError, addHoursIso, newId, nowIso, requireRow } from "./errors.js";
-import { requireEntity } from "./not-found-error.js";
+import type { FiveChecksState, PostKind } from "../types.js";
+import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
 import { createPostsArtifactsRepository } from "./posts-artifacts-repo.js";
 import { createPostsQueryRepository } from "./posts-queries-repo.js";
+import type {
+  CreateScratchPostInput,
+  FiveChecksInput,
+  PublishPostOptions,
+  UpdatePostInput,
+  UpdatePostMetricsInput,
+} from "./posts-types.js";
+import { addHoursIso, newId, nowIso } from "./utils.js";
+
+export type {
+  CreateScratchPostInput,
+  FiveChecksInput,
+  PublishPostOptions,
+  UpdatePostInput,
+  UpdatePostMetricsInput,
+};
 
 const SCRATCH_TTL_HOURS = 24;
 const AUDITION_WINDOW_HOURS = 2;
 const FOR_YOU_TTL_HOURS = 48;
 const BATCH_SIZE = 30;
+const FIVE_CHECKS_PASS_SCORE = 4;
 
-export interface CreateScratchPostInput {
-  kind?: PostKind;
-  shape?: PostShape | null;
-  topicPillarId?: string | null;
-  storyId?: string | null;
-  hookArchetype?: HookArchetype | null;
-  starterId?: string | null;
-  parentPostId?: string | null;
-  seriesName?: string | null;
-  seriesPart?: number | null;
-  rawDraft?: string;
-  body?: string;
-  seededFirstComment?: string | null;
-  splitLinkReply?: string | null;
-  deliberateOmission?: string | null;
-  sendabilityWho?: string | null;
-  sendabilityWhy?: string | null;
-  quotedXPostId?: string | null;
-  createdAt?: string;
-}
-
-export interface UpdatePostInput {
-  kind?: PostKind;
-  shape?: PostShape | null;
-  topicPillarId?: string | null;
-  storyId?: string | null;
-  hookArchetype?: HookArchetype | null;
-  starterId?: string | null;
-  seriesName?: string | null;
-  seriesPart?: number | null;
-  v2BridgeReplyId?: string | null;
-  rawDraft?: string;
-  body?: string;
-  seededFirstComment?: string | null;
-  splitLinkReply?: string | null;
-  deliberateOmission?: string | null;
-  sendabilityWho?: string | null;
-  sendabilityWhy?: string | null;
-  sfGrade?: SfGrade | null;
-  numericQaVerified?: boolean;
-  quotedXPostId?: string | null;
-  isResurrectionCandidate?: boolean;
-  status?: "scratch_24h" | "archived";
-}
-
-export interface PublishPostOptions {
-  publishedAt?: string;
-  xPostId?: string | null;
-  v2BridgeReplyId?: string | null;
-}
-
-export interface UpdatePostMetricsInput {
-  views?: number;
-  followerImpressions?: number;
-  nonFollowerImpressions?: number;
-  qualifiedImpressions?: number;
-  profileVisits?: number;
-  copyLinks?: number;
-  likes?: number;
-  replies?: number;
-  reposts?: number;
-  quotes?: number;
-  bookmarks?: number;
-  followsAttributed?: number;
-  isResurrectionCandidate?: boolean;
-}
+const AUDITION_ELIGIBLE_KINDS: Record<PostKind, boolean> = {
+  original: true,
+  v2: true,
+  intro: true,
+  lets_connect: true,
+  quote: false,
+  self_quote: false,
+};
 
 function createScratchPostRow(db: XguruDb, input: CreateScratchPostInput = {}): PostRow {
   const timestamp = input.createdAt ?? nowIso();
@@ -131,17 +89,37 @@ function updatePostRow(db: XguruDb, id: string, patch: UpdatePostInput): PostRow
 function recordFiveChecksGateRow(
   db: XguruDb,
   postId: string,
-  checks: FiveChecksState,
+  checks: FiveChecksInput,
   readAloudConfirmed: boolean,
 ): PostRow {
+  const score = [
+    checks.strangerLegible,
+    checks.stopForLineOne,
+    checks.clearSendability,
+    checks.onlyIKnowDetail,
+    checks.stayAndAnswerTwoHours,
+  ].filter(Boolean).length;
+  const passed = readAloudConfirmed && score >= FIVE_CHECKS_PASS_SCORE;
+  const timestamp = nowIso();
+  const canonicalChecks: FiveChecksState = {
+    strangerLegible: checks.strangerLegible,
+    stopForLineOne: checks.stopForLineOne,
+    clearSendability: checks.clearSendability,
+    onlyIKnowDetail: checks.onlyIKnowDetail,
+    stayAndAnswerTwoHours: checks.stayAndAnswerTwoHours,
+    score,
+    passed,
+    evaluatedAt: checks.evaluatedAt ?? timestamp,
+  };
+
   return requireEntity(
     db
       .update(posts)
       .set({
-        fiveChecksJson: checks,
-        gatePassed: checks.passed,
+        fiveChecksJson: canonicalChecks,
+        gatePassed: passed,
         readAloudConfirmed,
-        updatedAt: nowIso(),
+        updatedAt: timestamp,
       })
       .where(eq(posts.id, postId))
       .returning()
@@ -152,7 +130,7 @@ function recordFiveChecksGateRow(
 }
 
 function queuePostForSpacingRow(db: XguruDb, postId: string, scheduledFor: string): PostRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const existing = requireEntity(
       tx.select().from(posts).where(eq(posts.id, postId)).get(),
       "post",
@@ -196,7 +174,7 @@ function resolveBatchSequence(
 }
 
 function publishPostRow(db: XguruDb, postId: string, options: PublishPostOptions = {}): PostRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const existing = requireEntity(
       tx.select().from(posts).where(eq(posts.id, postId)).get(),
       "post",
@@ -205,13 +183,16 @@ function publishPostRow(db: XguruDb, postId: string, options: PublishPostOptions
 
     const publishedAt = options.publishedAt ?? existing.publishedAt ?? nowIso();
     const { sequenceNumber, batchNumber } = resolveBatchSequence(tx, existing);
+    const auditionEndsAt = AUDITION_ELIGIBLE_KINDS[existing.kind]
+      ? addHoursIso(publishedAt, AUDITION_WINDOW_HOURS)
+      : null;
     const updated = requireEntity(
       tx
         .update(posts)
         .set({
           status: "published",
           publishedAt,
-          auditionEndsAt: addHoursIso(publishedAt, AUDITION_WINDOW_HOURS),
+          auditionEndsAt,
           ttlExpiresAt: addHoursIso(publishedAt, FOR_YOU_TTL_HOURS),
           sequenceNumber,
           batchNumber,
@@ -260,7 +241,7 @@ export function createPostsRepository(db: XguruDb) {
     createScratchPost: (input?: CreateScratchPostInput) => createScratchPostRow(db, input),
     updatePost: (id: string, patch: UpdatePostInput) => updatePostRow(db, id, patch),
     deletePost: (id: string) => db.delete(posts).where(eq(posts.id, id)).run().changes > 0,
-    recordFiveChecksGate: (postId: string, checks: FiveChecksState, readAloudConfirmed: boolean) =>
+    recordFiveChecksGate: (postId: string, checks: FiveChecksInput, readAloudConfirmed: boolean) =>
       recordFiveChecksGateRow(db, postId, checks, readAloudConfirmed),
     queuePostForSpacing: (postId: string, scheduledFor: string) =>
       queuePostForSpacingRow(db, postId, scheduledFor),

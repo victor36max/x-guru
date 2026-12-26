@@ -9,8 +9,7 @@ import type {
   PlanTier,
   TopicPillarCategory,
 } from "../types.js";
-
-const nowUtcSql = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
+import { nowUtcSql } from "./common.js";
 
 /**
  * 1. Singleton account profile & operational configuration.

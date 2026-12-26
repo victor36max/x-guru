@@ -1,5 +1,5 @@
 import { getTableConfig } from "drizzle-orm/sqlite-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   accountProfile,
   audienceCrm,
@@ -20,6 +20,14 @@ import {
   visualAssets,
   xApiLedger,
 } from "./schema.js";
+import { createTestDbHarness } from "./test-harness.js";
+import { HOOK_ARCHETYPES, POST_SHAPES, REPAIR_ROW_KEYS } from "./types.js";
+
+const harness = createTestDbHarness("xguru-schema-");
+
+afterEach(() => {
+  harness.cleanup();
+});
 
 describe("Drizzle SQLite schema definitions", () => {
   it("exports all 17 DESIGN_BRIEF tables with expected SQL table names", () => {
@@ -52,5 +60,79 @@ describe("Drizzle SQLite schema definitions", () => {
         expect(fk.reference().foreignColumns.length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("SQLite CHECK constraints on posts and hook_candidates", () => {
+  it("enforces posts.shape, posts.hook_archetype, hook_candidates.archetype, and quote audition rules", () => {
+    const { sqlite, repos } = harness.createTestDb();
+
+    for (const shape of POST_SHAPES) {
+      expect(repos.posts.createScratchPost({ shape, body: shape }).shape).toBe(shape);
+    }
+    for (const archetype of HOOK_ARCHETYPES) {
+      expect(
+        repos.posts.createScratchPost({ hookArchetype: archetype, body: archetype }).hookArchetype,
+      ).toBe(archetype);
+    }
+
+    expect(() =>
+      sqlite.prepare("INSERT INTO posts (id, shape) VALUES ('bad-shape', 'invalid')").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite.prepare("INSERT INTO posts (id, hook_archetype) VALUES ('bad-hook', 'slop')").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO posts (id, kind, audition_ends_at) VALUES ('bad-q', 'quote', '2026-12-26T12:00:00.000Z')",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
+
+    const parent = repos.posts.createScratchPost({ body: "Hook parent" });
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO hook_candidates (id, post_id, slot, text, archetype) VALUES ('bad-hc', ?, 1, 'Line', 'fake')",
+        )
+        .run(parent.id),
+    ).toThrow(/CHECK constraint failed/u);
+  });
+});
+
+describe("SQLite CHECK constraints on experiments", () => {
+  it("enforces repair_row_key, locked_shape, and posts_counted <= target_posts", () => {
+    const { sqlite } = harness.createTestDb();
+
+    for (const repairRowKey of REPAIR_ROW_KEYS) {
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES (?, 'completed', ?, 'h', 'v', 'quadrant_chart')",
+        )
+        .run(`exp-${repairRowKey}`, repairRowKey);
+    }
+
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed) VALUES ('bad-r', 'completed', 'unknown', 'h', 'v')",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES ('bad-s', 'completed', 'under_200_views', 'h', 'v', 'bad')",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, posts_counted, target_posts) VALUES ('over', 'completed', 'under_200_views', 'h', 'v', 11, 10)",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
   });
 });

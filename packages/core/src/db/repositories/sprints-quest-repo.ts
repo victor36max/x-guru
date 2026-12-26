@@ -1,5 +1,5 @@
 import { asc, desc, eq } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import {
   type DailySprintRow,
   type QuestProgressRow,
@@ -7,8 +7,8 @@ import {
   questProgress,
 } from "../schema.js";
 import type { DailySprintSlots, QuestDayStatus, QuestPhase } from "../types.js";
-import { DbConstraintError, newId, nowIso, requireRow, todayUtcDate } from "./errors.js";
-import { requireEntity } from "./not-found-error.js";
+import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
+import { newId, nowIso, todayUtcDate } from "./utils.js";
 
 const DEFAULT_SPRINT_SLOTS: DailySprintSlots = {
   readAndSaveDone: false,
@@ -52,7 +52,7 @@ function phaseForQuestDay(dayNumber: number): QuestPhase {
 }
 
 function getOrCreateDailySprintRow(
-  db: XguruDb,
+  db: XguruDb | XguruTransaction,
   sprintDate: string = todayUtcDate(),
 ): DailySprintRow {
   const existing = db
@@ -90,17 +90,19 @@ function updateDailySprintRow(
   sprintDate: string,
   patch: UpdateDailySprintInput,
 ): DailySprintRow {
-  getOrCreateDailySprintRow(db, sprintDate);
-  return requireEntity(
-    db
-      .update(dailySprints)
-      .set({ ...patch, updatedAt: nowIso() })
-      .where(eq(dailySprints.sprintDate, sprintDate))
-      .returning()
-      .get(),
-    "daily_sprint",
-    sprintDate,
-  );
+  return writeTransaction(db, (tx) => {
+    getOrCreateDailySprintRow(tx, sprintDate);
+    return requireEntity(
+      tx
+        .update(dailySprints)
+        .set({ ...patch, updatedAt: nowIso() })
+        .where(eq(dailySprints.sprintDate, sprintDate))
+        .returning()
+        .get(),
+      "daily_sprint",
+      sprintDate,
+    );
+  });
 }
 
 function addTomorrowLineRow(db: XguruDb, sprintDate: string, line: string): DailySprintRow {
@@ -109,7 +111,7 @@ function addTomorrowLineRow(db: XguruDb, sprintDate: string, line: string): Dail
     throw new DbConstraintError("EMPTY_TOMORROW_LINE", "Tomorrow line cannot be empty.");
   }
 
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const existing = tx
       .select()
       .from(dailySprints)
@@ -152,22 +154,24 @@ function addTomorrowLineRow(db: XguruDb, sprintDate: string, line: string): Dail
   });
 }
 
+function ensureQuestDayRows(tx: XguruTransaction): QuestProgressRow[] {
+  const timestamp = nowIso();
+  for (let day = 1; day <= 30; day += 1) {
+    tx.insert(questProgress)
+      .values({
+        dayNumber: day,
+        phase: phaseForQuestDay(day),
+        status: "pending",
+        updatedAt: timestamp,
+      })
+      .onConflictDoNothing()
+      .run();
+  }
+  return tx.select().from(questProgress).orderBy(asc(questProgress.dayNumber)).all();
+}
+
 function initializeQuestDayRows(db: XguruDb): QuestProgressRow[] {
-  return db.transaction((tx) => {
-    const timestamp = nowIso();
-    for (let day = 1; day <= 30; day += 1) {
-      tx.insert(questProgress)
-        .values({
-          dayNumber: day,
-          phase: phaseForQuestDay(day),
-          status: "pending",
-          updatedAt: timestamp,
-        })
-        .onConflictDoNothing()
-        .run();
-    }
-    return tx.select().from(questProgress).orderBy(asc(questProgress.dayNumber)).all();
-  });
+  return writeTransaction(db, (tx) => ensureQuestDayRows(tx));
 }
 
 function getQuestProgressRows(db: XguruDb): QuestProgressRow[] {
@@ -190,27 +194,29 @@ function updateQuestDayRow(
     );
   }
 
-  initializeQuestDayRows(db);
-  const timestamp = nowIso();
-  const completedAt =
-    patch.status === "completed" ? (patch.completedAt ?? timestamp) : (patch.completedAt ?? null);
+  return writeTransaction(db, (tx) => {
+    ensureQuestDayRows(tx);
+    const timestamp = nowIso();
+    const completedAt =
+      patch.status === "completed" ? (patch.completedAt ?? timestamp) : (patch.completedAt ?? null);
 
-  return requireEntity(
-    db
-      .update(questProgress)
-      .set({
-        status: patch.status,
-        notes: patch.notes,
-        evidencePostId: patch.evidencePostId,
-        completedAt,
-        updatedAt: timestamp,
-      })
-      .where(eq(questProgress.dayNumber, dayNumber))
-      .returning()
-      .get(),
-    "quest_day",
-    String(dayNumber),
-  );
+    return requireEntity(
+      tx
+        .update(questProgress)
+        .set({
+          status: patch.status,
+          notes: patch.notes,
+          evidencePostId: patch.evidencePostId,
+          completedAt,
+          updatedAt: timestamp,
+        })
+        .where(eq(questProgress.dayNumber, dayNumber))
+        .returning()
+        .get(),
+      "quest_day",
+      String(dayNumber),
+    );
+  });
 }
 
 export function createSprintsQuestRepository(db: XguruDb) {

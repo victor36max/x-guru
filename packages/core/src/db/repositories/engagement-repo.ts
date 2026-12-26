@@ -1,16 +1,9 @@
-import { count, desc, eq, gte, sql } from "drizzle-orm";
-import type { XguruDb, XguruTransaction } from "../migrate.js";
+import { and, count, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import { type AudienceCrmRow, type ReplyLogRow, audienceCrm, replyLog } from "../schema.js";
 import type { CriticTriageBucket, ReplyScaffold } from "../types.js";
-import {
-  extractUtcDate,
-  newId,
-  normalizeHandle,
-  nowIso,
-  requireRow,
-  todayUtcDate,
-} from "./errors.js";
-import { requireEntity } from "./not-found-error.js";
+import { requireEntity, requireRow } from "./errors.js";
+import { extractUtcDate, newId, normalizeHandle, nowIso, todayUtcDate } from "./utils.js";
 
 export const DAILY_REPLY_WARNING_THRESHOLD = 65;
 export const DAILY_REPLY_CAP = 80;
@@ -35,7 +28,7 @@ export interface LogReplyInput {
 
 export interface LogReplyResult {
   reply: ReplyLogRow;
-  crmContact: AudienceCrmRow;
+  crmContact: AudienceCrmRow | null;
   dailyCount: number;
   capStatus: ReplyCapStatus;
 }
@@ -104,12 +97,19 @@ function upsertCrmInteraction(
   );
 }
 
+function dailyCapEligibleCondition(replyDate: string) {
+  return and(
+    eq(replyLog.replyDate, replyDate),
+    or(isNull(replyLog.criticTriageBucket), ne(replyLog.criticTriageBucket, "mute")),
+  );
+}
+
 function logReplyRow(db: XguruDb, input: LogReplyInput): LogReplyResult {
   const normalizedHandle = normalizeHandle(input.targetHandle);
   const repliedAt = input.repliedAt ?? nowIso();
   const replyDate = input.replyDate ?? extractUtcDate(repliedAt);
 
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const timestamp = nowIso();
     const reply = requireRow(
       tx
@@ -137,17 +137,14 @@ function logReplyRow(db: XguruDb, input: LogReplyInput): LogReplyResult {
       "Failed to log reply.",
     );
 
-    const crmContact = upsertCrmInteraction(
-      tx,
-      normalizedHandle,
-      input.isMutual,
-      repliedAt,
-      timestamp,
-    );
+    const crmContact =
+      input.criticTriageBucket === "mute"
+        ? null
+        : upsertCrmInteraction(tx, normalizedHandle, input.isMutual, repliedAt, timestamp);
     const countRow = tx
       .select({ total: count() })
       .from(replyLog)
-      .where(eq(replyLog.replyDate, replyDate))
+      .where(dailyCapEligibleCondition(replyDate))
       .get();
     const dailyCount = countRow?.total ?? 0;
 
@@ -159,7 +156,7 @@ function getDailyReplyCountSummary(db: XguruDb, replyDate: string = todayUtcDate
   const row = db
     .select({ total: count() })
     .from(replyLog)
-    .where(eq(replyLog.replyDate, replyDate))
+    .where(dailyCapEligibleCondition(replyDate))
     .get();
   const total = row?.total ?? 0;
   return { replyDate, count: total, capStatus: resolveCapStatus(total) };
@@ -184,7 +181,7 @@ function listCriticTriageRows(db: XguruDb, bucket?: CriticTriageBucket): ReplyLo
 
 function upsertCrmContactRow(db: XguruDb, input: UpsertCrmContactInput): AudienceCrmRow {
   const handle = normalizeHandle(input.handle);
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const existing = tx.select().from(audienceCrm).where(eq(audienceCrm.handle, handle)).get();
     const timestamp = nowIso();
 

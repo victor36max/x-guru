@@ -1,8 +1,8 @@
 import { desc, eq } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, writeTransaction } from "../migrate.js";
 import { type IntroVersionRow, introVersions } from "../schema.js";
-import { newId, nowIso, requireRow } from "./errors.js";
-import { requireEntity } from "./not-found-error.js";
+import { requireEntity, requireRow } from "./errors.js";
+import { newId, nowIso } from "./utils.js";
 
 export interface CreateIntroVersionInput {
   line1Number: string;
@@ -23,7 +23,7 @@ export interface UpdateIntroMetricsInput {
 }
 
 function createIntroVersionRow(db: XguruDb, input: CreateIntroVersionInput): IntroVersionRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const timestamp = nowIso();
     const latest = tx
       .select({ versionNumber: introVersions.versionNumber })
@@ -65,7 +65,7 @@ function createIntroVersionRow(db: XguruDb, input: CreateIntroVersionInput): Int
 }
 
 function pinIntroVersionRow(db: XguruDb, id: string): IntroVersionRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     requireEntity(
       tx.select().from(introVersions).where(eq(introVersions.id, id)).get(),
       "intro_version",

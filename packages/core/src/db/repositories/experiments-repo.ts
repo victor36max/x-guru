@@ -1,17 +1,9 @@
 import { desc, eq } from "drizzle-orm";
-import type { XguruDb } from "../migrate.js";
+import { type XguruDb, writeTransaction } from "../migrate.js";
 import { type ExperimentRow, experiments } from "../schema.js";
 import type { ExperimentTopicTest, PostShape, RepairRowKey } from "../types.js";
-import { DbConstraintError, newId, nowIso, requireRow } from "./errors.js";
-import {
-  createHealthLedgerRepository,
-  type CreateHealthAuditInput,
-  type LogOffPlatformConversionInput,
-  type RecordXApiCallInput,
-} from "./health-ledger-repo.js";
-import { requireEntity } from "./not-found-error.js";
-
-export type { CreateHealthAuditInput, LogOffPlatformConversionInput, RecordXApiCallInput };
+import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
+import { newId, nowIso } from "./utils.js";
 
 export interface StartExperimentInput {
   repairRowKey: RepairRowKey;
@@ -23,7 +15,7 @@ export interface StartExperimentInput {
 }
 
 function startExperimentRow(db: XguruDb, input: StartExperimentInput): ExperimentRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const active = tx.select().from(experiments).where(eq(experiments.status, "active")).get();
     if (active !== undefined) {
       throw new DbConstraintError(
@@ -61,7 +53,7 @@ function startExperimentRow(db: XguruDb, input: StartExperimentInput): Experimen
 }
 
 function recordExperimentPostRow(db: XguruDb, experimentId: string, postId: string): ExperimentRow {
-  return db.transaction((tx) => {
+  return writeTransaction(db, (tx) => {
     const existing = requireEntity(
       tx.select().from(experiments).where(eq(experiments.id, experimentId)).get(),
       "experiment",
@@ -75,6 +67,12 @@ function recordExperimentPostRow(db: XguruDb, experimentId: string, postId: stri
     }
     if (existing.postIdsJson.includes(postId)) {
       return existing;
+    }
+    if (existing.postsCounted >= existing.targetPosts) {
+      throw new DbConstraintError(
+        "EXPERIMENT_TARGET_REACHED",
+        `Experiment ${experimentId} already counted ${String(existing.postsCounted)}/${String(existing.targetPosts)} target posts.`,
+      );
     }
 
     const nextPostIds = [...existing.postIdsJson, postId];
@@ -126,9 +124,8 @@ function finalizeExperimentRow(
   );
 }
 
-export function createExperimentsHealthRepository(db: XguruDb) {
+export function createExperimentsRepository(db: XguruDb) {
   return {
-    ...createHealthLedgerRepository(db),
     startExperiment: (input: StartExperimentInput) => startExperimentRow(db, input),
     getActiveExperiment: () =>
       db.select().from(experiments).where(eq(experiments.status, "active")).get(),

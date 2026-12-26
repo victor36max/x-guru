@@ -8,6 +8,7 @@ import {
   type XguruDb,
   type XguruTransaction,
   runMigrations,
+  writeTransaction,
 } from "./migrate.js";
 import { type XguruRepositories, createRepositories } from "./repositories/index.js";
 import { schema } from "./schema.js";
@@ -98,7 +99,7 @@ export function openDatabase(options: OpenDatabaseOptions = {}): XguruDatabaseHa
       repos,
       migrate: (migrateOptions?: MigrateOptions) =>
         runMigrations(db, migrateOptions ?? { migrationsFolder: options.migrationsFolder }),
-      transaction: <T>(fn: (tx: XguruTransaction) => T): T => db.transaction(fn),
+      transaction: <T>(fn: (tx: XguruTransaction) => T): T => writeTransaction(db, fn),
       getJournalMode: () => readStringPragma(sqlite, "journal_mode"),
       getBusyTimeout: () => readNumberPragma(sqlite, "busy_timeout"),
       checkpointWal: () => {

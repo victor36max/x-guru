@@ -19,9 +19,8 @@ import type {
   VisualAssetSpec,
   VisualAssetTemplate,
 } from "../types.js";
+import { nowUtcSql } from "./common.js";
 import { storyBank, topicPillars } from "./profile.js";
-
-const nowUtcSql = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
 /**
  * 6. Posts & derivatives (scratch_24h -> spaced_queue [5-check gated] -> published -> archived).
@@ -98,10 +97,22 @@ export const posts = sqliteTable(
       "posts_kind_chk",
       sql`${table.kind} IN ('original', 'quote', 'v2', 'self_quote', 'intro', 'lets_connect')`,
     ),
+    check(
+      "posts_shape_chk",
+      sql`${table.shape} IS NULL OR ${table.shape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')`,
+    ),
+    check(
+      "posts_hook_archetype_chk",
+      sql`${table.hookArchetype} IS NULL OR ${table.hookArchetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')`,
+    ),
     check("posts_sf_grade_chk", sql`${table.sfGrade} IS NULL OR ${table.sfGrade} IN ('S', 'F')`),
     check(
       "posts_spaced_queue_gate_chk",
       sql`${table.status} != 'spaced_queue' OR ${table.gatePassed} = 1`,
+    ),
+    check(
+      "posts_quote_no_audition_chk",
+      sql`${table.kind} NOT IN ('quote', 'self_quote') OR ${table.auditionEndsAt} IS NULL`,
     ),
     check("posts_batch_number_chk", sql`${table.batchNumber} IS NULL OR ${table.batchNumber} >= 1`),
     index("posts_status_idx").on(table.status),
@@ -139,6 +150,10 @@ export const hookCandidates = sqliteTable(
   },
   (table) => [
     check("hook_candidates_slot_chk", sql`${table.slot} BETWEEN 1 AND 5`),
+    check(
+      "hook_candidates_archetype_chk",
+      sql`${table.archetype} IS NULL OR ${table.archetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')`,
+    ),
     uniqueIndex("hook_candidates_post_slot_uidx").on(table.postId, table.slot),
     uniqueIndex("hook_candidates_post_selected_uidx")
       .on(table.postId)

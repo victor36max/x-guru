@@ -19,9 +19,8 @@ import type {
   ShadowbanAuditState,
   XApiTrigger,
 } from "../types.js";
+import { nowUtcSql } from "./common.js";
 import { posts } from "./posts.js";
-
-const nowUtcSql = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
 /**
  * 14. Active 1-Variable 10-Post Experiment Lock & Ch 13 Stall Diagnosis tracker.
@@ -55,7 +54,18 @@ export const experiments = sqliteTable(
   },
   (table) => [
     check("experiments_status_chk", sql`${table.status} IN ('active', 'completed', 'abandoned')`),
-    check("experiments_posts_counted_chk", sql`${table.postsCounted} >= 0`),
+    check(
+      "experiments_repair_row_key_chk",
+      sql`${table.repairRowKey} IN ('under_200_views', 'views_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_zero', 'hate_opening_app', 'stall_diagnosis')`,
+    ),
+    check(
+      "experiments_locked_shape_chk",
+      sql`${table.lockedShape} IS NULL OR ${table.lockedShape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')`,
+    ),
+    check(
+      "experiments_posts_counted_chk",
+      sql`${table.postsCounted} >= 0 AND ${table.postsCounted} <= ${table.targetPosts}`,
+    ),
     check("experiments_target_posts_chk", sql`${table.targetPosts} >= 1`),
     uniqueIndex("experiments_single_active_uidx")
       .on(table.status)

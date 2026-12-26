@@ -1,11 +1,11 @@
 import type { XguruDb } from "../migrate.js";
+import { createExperimentsRepository, type StartExperimentInput } from "./experiments-repo.js";
 import {
-  createExperimentsHealthRepository,
+  createHealthLedgerRepository,
   type CreateHealthAuditInput,
   type LogOffPlatformConversionInput,
   type RecordXApiCallInput,
-  type StartExperimentInput,
-} from "./experiments-health-repo.js";
+} from "./health-ledger-repo.js";
 import {
   createSprintsQuestRepository,
   type UpdateDailySprintInput,
@@ -15,7 +15,8 @@ import {
 export function createOperationsRepository(db: XguruDb) {
   return {
     ...createSprintsQuestRepository(db),
-    ...createExperimentsHealthRepository(db),
+    ...createExperimentsRepository(db),
+    ...createHealthLedgerRepository(db),
   };
 }
 

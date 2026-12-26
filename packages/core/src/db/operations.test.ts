@@ -1,124 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  DbConstraintError,
-  EntityNotFoundError,
-  type XguruDatabaseHandle,
-  addHoursIso,
-  extractUtcDate,
-  normalizeHandle,
-  openDatabase,
-  todayUtcDate,
-} from "./index.js";
+import { DbConstraintError, EntityNotFoundError } from "./index.js";
+import { createTestDbHarness } from "./test-harness.js";
 
-const handles: XguruDatabaseHandle[] = [];
-const tempDirs: string[] = [];
-
-function createTestDb(): XguruDatabaseHandle {
-  const dir = mkdtempSync(join(tmpdir(), "xguru-ops-"));
-  tempDirs.push(dir);
-  const handle = openDatabase({ env: { XGURU_DATA_DIR: dir } });
-  handles.push(handle);
-  return handle;
-}
+const harness = createTestDbHarness("xguru-operations-");
 
 afterEach(() => {
-  for (const handle of handles.splice(0)) {
-    handle.close();
-  }
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-describe("reply_log and audience_crm interactions", () => {
-  it("logs replies atomically with CRM upsert, critic triage, and handle validation", () => {
-    const { repos } = createTestDb();
-    const date = "2026-12-26";
-
-    const first = repos.engagement.logReply({
-      targetHandle: "@PeerBuilder",
-      replyBody: "What broke first when you moved to WAL?",
-      scaffoldUsed: "question",
-      isMutual: true,
-      isStrangerRoom: true,
-      dwellSeconds: 42,
-      replyDate: date,
-    });
-    expect(first.crmContact.handle).toBe("peerbuilder");
-    expect(first.capStatus).toBe("ok");
-
-    const second = repos.engagement.logReply({
-      targetHandle: "peerbuilder",
-      replyBody: "Good catch, adding that to V2.",
-      criticTriageBucket: "precise",
-      replyDate: date,
-    });
-    expect(second.crmContact.interactionsCount).toBe(2);
-    expect(repos.engagement.listRecurringRegulars({ minInteractions: 2 })).toHaveLength(1);
-    expect(repos.engagement.listCriticTriage("precise")).toHaveLength(1);
-    expect(repos.engagement.listCriticTriage()).toHaveLength(1);
-    expect(repos.engagement.listRepliesByDate(date)).toHaveLength(2);
-
-    repos.engagement.upsertCrmContact({
-      handle: "@BigAccount",
-      displayName: "Big Builder",
-      isDailyReplyTarget: true,
-      buildingWhatNotes: "Shipping devtools",
-    });
-    repos.engagement.upsertCrmContact({ handle: "bigaccount", isMutual: true });
-    expect(repos.engagement.listDailyReplyTargets()).toHaveLength(1);
-    expect(repos.engagement.recordZeroPitchDm("@peerbuilder").lastZeroPitchDmAt).not.toBeNull();
-    expect(repos.engagement.getCrmContactByHandle("PEERBUILDER")?.isMutual).toBe(true);
-    expect(extractUtcDate("2026-12-26T15:00:00.000Z")).toBe("2026-12-26");
-    expect(todayUtcDate(new Date("2026-12-26T15:00:00.000Z"))).toBe("2026-12-26");
-    expect(() => normalizeHandle("@@@")).toThrow(DbConstraintError);
-    expect(() => addHoursIso("not-a-date", 2)).toThrow(DbConstraintError);
-    expect(() => repos.engagement.recordZeroPitchDm("nobody")).toThrow(EntityNotFoundError);
-  });
-});
-
-describe("reply_log 65/80 daily cap", () => {
-  it("transitions daily reply cap from ok to warning (65) and cap_reached (80)", () => {
-    const { repos } = createTestDb();
-    const date = "2026-12-27";
-
-    for (let index = 1; index <= 64; index += 1) {
-      repos.engagement.logReply({
-        targetHandle: `user_${String(index)}`,
-        replyBody: "Why did you pick that?",
-        replyDate: date,
-      });
-    }
-    expect(repos.engagement.getDailyReplyCount(date).capStatus).toBe("ok");
-    expect(
-      repos.engagement.logReply({
-        targetHandle: "user_65",
-        replyBody: "Solid exception.",
-        replyDate: date,
-      }).capStatus,
-    ).toBe("warning");
-
-    for (let index = 66; index <= 80; index += 1) {
-      repos.engagement.logReply({
-        targetHandle: `user_${String(index)}`,
-        replyBody: "What are you building?",
-        replyDate: date,
-      });
-    }
-    expect(repos.engagement.getDailyReplyCount(date)).toEqual({
-      replyDate: date,
-      count: 80,
-      capStatus: "cap_reached",
-    });
-  });
+  harness.cleanup();
 });
 
 describe("daily_sprints and quest_progress", () => {
   it("tracks 20/20/20 sprints, tomorrow lines, and all 30 quest days", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     expect(repos.operations.getOrCreateDailySprint().block1Completed).toBe(false);
     expect(repos.operations.getOrCreateDailySprint("2026-12-26").block1Completed).toBe(false);
 
@@ -153,14 +45,15 @@ describe("daily_sprints and quest_progress", () => {
   });
 });
 
-describe("experiments single active lock", () => {
-  it("enforces single active experiment, tracks posts/topic tests, and completes/abandons", () => {
-    const { repos } = createTestDb();
+describe("experiments single active lock and target_posts bound", () => {
+  it("enforces single active experiment and blocks recording beyond targetPosts", () => {
+    const { repos } = harness.createTestDb();
     const exp = repos.operations.startExperiment({
       repairRowKey: "under_200_views",
       hypothesis: "5 standalone replies daily will push median > 200",
       variableChanged: "reply_volume",
       lockedShape: "list",
+      targetPosts: 2,
       beforeMedian: 95.5,
     });
     expect(() =>
@@ -171,17 +64,31 @@ describe("experiments single active lock", () => {
       }),
     ).toThrow(DbConstraintError);
 
-    const post = repos.posts.createScratchPost({ body: "Test post" });
-    expect(repos.operations.recordExperimentPost(exp.id, post.id).postsCounted).toBe(1);
-    expect(repos.operations.recordExperimentPost(exp.id, post.id).postsCounted).toBe(1);
+    const post1 = repos.posts.createScratchPost({ body: "Test post 1" });
+    const post2 = repos.posts.createScratchPost({ body: "Test post 2" });
+    const post3 = repos.posts.createScratchPost({ body: "Test post 3" });
+
+    expect(repos.operations.recordExperimentPost(exp.id, post1.id).postsCounted).toBe(1);
+    expect(repos.operations.recordExperimentPost(exp.id, post1.id).postsCounted).toBe(1);
+    expect(repos.operations.recordExperimentPost(exp.id, post2.id).postsCounted).toBe(2);
+    expect(() => repos.operations.recordExperimentPost(exp.id, post3.id)).toThrow(
+      DbConstraintError,
+    );
     expect(
       repos.operations.updateExperimentTopicTests(exp.id, [
-        { topicLabel: "SQLite", postIds: [post.id], outcome: "working" },
+        { topicLabel: "SQLite", postIds: [post1.id, post2.id], outcome: "working" },
       ]).topicTestsJson,
     ).toHaveLength(1);
     expect(repos.operations.getActiveExperiment()?.id).toBe(exp.id);
     expect(repos.operations.completeExperiment(exp.id, 310).status).toBe("completed");
     expect(() => repos.operations.recordExperimentPost(exp.id, "p2")).toThrow(DbConstraintError);
+    expect(repos.operations.listExperiments()).toHaveLength(1);
+  });
+});
+
+describe("experiments abandon and not-found paths", () => {
+  it("handles abandon and EntityNotFoundError on missing experiment IDs", () => {
+    const { repos } = harness.createTestDb();
     expect(() => repos.operations.recordExperimentPost("missing", "p2")).toThrow(
       EntityNotFoundError,
     );
@@ -189,20 +96,20 @@ describe("experiments single active lock", () => {
       EntityNotFoundError,
     );
     expect(() => repos.operations.completeExperiment("missing", 10)).toThrow(EntityNotFoundError);
-    expect(repos.operations.listExperiments()).toHaveLength(1);
 
-    const exp2 = repos.operations.startExperiment({
+    const exp = repos.operations.startExperiment({
       repairRowKey: "stall_diagnosis",
       hypothesis: "Test abandon path",
       variableChanged: "topic",
     });
-    expect(repos.operations.abandonExperiment(exp2.id).status).toBe("abandoned");
+    expect(exp.targetPosts).toBe(10);
+    expect(repos.operations.abandonExperiment(exp.id).status).toBe("abandoned");
   });
 });
 
 describe("health_audits repository", () => {
   it("persists structured 5-number health, 6-step shadowban, and Creator Studio JSON", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const audit = repos.operations.createHealthAudit({
       planTier: "premium_plus",
       hasLabelsOrNotices: false,
@@ -241,7 +148,7 @@ describe("health_audits repository", () => {
 
 describe("off_platform_conversions and x_api_ledger", () => {
   it("logs off-platform conversions and rolls up daily X API ledger units", () => {
-    const { repos } = createTestDb();
+    const { repos } = harness.createTestDb();
     const post = repos.posts.createScratchPost({ body: "Conversion source" });
 
     repos.operations.logOffPlatformConversion({

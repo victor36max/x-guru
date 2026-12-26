@@ -7,6 +7,7 @@ export {
 export {
   resolveMigrationsFolder,
   runMigrations,
+  writeTransaction,
   type MigrateOptions,
   type XguruDb,
   type XguruTransaction,

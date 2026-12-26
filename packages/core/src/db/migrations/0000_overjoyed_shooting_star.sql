@@ -77,7 +77,9 @@ CREATE TABLE `experiments` (
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	CONSTRAINT "experiments_status_chk" CHECK("experiments"."status" IN ('active', 'completed', 'abandoned')),
-	CONSTRAINT "experiments_posts_counted_chk" CHECK("experiments"."posts_counted" >= 0),
+	CONSTRAINT "experiments_repair_row_key_chk" CHECK("experiments"."repair_row_key" IN ('under_200_views', 'views_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_zero', 'hate_opening_app', 'stall_diagnosis')),
+	CONSTRAINT "experiments_locked_shape_chk" CHECK("experiments"."locked_shape" IS NULL OR "experiments"."locked_shape" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')),
+	CONSTRAINT "experiments_posts_counted_chk" CHECK("experiments"."posts_counted" >= 0 AND "experiments"."posts_counted" <= "experiments"."target_posts"),
 	CONSTRAINT "experiments_target_posts_chk" CHECK("experiments"."target_posts" >= 1)
 );
 --> statement-breakpoint
@@ -116,7 +118,8 @@ CREATE TABLE `hook_candidates` (
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`post_id`) REFERENCES `posts`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "hook_candidates_slot_chk" CHECK("hook_candidates"."slot" BETWEEN 1 AND 5)
+	CONSTRAINT "hook_candidates_slot_chk" CHECK("hook_candidates"."slot" BETWEEN 1 AND 5),
+	CONSTRAINT "hook_candidates_archetype_chk" CHECK("hook_candidates"."archetype" IS NULL OR "hook_candidates"."archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result'))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `hook_candidates_post_slot_uidx` ON `hook_candidates` (`post_id`,`slot`);--> statement-breakpoint
@@ -229,8 +232,11 @@ CREATE TABLE `posts` (
 	FOREIGN KEY (`parent_post_id`) REFERENCES `posts`(`id`) ON UPDATE no action ON DELETE set null,
 	CONSTRAINT "posts_status_chk" CHECK("posts"."status" IN ('scratch_24h', 'spaced_queue', 'published', 'archived')),
 	CONSTRAINT "posts_kind_chk" CHECK("posts"."kind" IN ('original', 'quote', 'v2', 'self_quote', 'intro', 'lets_connect')),
+	CONSTRAINT "posts_shape_chk" CHECK("posts"."shape" IS NULL OR "posts"."shape" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')),
+	CONSTRAINT "posts_hook_archetype_chk" CHECK("posts"."hook_archetype" IS NULL OR "posts"."hook_archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')),
 	CONSTRAINT "posts_sf_grade_chk" CHECK("posts"."sf_grade" IS NULL OR "posts"."sf_grade" IN ('S', 'F')),
 	CONSTRAINT "posts_spaced_queue_gate_chk" CHECK("posts"."status" != 'spaced_queue' OR "posts"."gate_passed" = 1),
+	CONSTRAINT "posts_quote_no_audition_chk" CHECK("posts"."kind" NOT IN ('quote', 'self_quote') OR "posts"."audition_ends_at" IS NULL),
 	CONSTRAINT "posts_batch_number_chk" CHECK("posts"."batch_number" IS NULL OR "posts"."batch_number" >= 1)
 );
 --> statement-breakpoint

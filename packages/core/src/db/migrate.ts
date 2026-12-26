@@ -40,6 +40,15 @@ export function resolveMigrationsFolder(customFolder?: string): string {
 }
 
 /**
+ * Runs a synchronous SQLite write transaction using `BEGIN IMMEDIATE` so concurrent
+ * multi-process WAL writers honor `busy_timeout` instead of failing immediately with `SQLITE_BUSY`
+ * when upgrading a deferred read snapshot to a write lock.
+ */
+export function writeTransaction<T>(db: XguruDb, fn: (tx: XguruTransaction) => T): T {
+  return db.transaction(fn, { behavior: "immediate" });
+}
+
+/**
  * Applies all pending Drizzle SQL migrations cleanly and idempotently.
  */
 export function runMigrations(db: XguruDb, options: MigrateOptions = {}): string {

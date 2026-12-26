@@ -3,10 +3,20 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "browser": "./dist/browser.js",
       "import": "./dist/index.js"
+    },
+    "./svg": {
+      "types": "./dist/svg.d.ts",
+      "import": "./dist/svg.js"
+    },
+    "./png": {
+      "types": "./dist/png.d.ts",
+      "import": "./dist/png.js"
     }
   },
   "scripts": {
@@ -17,9 +27,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@x-guru/core": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "tsup": "^9.0.0",
     "typescript": "^7.1.2"
   }

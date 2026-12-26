@@ -20,6 +20,8 @@ export type XguruRepositories = ReturnType<typeof createRepositories>;
 export {
   DAILY_REPLY_CAP,
   DAILY_REPLY_WARNING_THRESHOLD,
+  REPLY_CAP_HARD_LIMIT,
+  REPLY_CAP_WARNING,
   createEngagementRepository,
   type LogReplyInput,
   type LogReplyResult,

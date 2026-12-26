@@ -77,12 +77,24 @@ function waitForCleanExit(child: LockChild, readStderr: () => string): Promise<n
   });
 }
 
+function terminateChild(child: LockChild): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolveStop) => {
+    child.once("exit", () => {
+      resolveStop();
+    });
+    child.kill("SIGKILL");
+  });
+}
+
 async function spawnWalLockHolder(
   dbPath: string,
   postId: string,
   sequenceNumber: number,
   holdMs: number,
-): Promise<{ waitForExit: () => Promise<number | null> }> {
+): Promise<{ waitForExit: () => Promise<number | null>; terminate: () => Promise<void> }> {
   const packageRoot = resolve(import.meta.dirname, "..", "..");
   const child = spawn(
     process.execPath,
@@ -103,8 +115,17 @@ async function spawnWalLockHolder(
     stderr += chunk.toString("utf8");
   });
 
-  await waitForLockedSignal(child, () => stderr);
-  return { waitForExit: () => waitForCleanExit(child, () => stderr) };
+  try {
+    await waitForLockedSignal(child, () => stderr);
+  } catch (error) {
+    await terminateChild(child);
+    throw error;
+  }
+
+  return {
+    waitForExit: () => waitForCleanExit(child, () => stderr),
+    terminate: () => terminateChild(child),
+  };
 }
 
 describe("SQLite WAL client setup", () => {
@@ -180,16 +201,22 @@ describe("SQLite WAL multi-process write-lock contention (publishPost)", () => {
       const postB = writer.repos.posts.createScratchPost({ body: "Parent process post" });
       const lockHolder = await spawnWalLockHolder(writer.dbPath, postA.id, 1, 250);
 
-      expect(reader.repos.posts.listPosts()).toHaveLength(2);
+      try {
+        expect(reader.repos.posts.listPosts()).toHaveLength(2);
 
-      const startedAt = Date.now();
-      const publishedB = writer.repos.posts.publishPost(postB.id);
-      const elapsedMs = Date.now() - startedAt;
+        const startedAt = Date.now();
+        const publishedB = writer.repos.posts.publishPost(postB.id);
+        const elapsedMs = Date.now() - startedAt;
 
-      expect(await lockHolder.waitForExit()).toBe(0);
-      expect(elapsedMs).toBeGreaterThanOrEqual(150);
-      expect(publishedB.sequenceNumber).toBe(2);
-      expect(reader.repos.posts.listBatchPosts(1).map((row) => row.sequenceNumber)).toEqual([1, 2]);
+        expect(await lockHolder.waitForExit()).toBe(0);
+        expect(elapsedMs).toBeGreaterThanOrEqual(150);
+        expect(publishedB.sequenceNumber).toBe(2);
+        expect(reader.repos.posts.listBatchPosts(1).map((row) => row.sequenceNumber)).toEqual([
+          1, 2,
+        ]);
+      } finally {
+        await lockHolder.terminate();
+      }
     } finally {
       writer.close();
       reader.close();
@@ -207,20 +234,24 @@ describe("SQLite WAL multi-process write-lock contention (handle.transaction)", 
       const post = writer.repos.posts.createScratchPost({ body: "Child lock post" });
       const lockHolder = await spawnWalLockHolder(writer.dbPath, post.id, 1, 150);
 
-      const startedAt = Date.now();
-      const priorCount = writer.transaction((tx) => {
-        const existing = tx.select().from(topicPillars).all();
-        tx.insert(topicPillars)
-          .values({ id: "p-wal-lock", slot: 1, label: "WAL Safe", category: "arguing" })
-          .run();
-        return existing.length;
-      });
-      const elapsedMs = Date.now() - startedAt;
+      try {
+        const startedAt = Date.now();
+        const priorCount = writer.transaction((tx) => {
+          const existing = tx.select().from(topicPillars).all();
+          tx.insert(topicPillars)
+            .values({ id: "p-wal-lock", slot: 1, label: "WAL Safe", category: "arguing" })
+            .run();
+          return existing.length;
+        });
+        const elapsedMs = Date.now() - startedAt;
 
-      expect(await lockHolder.waitForExit()).toBe(0);
-      expect(elapsedMs).toBeGreaterThanOrEqual(100);
-      expect(priorCount).toBe(0);
-      expect(reader.repos.profile.listTopicPillars()).toHaveLength(1);
+        expect(await lockHolder.waitForExit()).toBe(0);
+        expect(elapsedMs).toBeGreaterThanOrEqual(100);
+        expect(priorCount).toBe(0);
+        expect(reader.repos.profile.listTopicPillars()).toHaveLength(1);
+      } finally {
+        await lockHolder.terminate();
+      }
     } finally {
       writer.close();
       reader.close();

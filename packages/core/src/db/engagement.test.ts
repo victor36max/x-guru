@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  DAILY_REPLY_CAP,
+  DAILY_REPLY_WARNING_THRESHOLD,
   DbConstraintError,
   EntityNotFoundError,
+  REPLY_CAP_HARD_LIMIT,
+  REPLY_CAP_WARNING,
   addHoursIso,
   extractUtcDate,
   normalizeHandle,
@@ -103,7 +107,9 @@ describe("critic triage mute exclusions", () => {
 });
 
 describe("reply_log 65/80 daily cap", () => {
-  it("transitions daily reply cap from ok to warning (65) and cap_reached (80) while ignoring mute entries", () => {
+  it("transitions daily reply cap from ok to amber (65) and friction (80) while ignoring mute entries", () => {
+    expect(DAILY_REPLY_WARNING_THRESHOLD).toBe(REPLY_CAP_WARNING);
+    expect(DAILY_REPLY_CAP).toBe(REPLY_CAP_HARD_LIMIT);
     const { repos } = harness.createTestDb();
     const date = "2026-12-27";
 
@@ -132,7 +138,7 @@ describe("reply_log 65/80 daily cap", () => {
         criticTriageBucket: "funny",
         replyDate: date,
       }).capStatus,
-    ).toBe("warning");
+    ).toBe("amber");
 
     for (let index = 66; index <= 80; index += 1) {
       repos.engagement.logReply({
@@ -144,7 +150,7 @@ describe("reply_log 65/80 daily cap", () => {
     expect(repos.engagement.getDailyReplyCount(date)).toEqual({
       replyDate: date,
       count: 80,
-      capStatus: "cap_reached",
+      capStatus: "friction",
     });
   });
 });

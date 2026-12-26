@@ -1,14 +1,19 @@
 import { and, count, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  REPLY_CAP_HARD_LIMIT,
+  REPLY_CAP_WARNING,
+  type ReplyCapStatus,
+  evaluateReplyCap,
+} from "../../rules/writing/replies-cap.js";
 import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import { type AudienceCrmRow, type ReplyLogRow, audienceCrm, replyLog } from "../schema.js";
 import type { CriticTriageBucket, ReplyScaffoldId } from "../types.js";
 import { requireEntity, requireRow } from "./errors.js";
 import { extractUtcDate, newId, normalizeHandle, nowIso, todayUtcDate } from "./utils.js";
 
-export const DAILY_REPLY_WARNING_THRESHOLD = 65;
-export const DAILY_REPLY_CAP = 80;
-
-export type ReplyCapStatus = "ok" | "warning" | "cap_reached";
+export { REPLY_CAP_HARD_LIMIT, REPLY_CAP_WARNING, type ReplyCapStatus };
+export const DAILY_REPLY_WARNING_THRESHOLD = REPLY_CAP_WARNING;
+export const DAILY_REPLY_CAP = REPLY_CAP_HARD_LIMIT;
 
 export interface LogReplyInput {
   targetHandle: string;
@@ -43,13 +48,7 @@ export interface UpsertCrmContactInput {
 }
 
 function resolveCapStatus(dailyCount: number): ReplyCapStatus {
-  if (dailyCount >= DAILY_REPLY_CAP) {
-    return "cap_reached";
-  }
-  if (dailyCount >= DAILY_REPLY_WARNING_THRESHOLD) {
-    return "warning";
-  }
-  return "ok";
+  return evaluateReplyCap(dailyCount).status;
 }
 
 function upsertCrmInteraction(

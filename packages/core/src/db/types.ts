@@ -1,11 +1,15 @@
 import type { ExperimentStatus } from "../rules/analytics/experiments.js";
+import type { CandidateShapeId } from "../rules/analytics/formats.js";
+import type { HealthCheckStepId } from "../rules/analytics/health-and-funnel.js";
 import type { RepairRowKey } from "../rules/analytics/repair.js";
 import type { HookArchetypeId } from "../rules/writing/hooks-catalog.js";
 import type { ReplyScaffoldId } from "../rules/writing/replies-lint.js";
 import type { TopicPillarCategory } from "../rules/writing/topics.js";
 
 export type {
+  CandidateShapeId,
   ExperimentStatus,
+  HealthCheckStepId,
   HookArchetypeId,
   RepairRowKey,
   ReplyScaffoldId,
@@ -51,10 +55,10 @@ export const POST_SHAPES = [
   "table",
   "wrong_instruction",
   "price_breakdown",
-  "letter",
+  "letter_to_someone",
   "quadrant_chart",
   "other",
-] as const;
+] as const satisfies readonly (CandidateShapeId | "quadrant_chart" | "other")[];
 export type PostShape = (typeof POST_SHAPES)[number];
 
 export const HOOK_ARCHETYPE_IDS = [
@@ -129,10 +133,10 @@ export const HEALTH_AUDIT_STEPS = [
   "status",
   "reach",
   "engagement",
-  "profile",
+  "profile_visits",
   "follows",
   "healthy",
-] as const;
+] as const satisfies readonly (HealthCheckStepId | "healthy")[];
 export type HealthAuditStep = (typeof HEALTH_AUDIT_STEPS)[number];
 
 export const CREATOR_STUDIO_APPLICATION_STATUSES = [

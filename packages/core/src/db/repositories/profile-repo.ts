@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import {
   type AccountProfileRow,
@@ -182,20 +182,10 @@ function replaceTopicPillarRow(
 
   return writeTransaction(db, (tx) => {
     const timestamp = nowIso();
-    const currentActive = tx
-      .select()
-      .from(topicPillars)
-      .where(eq(topicPillars.isActive, true))
-      .all();
-
-    for (const existing of currentActive) {
-      if (existing.slot === slot) {
-        tx.update(topicPillars)
-          .set({ isActive: false, updatedAt: timestamp })
-          .where(eq(topicPillars.id, existing.id))
-          .run();
-      }
-    }
+    tx.update(topicPillars)
+      .set({ isActive: false, updatedAt: timestamp })
+      .where(and(eq(topicPillars.isActive, true), eq(topicPillars.slot, slot)))
+      .run();
 
     return requireRow(
       tx

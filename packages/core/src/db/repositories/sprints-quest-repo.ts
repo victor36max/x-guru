@@ -112,38 +112,13 @@ function addTomorrowLineRow(db: XguruDb, sprintDate: string, line: string): Dail
   }
 
   return writeTransaction(db, (tx) => {
-    const existing = tx
-      .select()
-      .from(dailySprints)
-      .where(eq(dailySprints.sprintDate, sprintDate))
-      .get();
-    const timestamp = nowIso();
-
-    if (existing === undefined) {
-      return requireRow(
-        tx
-          .insert(dailySprints)
-          .values({
-            id: newId(),
-            sprintDate,
-            slotsJson: { ...DEFAULT_SPRINT_SLOTS },
-            tomorrowThreeLinesJson: [trimmed],
-            createdAt: timestamp,
-            updatedAt: timestamp,
-          })
-          .returning()
-          .get(),
-        "SPRINT_CREATE_FAILED",
-        "Failed to create daily sprint.",
-      );
-    }
-
+    const existing = getOrCreateDailySprintRow(tx, sprintDate);
     return requireEntity(
       tx
         .update(dailySprints)
         .set({
           tomorrowThreeLinesJson: [...existing.tomorrowThreeLinesJson, trimmed],
-          updatedAt: timestamp,
+          updatedAt: nowIso(),
         })
         .where(eq(dailySprints.id, existing.id))
         .returning()

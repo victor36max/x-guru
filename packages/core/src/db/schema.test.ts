@@ -24,6 +24,7 @@ import { createTestDbHarness } from "./test-harness.js";
 import {
   EXPERIMENT_REPAIR_KEYS,
   EXPERIMENT_STATUSES,
+  HEALTH_AUDIT_STEPS,
   HOOK_ARCHETYPE_IDS,
   POST_SHAPES,
   REPLY_SCAFFOLD_IDS,
@@ -95,6 +96,9 @@ describe("SQLite CHECK constraints on posts and hook_candidates", () => {
       sqlite.prepare("INSERT INTO posts (id, shape) VALUES ('bad-shape', 'invalid')").run(),
     ).toThrow(/CHECK constraint failed/u);
     expect(() =>
+      sqlite.prepare("INSERT INTO posts (id, shape) VALUES ('old-letter', 'letter')").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
       sqlite.prepare("INSERT INTO posts (id, hook_archetype) VALUES ('bad-hook', 'slop')").run(),
     ).toThrow(/CHECK constraint failed/u);
     expect(() =>
@@ -123,7 +127,7 @@ describe("SQLite CHECK constraints on experiments", () => {
     for (const repairRowKey of EXPERIMENT_REPAIR_KEYS) {
       sqlite
         .prepare(
-          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES (?, 'completed', ?, 'h', 'v', 'quadrant_chart')",
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES (?, 'completed', ?, 'h', 'v', 'letter_to_someone')",
         )
         .run(`exp-${repairRowKey}`, repairRowKey);
     }
@@ -153,7 +157,7 @@ describe("SQLite CHECK constraints on experiments", () => {
     expect(() =>
       sqlite
         .prepare(
-          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES ('bad-s', 'completed', 'under_200_views', 'h', 'v', 'bad')",
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES ('bad-s', 'completed', 'under_200_views', 'h', 'v', 'letter')",
         )
         .run(),
     ).toThrow(/CHECK constraint failed/u);
@@ -161,6 +165,28 @@ describe("SQLite CHECK constraints on experiments", () => {
       sqlite
         .prepare(
           "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, posts_counted, target_posts) VALUES ('over', 'completed', 'under_200_views', 'h', 'v', 11, 10)",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
+  });
+});
+
+describe("SQLite CHECK constraints on health_audits", () => {
+  it("accepts every canonical HealthAuditStep (including profile_visits) and rejects legacy profile", () => {
+    const { sqlite } = harness.createTestDb();
+
+    for (const step of HEALTH_AUDIT_STEPS) {
+      sqlite
+        .prepare(
+          "INSERT INTO health_audits (id, audit_date, first_failing_step, shadowban_steps_json, creator_studio_json) VALUES (?, '2026-12-26', ?, '{}', '{}')",
+        )
+        .run(`ha-${step}`, step);
+    }
+
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO health_audits (id, audit_date, first_failing_step, shadowban_steps_json, creator_studio_json) VALUES ('bad-step', '2026-12-26', 'profile', '{}', '{}')",
         )
         .run(),
     ).toThrow(/CHECK constraint failed/u);

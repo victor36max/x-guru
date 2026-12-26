@@ -60,7 +60,7 @@ export const experiments = sqliteTable(
     ),
     check(
       "experiments_locked_shape_chk",
-      sql`${table.lockedShape} IS NULL OR ${table.lockedShape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')`,
+      sql`${table.lockedShape} IS NULL OR ${table.lockedShape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')`,
     ),
     check(
       "experiments_posts_counted_chk",
@@ -120,7 +120,7 @@ export const healthAudits = sqliteTable(
     ),
     check(
       "health_audits_first_failing_step_chk",
-      sql`${table.firstFailingStep} IN ('status', 'reach', 'engagement', 'profile', 'follows', 'healthy')`,
+      sql`${table.firstFailingStep} IN ('status', 'reach', 'engagement', 'profile_visits', 'follows', 'healthy')`,
     ),
     index("health_audits_date_idx").on(table.auditDate),
   ],

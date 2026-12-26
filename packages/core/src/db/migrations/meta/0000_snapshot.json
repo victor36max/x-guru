@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0e71f64f-97d0-4a1c-a3e7-10b2a8289725",
+  "id": "1b6adeaf-9db4-435b-8178-42e203b7699a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account_profile": {
@@ -572,7 +572,7 @@
         },
         "experiments_locked_shape_chk": {
           "name": "experiments_locked_shape_chk",
-          "value": "\"experiments\".\"locked_shape\" IS NULL OR \"experiments\".\"locked_shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')"
+          "value": "\"experiments\".\"locked_shape\" IS NULL OR \"experiments\".\"locked_shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')"
         },
         "experiments_posts_counted_chk": {
           "name": "experiments_posts_counted_chk",
@@ -738,7 +738,7 @@
         },
         "health_audits_first_failing_step_chk": {
           "name": "health_audits_first_failing_step_chk",
-          "value": "\"health_audits\".\"first_failing_step\" IN ('status', 'reach', 'engagement', 'profile', 'follows', 'healthy')"
+          "value": "\"health_audits\".\"first_failing_step\" IN ('status', 'reach', 'engagement', 'profile_visits', 'follows', 'healthy')"
         }
       }
     },
@@ -1693,7 +1693,7 @@
         },
         "posts_shape_chk": {
           "name": "posts_shape_chk",
-          "value": "\"posts\".\"shape\" IS NULL OR \"posts\".\"shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')"
+          "value": "\"posts\".\"shape\" IS NULL OR \"posts\".\"shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')"
         },
         "posts_hook_archetype_chk": {
           "name": "posts_hook_archetype_chk",

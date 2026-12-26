@@ -99,7 +99,7 @@ export const posts = sqliteTable(
     ),
     check(
       "posts_shape_chk",
-      sql`${table.shape} IS NULL OR ${table.shape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')`,
+      sql`${table.shape} IS NULL OR ${table.shape} IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')`,
     ),
     check(
       "posts_hook_archetype_chk",

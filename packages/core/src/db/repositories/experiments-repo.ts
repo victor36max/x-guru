@@ -1,12 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 import { type XguruDb, writeTransaction } from "../migrate.js";
 import { type ExperimentRow, experiments } from "../schema.js";
-import type { ExperimentTopicTest, PostShape, RepairRowKey } from "../types.js";
+import type { ExperimentRepairKey, ExperimentTopicTest, PostShape } from "../types.js";
 import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
 import { newId, nowIso } from "./utils.js";
 
 export interface StartExperimentInput {
-  repairRowKey: RepairRowKey;
+  repairRowKey: ExperimentRepairKey;
   hypothesis: string;
   variableChanged: string;
   lockedShape?: PostShape | null;
@@ -20,7 +20,7 @@ function startExperimentRow(db: XguruDb, input: StartExperimentInput): Experimen
     if (active !== undefined) {
       throw new DbConstraintError(
         "ACTIVE_EXPERIMENT_EXISTS",
-        `An active 1-variable experiment already exists (${active.id}). Complete or abandon it before starting another.`,
+        `An active 1-variable experiment already exists (${active.id}). Complete or abort it before starting another.`,
       );
     }
 
@@ -109,19 +109,33 @@ function updateExperimentTopicTestRows(
 function finalizeExperimentRow(
   db: XguruDb,
   experimentId: string,
-  status: "completed" | "abandoned",
+  status: "completed" | "aborted",
   afterMedian?: number | null,
 ): ExperimentRow {
-  const timestamp = nowIso();
-  const patch =
-    status === "completed"
-      ? { status, afterMedian: afterMedian ?? null, completedAt: timestamp, updatedAt: timestamp }
-      : { status, completedAt: timestamp, updatedAt: timestamp };
-  return requireEntity(
-    db.update(experiments).set(patch).where(eq(experiments.id, experimentId)).returning().get(),
-    "experiment",
-    experimentId,
-  );
+  return writeTransaction(db, (tx) => {
+    const existing = requireEntity(
+      tx.select().from(experiments).where(eq(experiments.id, experimentId)).get(),
+      "experiment",
+      experimentId,
+    );
+    if (existing.status !== "active") {
+      throw new DbConstraintError(
+        "EXPERIMENT_NOT_ACTIVE",
+        `Experiment ${experimentId} is ${existing.status}, not active.`,
+      );
+    }
+
+    const timestamp = nowIso();
+    const patch =
+      status === "completed"
+        ? { status, afterMedian: afterMedian ?? null, completedAt: timestamp, updatedAt: timestamp }
+        : { status, completedAt: timestamp, updatedAt: timestamp };
+    return requireEntity(
+      tx.update(experiments).set(patch).where(eq(experiments.id, experimentId)).returning().get(),
+      "experiment",
+      experimentId,
+    );
+  });
 }
 
 export function createExperimentsRepository(db: XguruDb) {
@@ -135,8 +149,7 @@ export function createExperimentsRepository(db: XguruDb) {
       updateExperimentTopicTestRows(db, experimentId, topicTests),
     completeExperiment: (experimentId: string, afterMedian: number | null) =>
       finalizeExperimentRow(db, experimentId, "completed", afterMedian),
-    abandonExperiment: (experimentId: string) =>
-      finalizeExperimentRow(db, experimentId, "abandoned"),
+    abortExperiment: (experimentId: string) => finalizeExperimentRow(db, experimentId, "aborted"),
     listExperiments: () => db.select().from(experiments).orderBy(desc(experiments.startedAt)).all(),
   };
 }

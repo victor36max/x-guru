@@ -76,8 +76,8 @@ CREATE TABLE `experiments` (
 	`completed_at` text,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
-	CONSTRAINT "experiments_status_chk" CHECK("experiments"."status" IN ('active', 'completed', 'abandoned')),
-	CONSTRAINT "experiments_repair_row_key_chk" CHECK("experiments"."repair_row_key" IN ('under_200_views', 'views_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_zero', 'hate_opening_app', 'stall_diagnosis')),
+	CONSTRAINT "experiments_status_chk" CHECK("experiments"."status" IN ('active', 'completed', 'aborted')),
+	CONSTRAINT "experiments_repair_row_key_chk" CHECK("experiments"."repair_row_key" IN ('under_200_views', 'views_fine_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_near_zero', 'hate_opening_app', 'stall_diagnosis')),
 	CONSTRAINT "experiments_locked_shape_chk" CHECK("experiments"."locked_shape" IS NULL OR "experiments"."locked_shape" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')),
 	CONSTRAINT "experiments_posts_counted_chk" CHECK("experiments"."posts_counted" >= 0 AND "experiments"."posts_counted" <= "experiments"."target_posts"),
 	CONSTRAINT "experiments_target_posts_chk" CHECK("experiments"."target_posts" >= 1)

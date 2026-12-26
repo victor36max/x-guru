@@ -10,12 +10,12 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type {
   CreatorStudioState,
+  ExperimentRepairKey,
   ExperimentStatus,
   ExperimentTopicTest,
   HealthAuditStep,
   PlanTier,
   PostShape,
-  RepairRowKey,
   ShadowbanAuditState,
   XApiTrigger,
 } from "../types.js";
@@ -31,7 +31,7 @@ export const experiments = sqliteTable(
   {
     id: text("id").primaryKey(),
     status: text("status").$type<ExperimentStatus>().notNull().default("active"),
-    repairRowKey: text("repair_row_key").$type<RepairRowKey>().notNull(),
+    repairRowKey: text("repair_row_key").$type<ExperimentRepairKey>().notNull(),
     hypothesis: text("hypothesis").notNull(),
     variableChanged: text("variable_changed").notNull(),
     lockedShape: text("locked_shape").$type<PostShape | null>(),
@@ -53,10 +53,10 @@ export const experiments = sqliteTable(
     updatedAt: text("updated_at").notNull().default(nowUtcSql),
   },
   (table) => [
-    check("experiments_status_chk", sql`${table.status} IN ('active', 'completed', 'abandoned')`),
+    check("experiments_status_chk", sql`${table.status} IN ('active', 'completed', 'aborted')`),
     check(
       "experiments_repair_row_key_chk",
-      sql`${table.repairRowKey} IN ('under_200_views', 'views_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_zero', 'hate_opening_app', 'stall_diagnosis')`,
+      sql`${table.repairRowKey} IN ('under_200_views', 'views_fine_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_near_zero', 'hate_opening_app', 'stall_diagnosis')`,
     ),
     check(
       "experiments_locked_shape_chk",

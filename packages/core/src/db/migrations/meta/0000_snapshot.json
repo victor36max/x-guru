@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "752ab166-755f-4c67-ac05-99ae2ae70962",
+  "id": "dd105465-18a0-408c-bbca-b53dff2cbbb0",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account_profile": {
@@ -564,11 +564,11 @@
       "checkConstraints": {
         "experiments_status_chk": {
           "name": "experiments_status_chk",
-          "value": "\"experiments\".\"status\" IN ('active', 'completed', 'abandoned')"
+          "value": "\"experiments\".\"status\" IN ('active', 'completed', 'aborted')"
         },
         "experiments_repair_row_key_chk": {
           "name": "experiments_repair_row_key_chk",
-          "value": "\"experiments\".\"repair_row_key\" IN ('under_200_views', 'views_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_zero', 'hate_opening_app', 'stall_diagnosis')"
+          "value": "\"experiments\".\"repair_row_key\" IN ('under_200_views', 'views_fine_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_near_zero', 'hate_opening_app', 'stall_diagnosis')"
         },
         "experiments_locked_shape_chk": {
           "name": "experiments_locked_shape_chk",

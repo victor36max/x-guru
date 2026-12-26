@@ -1,3 +1,8 @@
+import type { ExperimentStatus } from "../rules/analytics/experiments.js";
+import type { RepairRowKey } from "../rules/analytics/repair.js";
+
+export type { ExperimentStatus, RepairRowKey };
+
 export const PLAN_TIERS = ["free", "premium", "premium_plus"] as const;
 export type PlanTier = (typeof PLAN_TIERS)[number];
 
@@ -83,21 +88,25 @@ export type QuestPhase = (typeof QUEST_PHASES)[number];
 export const QUEST_DAY_STATUSES = ["pending", "in_progress", "completed", "skipped"] as const;
 export type QuestDayStatus = (typeof QUEST_DAY_STATUSES)[number];
 
-export const EXPERIMENT_STATUSES = ["active", "completed", "abandoned"] as const;
-export type ExperimentStatus = (typeof EXPERIMENT_STATUSES)[number];
+export const EXPERIMENT_STATUSES = [
+  "active",
+  "completed",
+  "aborted",
+] as const satisfies readonly ExperimentStatus[];
 
 export const REPAIR_ROW_KEYS = [
   "under_200_views",
-  "views_no_follows",
+  "views_fine_no_follows",
   "saved_low_views",
   "likes_no_replies",
   "same_ten_people",
   "one_hit_then_nothing",
-  "sudden_drop_zero",
+  "sudden_drop_near_zero",
   "hate_opening_app",
-  "stall_diagnosis",
-] as const;
-export type RepairRowKey = (typeof REPAIR_ROW_KEYS)[number];
+] as const satisfies readonly RepairRowKey[];
+
+export const EXPERIMENT_REPAIR_KEYS = [...REPAIR_ROW_KEYS, "stall_diagnosis"] as const;
+export type ExperimentRepairKey = (typeof EXPERIMENT_REPAIR_KEYS)[number];
 
 export const HEALTH_AUDIT_STEPS = [
   "status",

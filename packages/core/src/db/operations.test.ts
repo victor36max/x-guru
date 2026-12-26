@@ -86,8 +86,8 @@ describe("experiments single active lock and target_posts bound", () => {
   });
 });
 
-describe("experiments abandon and not-found paths", () => {
-  it("handles abandon and EntityNotFoundError on missing experiment IDs", () => {
+describe("experiments abort and not-found paths", () => {
+  it("handles abort, prevents re-finalizing terminal experiments, and throws EntityNotFoundError", () => {
     const { repos } = harness.createTestDb();
     expect(() => repos.operations.recordExperimentPost("missing", "p2")).toThrow(
       EntityNotFoundError,
@@ -99,11 +99,13 @@ describe("experiments abandon and not-found paths", () => {
 
     const exp = repos.operations.startExperiment({
       repairRowKey: "stall_diagnosis",
-      hypothesis: "Test abandon path",
+      hypothesis: "Test abort path",
       variableChanged: "topic",
     });
     expect(exp.targetPosts).toBe(10);
-    expect(repos.operations.abandonExperiment(exp.id).status).toBe("abandoned");
+    expect(repos.operations.abortExperiment(exp.id).status).toBe("aborted");
+    expect(() => repos.operations.completeExperiment(exp.id, 100)).toThrow(DbConstraintError);
+    expect(() => repos.operations.abortExperiment(exp.id)).toThrow(DbConstraintError);
   });
 });
 

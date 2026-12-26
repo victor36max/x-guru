@@ -21,7 +21,12 @@ import {
   xApiLedger,
 } from "./schema.js";
 import { createTestDbHarness } from "./test-harness.js";
-import { HOOK_ARCHETYPES, POST_SHAPES, REPAIR_ROW_KEYS } from "./types.js";
+import {
+  EXPERIMENT_REPAIR_KEYS,
+  EXPERIMENT_STATUSES,
+  HOOK_ARCHETYPES,
+  POST_SHAPES,
+} from "./types.js";
 
 const harness = createTestDbHarness("xguru-schema-");
 
@@ -102,10 +107,10 @@ describe("SQLite CHECK constraints on posts and hook_candidates", () => {
 });
 
 describe("SQLite CHECK constraints on experiments", () => {
-  it("enforces repair_row_key, locked_shape, and posts_counted <= target_posts", () => {
+  it("enforces status, repair_row_key, locked_shape, and posts_counted <= target_posts", () => {
     const { sqlite } = harness.createTestDb();
 
-    for (const repairRowKey of REPAIR_ROW_KEYS) {
+    for (const repairRowKey of EXPERIMENT_REPAIR_KEYS) {
       sqlite
         .prepare(
           "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed, locked_shape) VALUES (?, 'completed', ?, 'h', 'v', 'quadrant_chart')",
@@ -113,6 +118,21 @@ describe("SQLite CHECK constraints on experiments", () => {
         .run(`exp-${repairRowKey}`, repairRowKey);
     }
 
+    for (const status of EXPERIMENT_STATUSES) {
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed) VALUES (?, ?, 'views_fine_no_follows', 'h', 'v')",
+        )
+        .run(`exp-status-${status}`, status);
+    }
+
+    expect(() =>
+      sqlite
+        .prepare(
+          "INSERT INTO experiments (id, status, repair_row_key, hypothesis, variable_changed) VALUES ('bad-status', 'abandoned', 'under_200_views', 'h', 'v')",
+        )
+        .run(),
+    ).toThrow(/CHECK constraint failed/u);
     expect(() =>
       sqlite
         .prepare(

@@ -6,6 +6,13 @@ import {
   PasswordInputToggle,
 } from "@ui-sdk/react/password-input";
 import {
+  Progress,
+  ProgressIndicator,
+  ProgressLabel,
+  ProgressTrack,
+  ProgressValue,
+} from "@ui-sdk/react/progress";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -164,6 +171,60 @@ export function PasswordField({
         <FieldDescription className={FIELD_DESC_PORCELAIN}>{description}</FieldDescription>
       )}
     </Field>
+  );
+}
+
+export interface ProgressBarFieldProps {
+  readonly label: string;
+  readonly value: number;
+  readonly max: number;
+  readonly valueText: string;
+  readonly tone?: "cobalt" | "green" | "amber" | "scarlet";
+  readonly surface?: "porcelain" | "enamel";
+}
+
+const PROGRESS_TONES = {
+  cobalt: "bg-[#1e5bff]",
+  green: "bg-[#22b14c]",
+  amber: "bg-[#ffc20e]",
+  scarlet: "bg-[#e21d2d]",
+} as const;
+
+export function ProgressBarField({
+  label,
+  value,
+  max,
+  valueText,
+  tone = "cobalt",
+  surface = "porcelain",
+}: ProgressBarFieldProps) {
+  const safeMax = Math.max(1, max);
+  const clamped = Math.max(0, Math.min(safeMax, value));
+  const labelClass =
+    surface === "enamel"
+      ? "text-[12px] font-semibold text-[#dbe4f5]"
+      : "text-[12px] font-semibold text-[#0f172a]";
+  const valClass =
+    surface === "enamel"
+      ? "tnum text-[12px] font-bold text-[#f8fafc]"
+      : "tnum text-[12px] font-bold text-[#0f172a]";
+  const trackClass =
+    surface === "enamel"
+      ? "h-2 w-full overflow-hidden rounded-full bg-[#080e24] border border-[#24345e]"
+      : "h-2 w-full overflow-hidden rounded-full bg-[#e2e8f0]";
+
+  return (
+    <Progress className="space-y-1.5" max={safeMax} value={clamped}>
+      <div className="flex items-center justify-between gap-2">
+        <ProgressLabel className={labelClass}>{label}</ProgressLabel>
+        <ProgressValue className={valClass}>{valueText}</ProgressValue>
+      </div>
+      <ProgressTrack className={trackClass}>
+        <ProgressIndicator
+          className={`h-full rounded-full transition-[width] duration-150 ${PROGRESS_TONES[tone]}`}
+        />
+      </ProgressTrack>
+    </Progress>
   );
 }
 

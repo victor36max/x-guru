@@ -33,13 +33,22 @@ export const queryKeys = {
   liveSnapshot: ["events", "snapshot"] as const,
   starters: ["studio", "starters"] as const,
   stories: ["vault", "stories"] as const,
+  interviews: ["vault", "interviews"] as const,
+  intros: ["vault", "intros"] as const,
+  postsPublished: ["posts", "published"] as const,
+  resurrection: ["posts", "resurrection"] as const,
+  matrix: ["lab", "matrix"] as const,
+  batches: ["lab", "batches"] as const,
+  repairRows: ["lab", "repair"] as const,
+  experiments: ["lab", "experiments"] as const,
   healthHistory: ["lab", "health"] as const,
   radarReplies: ["radar", "replies"] as const,
   radarCrm: ["radar", "crm"] as const,
   radarTriage: ["radar", "triage"] as const,
   publishedPosts: ["posts", "published"] as const,
   posts: ["posts"] as const,
-  intros: ["vault", "intros"] as const,
+  conversions: ["lab", "conversions"] as const,
+  crm: ["radar", "crm"] as const,
 };
 
 export class ApiRequestError extends Error {
@@ -282,3 +291,5 @@ export function saveHealthAudit(
 export function fetchHealthHistory(): Promise<HealthHistoryResponseDto> {
   return requestJson("/api/lab/health", isHealthHistoryRes);
 }
+
+export * from "./api-vault-lab";

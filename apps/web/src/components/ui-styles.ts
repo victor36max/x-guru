@@ -54,3 +54,9 @@ export const PORCELAIN_TAB_CLASS =
 
 export const PORCELAIN_SEGMENT_CLASS =
   "cursor-pointer rounded-[4px] border border-transparent px-2.5 py-1.5 text-[12px] font-semibold text-[#334155] transition-colors duration-150 hover:text-[#0f172a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff] data-checked:border-[#1e5bff] data-checked:bg-[#1e5bff] data-checked:text-white";
+
+export const TAB_LIST_ENAMEL =
+  "flex flex-wrap gap-1.5 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5";
+
+export const TAB_ITEM_ENAMEL =
+  "cursor-pointer rounded-[4px] border border-transparent px-3.5 py-2 text-[13px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#24345e] hover:bg-[#111b3e] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";

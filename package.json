@@ -2,25 +2,38 @@
   "name": "x-guru",
   "version": "0.0.1",
   "private": true,
-  "type": "module",
-  "packageManager": "bun@1.4.5",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "dev:server": "bun --filter @x-guru/server dev",
+    "dev:web": "bun --filter @x-guru/web dev",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "turbo run build --filter='./packages/*' --filter=@x-guru/server && oxlint --type-aware --deny-warnings",
+    "test": "turbo run test",
+    "test:coverage": "turbo run test:coverage",
+    "test:e2e": "playwright test",
+    "typecheck": "turbo run typecheck && tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "bun@1.4.5",
   "trustedDependencies": [
     "electron",
     "esbuild"
-  ],
-  "scripts": {
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
-    "dev": "turbo run dev",
-    "dev:server": "bun --filter @x-guru/server dev",
-    "dev:web": "bun --filter @x-guru/web dev"
-  },
-  "devDependencies": {
-    "turbo": "^2.11.17",
-    "typescript": "^7.1.2"
-  }
+  ]
 }

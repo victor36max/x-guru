@@ -1,0 +1,76 @@
+# X-Guru Continuous Integration (6-Gate Quality Harness)
+#
+# Platform scope:
+# - Linux CI (`ubuntu-latest`) runs all 6 quality gates across web, server, core,
+#   charts, CLI, and MCP packages (including typecheck/build/unit tests for desktop config).
+# - Native macOS Electron verification (menu-bar HUD, notifications, global hotkey,
+#   .dmg/.zip packaging) runs locally on macOS and on `macos-latest` release CD.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    name: 6-Gate Quality Harness (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Gate 1 — Format check (oxfmt)
+        run: bun run format:check
+
+      - name: Gate 2 — Strict type-aware lint (oxlint --deny-warnings)
+        run: bun run lint
+
+      - name: Gate 3 — Typecheck (workspace + root)
+        run: bun run typecheck
+
+      - name: Gate 4 — Per-package Vitest (>80% coverage)
+        run: bun run test:coverage
+
+      - name: Gate 5 — Workspace build
+        run: bun run build
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Gate 6 — Ephemeral-port Playwright E2E
+        run: bun run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

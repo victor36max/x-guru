@@ -1,0 +1,87 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "oxc",
+    "typescript",
+    "react",
+    "react-perf",
+    "jsx-a11y",
+    "import",
+    "unicorn",
+    "promise",
+    "vitest"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "pedantic": "error",
+    "perf": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true,
+    "node": true
+  },
+  "settings": {
+    "react": {
+      "version": "19"
+    }
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/build/**",
+    "**/out/**",
+    "**/coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    ".turbo/**",
+    ".agents/**",
+    ".impeccable/**",
+    "**/.impeccable/**",
+    ".supersonic/**",
+    "apps/web/src/routeTree.gen.ts",
+    "packages/core/src/db/migrations/**"
+  ],
+  "rules": {
+    // Explicit strict type-aware TypeScript rules
+    "typescript/await-thenable": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/strict-boolean-expressions": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+
+    // Explicit React Hooks rules
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "error",
+
+    // Intentionally disabled rules (with rationale):
+    // React 19 uses the automatic JSX runtime (`jsx: "react-jsx"`), so importing `React` in scope is unnecessary.
+    "react/react-in-jsx-scope": "off",
+    // Vite / tsup / Playwright / TanStack Router config & route files require default exports or named exports per framework conventions.
+    "import/no-default-export": "off",
+    // Workspace packages import `@x-guru/*` across Bun workspaces; default export / named export interop is validated by `tsc`.
+    "import/no-named-as-default": "off",
+    // Allow CSS side-effect imports required by Vite / Tailwind CSS v4 while still flagging unassigned JS/TS imports.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // Third-party framework callback types (Hono Context, Node AddressInfo, React events, process.env) are not deeply Readonly<>.
+    "typescript/prefer-readonly-parameter-types": "off"
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "e2e/**/*.ts"],
+      "rules": {
+        // Test assertions frequently use inline callback closures or test literals without runtime perf concerns.
+        "react-perf/jsx-no-new-function-as-prop": "off",
+        "react-perf/jsx-no-new-object-as-prop": "off",
+        "react-perf/jsx-no-new-array-as-prop": "off"
+      }
+    }
+  ]
+}

@@ -10,8 +10,7 @@
   ],
   "trustedDependencies": [
     "electron",
-    "esbuild",
-    "better-sqlite3"
+    "esbuild"
   ],
   "scripts": {
     "build": "turbo run build",

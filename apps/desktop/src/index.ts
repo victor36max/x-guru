@@ -1,6 +1,6 @@
 import { APP_NAME, APP_VERSION } from "@x-guru/core";
 
-export const DESKTOP_APP_ID = "sh.gosupersonic.xguru";
+export const DESKTOP_APP_ID = "com.xguru.desktop";
 export const DESKTOP_QUICK_CAPTURE_ACCELERATOR = "CommandOrControl+Shift+X";
 
 export interface DesktopConfig {

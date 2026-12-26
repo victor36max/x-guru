@@ -12,9 +12,6 @@
     "apps/cli": {
       "name": "@x-guru/cli",
       "version": "0.0.1",
-      "bin": {
-        "xguru": "./dist/index.js",
-      },
       "dependencies": {
         "@x-guru/core": "workspace:*",
       },
@@ -39,9 +36,6 @@
     "apps/mcp": {
       "name": "@x-guru/mcp",
       "version": "0.0.1",
-      "bin": {
-        "xguru-mcp": "./dist/index.js",
-      },
       "dependencies": {
         "@x-guru/core": "workspace:*",
       },
@@ -116,7 +110,6 @@
     },
   },
   "trustedDependencies": [
-    "better-sqlite3",
     "esbuild",
   ],
   "packages": {

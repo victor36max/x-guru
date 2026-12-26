@@ -1,14 +1,34 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
 
-const app = createApp();
-const hostname = process.env["HOST"] ?? "127.0.0.1";
-const rawPort = process.env["PORT"] ?? process.env["XGURU_SERVER_PORT"] ?? "3001";
-const port = Number(rawPort);
-
-if (!Number.isInteger(port) || port < 0 || port > 65535) {
-  throw new Error(`Invalid server port: ${rawPort}`);
+function firstNonEmpty(...values: ReadonlyArray<string | undefined>): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed !== undefined && trimmed !== "") {
+      return trimmed;
+    }
+  }
+  return undefined;
 }
+
+function parsePort(rawValue: string | undefined, fallback: number): number {
+  if (rawValue === undefined) {
+    return fallback;
+  }
+  if (!/^\d+$/.test(rawValue)) {
+    throw new Error(`Invalid server port: ${rawValue}`);
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+    throw new Error(`Invalid server port: ${rawValue}`);
+  }
+  return parsed;
+}
+
+const app = createApp();
+const hostname = firstNonEmpty(process.env["HOST"]) ?? "127.0.0.1";
+const rawPort = firstNonEmpty(process.env["XGURU_SERVER_PORT"], process.env["PORT"]);
+const port = parsePort(rawPort, 3001);
 
 const server = serve(
   {

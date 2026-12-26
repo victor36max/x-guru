@@ -98,7 +98,7 @@ async function runCriticTriageChecks() {
   expect(within(triage).getByRole("button", { name: /Override: Answer as Funny/iu })).toBeTruthy();
   fireEvent.click(within(triage).getByRole("button", { name: /Send Precise Objection to V2/iu }));
   expect(await within(triage).findByText(/Sent precise objection to V2 backlog/iu)).toBeTruthy();
-  expect(screen.getByTestId("radar-guardrail-bar").textContent).toContain("2 / 80");
+  expect(screen.getByTestId("radar-guardrail-bar").textContent).toContain("1 / 80");
 
   await runCriticOverrideAndMuteChecks(triage);
 }
@@ -137,16 +137,34 @@ describe("RadarWorkspace Tab 3 (Why? Inbox, Critic Triage, CRM)", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("handles Why? Inbox mutual priority, Critic Triage, Daily 5 Targets, and Weekly CRM", async () => {
+  it("handles Why? Inbox mutual priority and Receptionist-Reply Linter", async () => {
     setupRadarFetchMock({ withActiveAudition: true, withPublishedPost: true });
     renderAppAtRoute("/radar");
 
     fireEvent.click(await screen.findByRole("tab", { name: /Why\?.*Inbox/iu }));
     await runWhyInboxQueueAndComposer();
-    await runCriticTriageChecks();
+    expect(await screen.findByText(/Logged human reply to @maya_ships/iu)).toBeTruthy();
+  }, 15_000);
+
+  it("handles Daily 5 Targets and Weekly 3-Regulars Audience CRM", async () => {
+    setupRadarFetchMock({ withActiveAudition: true, withPublishedPost: true });
+    renderAppAtRoute("/radar");
+
+    fireEvent.click(await screen.findByRole("tab", { name: /Why\?.*Inbox/iu }));
     await runTargetsAndCrmChecks();
     expect(screen.getByTestId("weekly-regulars-progress").textContent).toContain("1 / 3");
-  });
+  }, 15_000);
+
+  it("handles 3-Bucket Critic Triage, Funny override, and excludes precise/mute from daily cap", async () => {
+    setupRadarFetchMock({ withActiveAudition: true, withPublishedPost: true });
+    renderAppAtRoute("/radar");
+
+    fireEvent.click(await screen.findByRole("tab", { name: /Why\?.*Inbox/iu }));
+    await runCriticTriageChecks();
+    expect(
+      await within(screen.getByTestId("radar-guardrail-bar")).findByText("2 / 80"),
+    ).toBeTruthy();
+  }, 15_000);
 });
 
 describe("RadarWorkspace X API ON replies sync & guardrails", () => {

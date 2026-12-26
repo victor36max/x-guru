@@ -133,7 +133,7 @@ describe("RadarWorkspace Offline Quote Coach & Stranger Rooms", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("recovers from load error, runs offline Quote Coach, First-20, Self-Quote, and Stranger Rooms", async () => {
+  it("recovers from load error and runs offline Quote Coach, First-20, and 18-24h Self-Quote", async () => {
     setupRadarFetchMock({ failLoadOnce: true, withPublishedPost: true });
     renderAppAtRoute("/radar");
 
@@ -143,6 +143,13 @@ describe("RadarWorkspace Offline Quote Coach & Stranger Rooms", () => {
 
     await runQuoteCoachChecks();
     await runFirstTwentyAndSelfQuoteChecks();
+  });
+
+  it("enforces Stranger-Room 4-Step flow, locked link state, and Let's Connect launcher", async () => {
+    setupRadarFetchMock({ withPublishedPost: true });
+    renderAppAtRoute("/radar");
+    expect(await screen.findByTestId("quote-coach-card")).toBeTruthy();
+
     await runStrangerRoomsFlow();
   });
 });

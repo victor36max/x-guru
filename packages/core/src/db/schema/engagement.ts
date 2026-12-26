@@ -5,7 +5,7 @@ import type {
   DailySprintSlots,
   QuestDayStatus,
   QuestPhase,
-  ReplyScaffold,
+  ReplyScaffoldId,
 } from "../types.js";
 import { nowUtcSql } from "./common.js";
 import { posts } from "./posts.js";
@@ -24,7 +24,7 @@ export const replyLog = sqliteTable(
     targetXPostId: text("target_x_post_id"),
     targetPostUrl: text("target_post_url"),
     replyBody: text("reply_body").notNull(),
-    scaffoldUsed: text("scaffold_used").$type<ReplyScaffold | null>(),
+    scaffoldUsed: text("scaffold_used").$type<ReplyScaffoldId | null>(),
     isMutual: integer("is_mutual", { mode: "boolean" }).notNull().default(false),
     isStrangerRoom: integer("is_stranger_room", { mode: "boolean" }).notNull().default(false),
     isMovingTrain: integer("is_moving_train", { mode: "boolean" }).notNull().default(false),
@@ -37,7 +37,7 @@ export const replyLog = sqliteTable(
   (table) => [
     check(
       "reply_log_scaffold_chk",
-      sql`${table.scaffoldUsed} IS NULL OR ${table.scaffoldUsed} IN ('number', 'exception', 'question', 'joke', 'story')`,
+      sql`${table.scaffoldUsed} IS NULL OR ${table.scaffoldUsed} IN ('number', 'exception', 'question', 'context_joke', 'one_line_story')`,
     ),
     check(
       "reply_log_critic_bucket_chk",

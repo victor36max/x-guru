@@ -11,7 +11,7 @@ import {
 } from "../schema.js";
 import type {
   CommentMineClusterType,
-  HookArchetype,
+  HookArchetypeId,
   VisualAssetSpec,
   VisualAssetTemplate,
 } from "../types.js";
@@ -21,7 +21,7 @@ import { newId, nowIso } from "./utils.js";
 export interface HookCandidateInput {
   slot: 1 | 2 | 3 | 4 | 5;
   text: string;
-  archetype?: HookArchetype | null;
+  archetype?: HookArchetypeId | null;
   selected?: boolean;
   redTeamNotes?: string | null;
 }

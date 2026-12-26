@@ -119,7 +119,7 @@ CREATE TABLE `hook_candidates` (
 	`updated_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`post_id`) REFERENCES `posts`(`id`) ON UPDATE no action ON DELETE cascade,
 	CONSTRAINT "hook_candidates_slot_chk" CHECK("hook_candidates"."slot" BETWEEN 1 AND 5),
-	CONSTRAINT "hook_candidates_archetype_chk" CHECK("hook_candidates"."archetype" IS NULL OR "hook_candidates"."archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result'))
+	CONSTRAINT "hook_candidates_archetype_chk" CHECK("hook_candidates"."archetype" IS NULL OR "hook_candidates"."archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result'))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `hook_candidates_post_slot_uidx` ON `hook_candidates` (`post_id`,`slot`);--> statement-breakpoint
@@ -233,7 +233,7 @@ CREATE TABLE `posts` (
 	CONSTRAINT "posts_status_chk" CHECK("posts"."status" IN ('scratch_24h', 'spaced_queue', 'published', 'archived')),
 	CONSTRAINT "posts_kind_chk" CHECK("posts"."kind" IN ('original', 'quote', 'v2', 'self_quote', 'intro', 'lets_connect')),
 	CONSTRAINT "posts_shape_chk" CHECK("posts"."shape" IS NULL OR "posts"."shape" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter', 'quadrant_chart', 'other')),
-	CONSTRAINT "posts_hook_archetype_chk" CHECK("posts"."hook_archetype" IS NULL OR "posts"."hook_archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')),
+	CONSTRAINT "posts_hook_archetype_chk" CHECK("posts"."hook_archetype" IS NULL OR "posts"."hook_archetype" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')),
 	CONSTRAINT "posts_sf_grade_chk" CHECK("posts"."sf_grade" IS NULL OR "posts"."sf_grade" IN ('S', 'F')),
 	CONSTRAINT "posts_spaced_queue_gate_chk" CHECK("posts"."status" != 'spaced_queue' OR "posts"."gate_passed" = 1),
 	CONSTRAINT "posts_quote_no_audition_chk" CHECK("posts"."kind" NOT IN ('quote', 'self_quote') OR "posts"."audition_ends_at" IS NULL),
@@ -279,7 +279,7 @@ CREATE TABLE `reply_log` (
 	`replied_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	`created_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) NOT NULL,
 	FOREIGN KEY (`source_post_id`) REFERENCES `posts`(`id`) ON UPDATE no action ON DELETE set null,
-	CONSTRAINT "reply_log_scaffold_chk" CHECK("reply_log"."scaffold_used" IS NULL OR "reply_log"."scaffold_used" IN ('number', 'exception', 'question', 'joke', 'story')),
+	CONSTRAINT "reply_log_scaffold_chk" CHECK("reply_log"."scaffold_used" IS NULL OR "reply_log"."scaffold_used" IN ('number', 'exception', 'question', 'context_joke', 'one_line_story')),
 	CONSTRAINT "reply_log_critic_bucket_chk" CHECK("reply_log"."critic_triage_bucket" IS NULL OR "reply_log"."critic_triage_bucket" IN ('funny', 'precise', 'mute')),
 	CONSTRAINT "reply_log_dwell_chk" CHECK("reply_log"."dwell_seconds" IS NULL OR "reply_log"."dwell_seconds" >= 0)
 );

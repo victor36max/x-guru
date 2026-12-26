@@ -11,7 +11,7 @@ import {
 import type {
   CommentMineClusterType,
   FiveChecksState,
-  HookArchetype,
+  HookArchetypeId,
   PostKind,
   PostShape,
   PostStatus,
@@ -39,7 +39,7 @@ export const posts = sqliteTable(
     storyId: text("story_id").references(() => storyBank.id, {
       onDelete: "set null",
     }),
-    hookArchetype: text("hook_archetype").$type<HookArchetype | null>(),
+    hookArchetype: text("hook_archetype").$type<HookArchetypeId | null>(),
     starterId: text("starter_id"),
     parentPostId: text("parent_post_id").references((): AnySQLiteColumn => posts.id, {
       onDelete: "set null",
@@ -103,7 +103,7 @@ export const posts = sqliteTable(
     ),
     check(
       "posts_hook_archetype_chk",
-      sql`${table.hookArchetype} IS NULL OR ${table.hookArchetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')`,
+      sql`${table.hookArchetype} IS NULL OR ${table.hookArchetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')`,
     ),
     check("posts_sf_grade_chk", sql`${table.sfGrade} IS NULL OR ${table.sfGrade} IN ('S', 'F')`),
     check(
@@ -142,7 +142,7 @@ export const hookCandidates = sqliteTable(
       .references(() => posts.id, { onDelete: "cascade" }),
     slot: integer("slot").notNull(),
     text: text("text").notNull(),
-    archetype: text("archetype").$type<HookArchetype | null>(),
+    archetype: text("archetype").$type<HookArchetypeId | null>(),
     selected: integer("selected", { mode: "boolean" }).notNull().default(false),
     redTeamNotes: text("red_team_notes"),
     createdAt: text("created_at").notNull().default(nowUtcSql),
@@ -152,7 +152,7 @@ export const hookCandidates = sqliteTable(
     check("hook_candidates_slot_chk", sql`${table.slot} BETWEEN 1 AND 5`),
     check(
       "hook_candidates_archetype_chk",
-      sql`${table.archetype} IS NULL OR ${table.archetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')`,
+      sql`${table.archetype} IS NULL OR ${table.archetype} IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')`,
     ),
     uniqueIndex("hook_candidates_post_slot_uidx").on(table.postId, table.slot),
     uniqueIndex("hook_candidates_post_selected_uidx")

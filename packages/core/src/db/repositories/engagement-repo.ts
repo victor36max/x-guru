@@ -1,7 +1,7 @@
 import { and, count, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrate.js";
 import { type AudienceCrmRow, type ReplyLogRow, audienceCrm, replyLog } from "../schema.js";
-import type { CriticTriageBucket, ReplyScaffold } from "../types.js";
+import type { CriticTriageBucket, ReplyScaffoldId } from "../types.js";
 import { requireEntity, requireRow } from "./errors.js";
 import { extractUtcDate, newId, normalizeHandle, nowIso, todayUtcDate } from "./utils.js";
 
@@ -15,7 +15,7 @@ export interface LogReplyInput {
   targetXPostId?: string | null;
   targetPostUrl?: string | null;
   replyBody: string;
-  scaffoldUsed?: ReplyScaffold | null;
+  scaffoldUsed?: ReplyScaffoldId | null;
   isMutual?: boolean;
   isStrangerRoom?: boolean;
   isMovingTrain?: boolean;

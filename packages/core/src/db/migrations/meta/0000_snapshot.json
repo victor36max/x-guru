@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "dd105465-18a0-408c-bbca-b53dff2cbbb0",
+  "id": "0e71f64f-97d0-4a1c-a3e7-10b2a8289725",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account_profile": {
@@ -854,7 +854,7 @@
         },
         "hook_candidates_archetype_chk": {
           "name": "hook_candidates_archetype_chk",
-          "value": "\"hook_candidates\".\"archetype\" IS NULL OR \"hook_candidates\".\"archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')"
+          "value": "\"hook_candidates\".\"archetype\" IS NULL OR \"hook_candidates\".\"archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')"
         }
       }
     },
@@ -1697,7 +1697,7 @@
         },
         "posts_hook_archetype_chk": {
           "name": "posts_hook_archetype_chk",
-          "value": "\"posts\".\"hook_archetype\" IS NULL OR \"posts\".\"hook_archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly', 'little_scene', 'ready_made_result')"
+          "value": "\"posts\".\"hook_archetype\" IS NULL OR \"posts\".\"hook_archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')"
         },
         "posts_sf_grade_chk": {
           "name": "posts_sf_grade_chk",
@@ -1956,7 +1956,7 @@
       "checkConstraints": {
         "reply_log_scaffold_chk": {
           "name": "reply_log_scaffold_chk",
-          "value": "\"reply_log\".\"scaffold_used\" IS NULL OR \"reply_log\".\"scaffold_used\" IN ('number', 'exception', 'question', 'joke', 'story')"
+          "value": "\"reply_log\".\"scaffold_used\" IS NULL OR \"reply_log\".\"scaffold_used\" IN ('number', 'exception', 'question', 'context_joke', 'one_line_story')"
         },
         "reply_log_critic_bucket_chk": {
           "name": "reply_log_critic_bucket_chk",

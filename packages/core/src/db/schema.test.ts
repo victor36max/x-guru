@@ -24,8 +24,9 @@ import { createTestDbHarness } from "./test-harness.js";
 import {
   EXPERIMENT_REPAIR_KEYS,
   EXPERIMENT_STATUSES,
-  HOOK_ARCHETYPES,
+  HOOK_ARCHETYPE_IDS,
   POST_SHAPES,
+  REPLY_SCAFFOLD_IDS,
 } from "./types.js";
 
 const harness = createTestDbHarness("xguru-schema-");
@@ -75,10 +76,19 @@ describe("SQLite CHECK constraints on posts and hook_candidates", () => {
     for (const shape of POST_SHAPES) {
       expect(repos.posts.createScratchPost({ shape, body: shape }).shape).toBe(shape);
     }
-    for (const archetype of HOOK_ARCHETYPES) {
+    for (const archetype of HOOK_ARCHETYPE_IDS) {
       expect(
         repos.posts.createScratchPost({ hookArchetype: archetype, body: archetype }).hookArchetype,
       ).toBe(archetype);
+    }
+    for (const scaffoldUsed of REPLY_SCAFFOLD_IDS) {
+      expect(
+        repos.engagement.logReply({
+          targetHandle: "peer",
+          replyBody: `Scaffold ${scaffoldUsed}`,
+          scaffoldUsed,
+        }).reply.scaffoldUsed,
+      ).toBe(scaffoldUsed);
     }
 
     expect(() =>

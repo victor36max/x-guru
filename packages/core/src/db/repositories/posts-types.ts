@@ -1,4 +1,4 @@
-import type { HookArchetype, PostKind, PostShape, SfGrade } from "../types.js";
+import type { HookArchetypeId, PostKind, PostShape, SfGrade } from "../types.js";
 
 export interface FiveChecksInput {
   strangerLegible: boolean;
@@ -18,7 +18,7 @@ export interface CreateScratchPostInput {
   shape?: PostShape | null;
   topicPillarId?: string | null;
   storyId?: string | null;
-  hookArchetype?: HookArchetype | null;
+  hookArchetype?: HookArchetypeId | null;
   starterId?: string | null;
   parentPostId?: string | null;
   seriesName?: string | null;
@@ -39,7 +39,7 @@ export interface UpdatePostInput {
   shape?: PostShape | null;
   topicPillarId?: string | null;
   storyId?: string | null;
-  hookArchetype?: HookArchetype | null;
+  hookArchetype?: HookArchetypeId | null;
   starterId?: string | null;
   seriesName?: string | null;
   seriesPart?: number | null;

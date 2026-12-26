@@ -1,7 +1,16 @@
 import type { ExperimentStatus } from "../rules/analytics/experiments.js";
 import type { RepairRowKey } from "../rules/analytics/repair.js";
+import type { HookArchetypeId } from "../rules/writing/hooks-catalog.js";
+import type { ReplyScaffoldId } from "../rules/writing/replies-lint.js";
+import type { TopicPillarCategory } from "../rules/writing/topics.js";
 
-export type { ExperimentStatus, RepairRowKey };
+export type {
+  ExperimentStatus,
+  HookArchetypeId,
+  RepairRowKey,
+  ReplyScaffoldId,
+  TopicPillarCategory,
+};
 
 export const PLAN_TIERS = ["free", "premium", "premium_plus"] as const;
 export type PlanTier = (typeof PLAN_TIERS)[number];
@@ -9,8 +18,12 @@ export type PlanTier = (typeof PLAN_TIERS)[number];
 export const ACCOUNT_STAGES = ["pre_1k", "1k_10k", "10k_plus"] as const;
 export type AccountStage = (typeof ACCOUNT_STAGES)[number];
 
-export const TOPIC_PILLAR_CATEGORIES = ["money", "love", "arguing", "custom"] as const;
-export type TopicPillarCategory = (typeof TOPIC_PILLAR_CATEGORIES)[number];
+export const TOPIC_PILLAR_CATEGORIES = [
+  "money",
+  "love",
+  "arguing",
+  "custom",
+] as const satisfies readonly TopicPillarCategory[];
 
 export const INTERVIEW_STATUSES = ["in_progress", "completed"] as const;
 export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number];
@@ -44,17 +57,16 @@ export const POST_SHAPES = [
 ] as const;
 export type PostShape = (typeof POST_SHAPES)[number];
 
-export const HOOK_ARCHETYPES = [
+export const HOOK_ARCHETYPE_IDS = [
   "uncomfortable_number",
   "confession",
   "mirror_question",
   "unfair_ranking",
   "wrong_instruction",
-  "serious_silly",
+  "serious_silly_voice",
   "little_scene",
   "ready_made_result",
-] as const;
-export type HookArchetype = (typeof HOOK_ARCHETYPES)[number];
+] as const satisfies readonly HookArchetypeId[];
 
 export const SF_GRADES = ["S", "F"] as const;
 export type SfGrade = (typeof SF_GRADES)[number];
@@ -76,8 +88,13 @@ export const COMMENT_MINE_CLUSTER_TYPES = [
 ] as const;
 export type CommentMineClusterType = (typeof COMMENT_MINE_CLUSTER_TYPES)[number];
 
-export const REPLY_SCAFFOLDS = ["number", "exception", "question", "joke", "story"] as const;
-export type ReplyScaffold = (typeof REPLY_SCAFFOLDS)[number];
+export const REPLY_SCAFFOLD_IDS = [
+  "number",
+  "exception",
+  "question",
+  "context_joke",
+  "one_line_story",
+] as const satisfies readonly ReplyScaffoldId[];
 
 export const CRITIC_TRIAGE_BUCKETS = ["funny", "precise", "mute"] as const;
 export type CriticTriageBucket = (typeof CRITIC_TRIAGE_BUCKETS)[number];

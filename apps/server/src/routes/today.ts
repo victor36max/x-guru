@@ -2,9 +2,12 @@ import {
   QUEST_DAY_STATUSES,
   type QuestDayStatus,
   THIRTY_DAY_QUESTS,
+  checkReplyPace,
+  evaluateMonthFocusGuard,
   evaluateQuestProgress,
+  evaluateReplyCap,
 } from "@x-guru/core";
-import type { UpdateDailySprintInput } from "@x-guru/core/db";
+import type { PostRow, UpdateDailySprintInput } from "@x-guru/core/db";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
 import {
@@ -68,18 +71,101 @@ function buildSprintPatch(body: Record<string, unknown>): UpdateSprintRequest {
   };
 }
 
+const DAY_MS = 86_400_000;
+
+function computeMonthFocusSnapshot(
+  profileCreatedAt: string,
+  completedQuestDays: number,
+  publishedPosts: readonly PostRow[],
+  nowMs: number,
+) {
+  const createdMs = Date.parse(profileCreatedAt);
+  const calendarAgeDays = Number.isNaN(createdMs)
+    ? 1
+    : Math.max(1, Math.floor((nowMs - createdMs) / DAY_MS) + 1);
+  const accountAgeDays = Math.max(calendarAgeDays, completedQuestDays);
+  const windowCutoffMs = nowMs - 30 * DAY_MS;
+  const recentWindowPosts = publishedPosts.filter((post) => {
+    const ts = Date.parse(post.publishedAt ?? post.createdAt);
+    return !Number.isNaN(ts) && ts >= windowCutoffMs;
+  });
+  const seriesPostsInWindow = recentWindowPosts.filter(
+    (post) => post.seriesName !== null && post.seriesName.trim().length > 0,
+  ).length;
+  const shapeCounts = new Map<string, number>();
+  for (const post of recentWindowPosts) {
+    if (post.shape !== null) {
+      shapeCounts.set(post.shape, (shapeCounts.get(post.shape) ?? 0) + 1);
+    }
+  }
+  let topShape: string | null = null;
+  let winningShapePostsInWindow = 0;
+  for (const [shape, count] of shapeCounts.entries()) {
+    if (count > winningShapePostsInWindow) {
+      topShape = shape;
+      winningShapePostsInWindow = count;
+    }
+  }
+  const evaluation = evaluateMonthFocusGuard({
+    accountAgeDays,
+    totalPostsInWindow: recentWindowPosts.length,
+    seriesPostsInWindow,
+    winningShapePostsInWindow,
+    offFormatSideProjectsStarted: 0,
+  });
+  return {
+    accountAgeDays,
+    totalPostsInWindow: recentWindowPosts.length,
+    seriesPostsInWindow,
+    winningShapePostsInWindow,
+    topShape,
+    evaluation,
+  };
+}
+
 function buildTodayPayload(ctx: ServerContext) {
   const db = ctx.getDb();
-  const nowIso = ctx.now().toISOString();
-  const sprint = db.repos.operations.getOrCreateDailySprint(nowIso.slice(0, 10));
+  const nowDate = ctx.now();
+  const nowIso = nowDate.toISOString();
+  const nowMs = nowDate.getTime();
+  const todayDate = nowIso.slice(0, 10);
+  const sprint = db.repos.operations.getOrCreateDailySprint(todayDate);
   const questRows = db.repos.operations.getQuestProgress();
   const completedDays = questRows.filter((r) => r.status === "completed").map((r) => r.dayNumber);
+  const profile = db.repos.profile.getOrCreateProfile();
+  const published = db.repos.posts.listPosts({ status: "published" });
+  const todayReplies = db.repos.engagement.listRepliesByDate(todayDate);
+  const replyTimestamps = todayReplies
+    .map((row) => Date.parse(row.repliedAt))
+    .filter((ms) => !Number.isNaN(ms));
+  const live = ctx.computeLiveSnapshot();
   return {
     sprint,
     questSummary: evaluateQuestProgress(completedDays),
-    live: ctx.computeLiveSnapshot(),
+    live,
     expiredScratch: db.repos.posts.listExpiredScratchPosts(nowIso),
     selfQuoteDue: db.repos.posts.listSelfQuoteDuePosts(nowIso),
+    replyPace: {
+      cap: evaluateReplyCap(live.dailyReplyCap.count),
+      pace: checkReplyPace(replyTimestamps, nowMs),
+    },
+    recentPosts: published.slice(0, 15).map((post) => ({
+      id: post.id,
+      bodyPreview: post.body.slice(0, 120),
+      views: post.views,
+      likes: post.likes,
+      replies: post.replies,
+      bookmarks: post.bookmarks,
+      publishedAt: post.publishedAt,
+      shape: post.shape,
+      seriesName: post.seriesName,
+    })),
+    monthFocus: computeMonthFocusSnapshot(
+      profile.createdAt,
+      completedDays.length,
+      published,
+      nowMs,
+    ),
   };
 }
 

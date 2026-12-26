@@ -1,145 +1,51 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Button } from "@ui-sdk/react/button";
-import type { CheckedState } from "@ui-sdk/react/checkbox";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import type { V2BreakoutEvaluation } from "@x-guru/core";
+import { useCallback } from "react";
 import { TransitStationTrack } from "../components/transit-station-track";
 import { ArrowRightIcon, BTN_PRIMARY, BTN_SECONDARY } from "../components/ui";
 import {
-  addTomorrowLine,
+  type AccountProfileDto,
+  type ImportedPostDto,
+  type LiveSnapshotDto,
+  type QuestListResponseDto,
+  type TodayRecentPostDto,
+  type TodayResponseDto,
   fetchProfile,
   fetchToday,
+  fetchTodayQuest,
   formatHandle,
   formatStageLabel,
-  patchTodaySprint,
   queryKeys,
   useLiveEvents,
 } from "../lib";
-import { TodaySprintCard } from "./today/today-sprint-card";
 import {
+  AuditionHudCard,
+  BreakoutV2Banner,
+  CalibrationCallout,
+  DailyLogCard,
+  MonthFocusGuardCard,
   OfflineAnchorCard,
-  TodayGuardrailsCard,
+  PublicGoalScoreboardCard,
+  ReplyCapPaceCard,
+  SelfQuoteAndScratchCard,
+  SprintWrapUpBanner,
+  TodayErrorBanner,
+  TodayMutationErrorBanner,
+  TodayQuestCard,
+  TodaySprintCard,
   TomorrowLinesCard,
-} from "./today/today-telemetry-cards";
+  useDailyLogActions,
+  useQuestDayActions,
+  useTodayGuardrailMutations,
+  useTodaySprintActions,
+  useTomorrowLineForm,
+} from "./today";
 
 const EMPTY_LINES: readonly string[] = [];
-
-function CalibrationCallout() {
-  return (
-    <section
-      aria-label="Day-Zero Calibration prompt"
-      className="flex flex-wrap items-center justify-between gap-4 rounded-[8px] border border-[#1e5bff] bg-[#111b3e] px-5 py-4"
-    >
-      <div className="max-w-[68ch] space-y-1">
-        <h2 className="text-[15px] font-bold text-white">
-          Run your 3-minute Day-Zero Calibration first
-        </h2>
-        <p className="text-[14px] leading-[1.55] text-[#dbe4f5]">
-          Audit your last 10 posts for Stranger vs. Friend legibility, scan your 2-second profile
-          match, check Premium readiness, and set your starting stage—100% offline or via 2
-          previewed X API calls.
-        </p>
-      </div>
-      <Link className={BTN_PRIMARY} to="/calibration">
-        <span>Launch Day-Zero Calibration</span>
-        <ArrowRightIcon className="h-3.5 w-3.5" />
-      </Link>
-    </section>
-  );
-}
-
-function useSprintMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: patchTodaySprint,
-    onMutate: (patch) => {
-      const previous = queryClient.getQueryData<Awaited<ReturnType<typeof fetchToday>>>(
-        queryKeys.today,
-      );
-      if (previous !== undefined) {
-        queryClient.setQueryData(queryKeys.today, {
-          ...previous,
-          sprint: { ...previous.sprint, ...patch },
-        });
-      }
-      return { previous };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.previous !== undefined) {
-        queryClient.setQueryData(queryKeys.today, ctx.previous);
-      }
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
-    },
-  });
-}
-
-function useTodaySprintHandlers() {
-  const sprintMutation = useSprintMutation();
-  const onToggleBlock1 = useCallback(
-    (c: CheckedState) => {
-      sprintMutation.mutate({ block1Completed: c === true });
-    },
-    [sprintMutation],
-  );
-  const onToggleBlock2 = useCallback(
-    (c: CheckedState) => {
-      sprintMutation.mutate({ block2Completed: c === true });
-    },
-    [sprintMutation],
-  );
-  const onToggleBlock3 = useCallback(
-    (c: CheckedState) => {
-      sprintMutation.mutate({ block3Completed: c === true });
-    },
-    [sprintMutation],
-  );
-  const onToggleAnchor = useCallback(
-    (c: CheckedState) => {
-      sprintMutation.mutate({ offlineAnchorCompleted: c === true });
-    },
-    [sprintMutation],
-  );
-  return {
-    sprintPending: sprintMutation.isPending,
-    onToggleBlock1,
-    onToggleBlock2,
-    onToggleBlock3,
-    onToggleAnchor,
-  };
-}
-
-function useTomorrowLineForm() {
-  const queryClient = useQueryClient();
-  const [lineDraft, setLineDraft] = useState("");
-  const [lineError, setLineError] = useState<string | null>(null);
-  const lineMutation = useMutation({
-    mutationFn: addTomorrowLine,
-    onSuccess: () => {
-      setLineDraft("");
-      setLineError(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
-    },
-    onError: (err) => {
-      setLineError(err instanceof Error ? err.message : "Could not save line.");
-    },
-  });
-  const onSubmitLine = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const trimmed = lineDraft.trim();
-      if (trimmed.length === 0) {
-        setLineError("Write one concrete line before saving.");
-        return;
-      }
-      setLineError(null);
-      lineMutation.mutate(trimmed);
-    },
-    [lineDraft, lineMutation],
-  );
-  return { lineDraft, setLineDraft, lineError, linePending: lineMutation.isPending, onSubmitLine };
-}
+const EMPTY_POSTS: readonly TodayRecentPostDto[] = [];
+const EMPTY_IMPORTED: readonly ImportedPostDto[] = [];
+const EMPTY_ALERTS: readonly V2BreakoutEvaluation[] = [];
 
 function TodayHeader({
   subtitle,
@@ -170,112 +76,213 @@ function TodayHeader({
 }
 
 interface TodayGridProps {
-  readonly todayData: Awaited<ReturnType<typeof fetchToday>> | undefined;
+  readonly todayData: TodayResponseDto | undefined;
+  readonly questData: QuestListResponseDto | undefined;
   readonly isLoading: boolean;
-  readonly profile: Awaited<ReturnType<typeof fetchProfile>>["profile"] | undefined;
-  readonly live: ReturnType<typeof useLiveEvents>["snapshot"];
+  readonly isQuestLoading: boolean;
+  readonly profile: AccountProfileDto | undefined;
+  readonly live: LiveSnapshotDto | undefined;
   readonly nowMs: number;
-  readonly sprint: ReturnType<typeof useTodaySprintHandlers>;
+  readonly sprintActions: ReturnType<typeof useTodaySprintActions>;
+  readonly dailyLogActions: ReturnType<typeof useDailyLogActions>;
+  readonly questActions: ReturnType<typeof useQuestDayActions>;
   readonly lineForm: ReturnType<typeof useTomorrowLineForm>;
+  readonly guardrails: ReturnType<typeof useTodayGuardrailMutations>;
 }
 
-function TodayGrid(p: TodayGridProps) {
+function TodayPrimaryColumn(p: TodayGridProps) {
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+    <div className="space-y-5">
       <TodaySprintCard
         isLoading={p.isLoading}
-        isPending={p.sprint.sprintPending}
-        onToggleBlock1={p.sprint.onToggleBlock1}
-        onToggleBlock2={p.sprint.onToggleBlock2}
-        onToggleBlock3={p.sprint.onToggleBlock3}
-        questSummary={p.todayData?.questSummary}
+        isPending={p.sprintActions.sprintPending}
+        onToggleBlock1={p.sprintActions.onToggleBlock1}
+        onToggleBlock2={p.sprintActions.onToggleBlock2}
+        onToggleBlock3={p.sprintActions.onToggleBlock3}
+        onToggleSlot={p.sprintActions.onToggleSlot}
         sprint={p.todayData?.sprint}
       />
-      <div className="space-y-5">
-        <TodayGuardrailsCard
-          expiredScratchCount={p.todayData?.expiredScratch.length ?? 0}
-          isLoading={p.isLoading}
-          live={p.live ?? p.todayData?.live}
-          nowMs={p.nowMs}
-          selfQuoteDueCount={p.todayData?.selfQuoteDue.length ?? 0}
-        />
-        <TomorrowLinesCard
-          isPending={p.lineForm.linePending}
-          lineDraft={p.lineForm.lineDraft}
-          lineError={p.lineForm.lineError}
-          lines={p.todayData?.sprint.tomorrowThreeLinesJson ?? EMPTY_LINES}
-          onDraftChange={p.lineForm.setLineDraft}
-          onSubmit={p.lineForm.onSubmitLine}
-        />
-        <OfflineAnchorCard
-          isPending={p.sprint.sprintPending}
-          onToggleAnchor={p.sprint.onToggleAnchor}
-          profile={p.profile}
-          sprint={p.todayData?.sprint}
-        />
-      </div>
+      <TodayQuestCard
+        errorMessage={p.questActions.errorMessage}
+        isLoading={p.isLoading && p.isQuestLoading}
+        isPending={p.questActions.isPending}
+        onUpdateDay={p.questActions.onUpdateDay}
+        questData={p.questData}
+        questSummary={p.todayData?.questSummary}
+      />
+      <MonthFocusGuardCard isLoading={p.isLoading} monthFocus={p.todayData?.monthFocus} />
+      <DailyLogCard
+        errorMessage={p.dailyLogActions.errorMessage}
+        isLoading={p.isLoading}
+        isPending={p.dailyLogActions.isPending}
+        onSave={p.dailyLogActions.onSave}
+        profile={p.profile}
+        recentPosts={p.todayData?.recentPosts ?? EMPTY_POSTS}
+        savedMessage={p.dailyLogActions.savedMessage}
+        sprint={p.todayData?.sprint}
+      />
     </div>
   );
 }
 
-function TodayErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
+function TodaySecondaryColumn(p: TodayGridProps) {
+  const effectiveLive = p.live ?? p.todayData?.live;
   return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
-      role="alert"
-    >
-      <span>Could not load Today cockpit data from the local X-Guru server.</span>
-      <Button className={BTN_SECONDARY} onClick={onRetry}>
-        Retry
-      </Button>
+    <div className="space-y-5">
+      <AuditionHudCard
+        activeAudition={effectiveLive?.activeAuditions[0]}
+        errorMessage={p.guardrails.auditionError}
+        isLoading={p.isLoading}
+        isPending={p.guardrails.auditionPending}
+        nowMs={p.nowMs}
+        onUpdateViews={p.guardrails.onUpdateViews}
+      />
+      <ReplyCapPaceCard
+        errorMessage={p.guardrails.replyError}
+        isLoading={p.isLoading}
+        isPending={p.guardrails.replyPending}
+        live={effectiveLive}
+        onLogReply={p.guardrails.onLogReply}
+        replyPace={p.todayData?.replyPace}
+      />
+      <SelfQuoteAndScratchCard
+        expiredScratch={p.todayData?.expiredScratch ?? EMPTY_IMPORTED}
+        isDeletingPost={p.guardrails.deletingPost}
+        isLoading={p.isLoading}
+        onDeletePost={p.guardrails.onDeletePost}
+        selfQuoteDue={p.todayData?.selfQuoteDue ?? EMPTY_IMPORTED}
+      />
+      <TomorrowLinesCard
+        isPending={p.lineForm.linePending || p.sprintActions.sprintPending}
+        lineDraft={p.lineForm.lineDraft}
+        lineError={p.lineForm.lineError}
+        lines={p.todayData?.sprint.tomorrowThreeLinesJson ?? EMPTY_LINES}
+        onDraftChange={p.lineForm.setLineDraft}
+        onRemoveLine={p.sprintActions.onRemoveTomorrowLine}
+        onSubmit={p.lineForm.onSubmitLine}
+      />
+      <PublicGoalScoreboardCard
+        currentQuestDay={p.todayData?.questSummary.nextDay?.day ?? 30}
+        profile={p.profile}
+        sprint={p.todayData?.sprint}
+      />
+      <OfflineAnchorCard
+        isPending={p.sprintActions.sprintPending}
+        onToggleAnchor={p.sprintActions.onToggleAnchor}
+        profile={p.profile}
+        sprint={p.todayData?.sprint}
+      />
     </div>
   );
 }
 
-export function TodayWorkspace() {
+function useTodayWorkspaceState() {
   const { snapshot, nowMs } = useLiveEvents();
   const todayQuery = useQuery({
     queryKey: queryKeys.today,
     queryFn: fetchToday,
     staleTime: 15_000,
   });
+  const questQuery = useQuery({
+    queryKey: queryKeys.todayQuest,
+    queryFn: fetchTodayQuest,
+    staleTime: 30_000,
+  });
   const profileQuery = useQuery({
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
   });
-  const sprint = useTodaySprintHandlers();
+  const sprintActions = useTodaySprintActions(todayQuery.data?.sprint);
+  const dailyLogActions = useDailyLogActions(todayQuery.data?.sprint);
+  const questActions = useQuestDayActions();
   const lineForm = useTomorrowLineForm();
+  const guardrails = useTodayGuardrailMutations();
   const onRetry = useCallback(() => {
     void todayQuery.refetch();
+    void questQuery.refetch();
     void profileQuery.refetch();
-  }, [profileQuery, todayQuery]);
+  }, [profileQuery, questQuery, todayQuery]);
 
-  const profile = profileQuery.data?.profile;
-  const isUncalibrated = profile !== undefined && profile.handle.trim().length === 0;
+  return {
+    snapshot,
+    nowMs,
+    todayQuery,
+    questQuery,
+    profile: profileQuery.data?.profile,
+    sprintActions,
+    dailyLogActions,
+    questActions,
+    lineForm,
+    guardrails,
+    onRetry,
+  };
+}
+
+function TodayBanners({
+  s,
+  isUncalibrated,
+}: {
+  readonly s: ReturnType<typeof useTodayWorkspaceState>;
+  readonly isUncalibrated: boolean;
+}) {
+  const effectiveLive = s.snapshot ?? s.todayQuery.data?.live;
+  return (
+    <>
+      {s.todayQuery.isError ? <TodayErrorBanner onRetry={s.onRetry} /> : null}
+      <TodayMutationErrorBanner
+        message={s.sprintActions.mutationError}
+        onDismiss={s.sprintActions.onDismissMutationError}
+      />
+      <BreakoutV2Banner
+        alerts={effectiveLive?.breakoutAlerts ?? EMPTY_ALERTS}
+        recentPosts={s.todayQuery.data?.recentPosts ?? EMPTY_POSTS}
+      />
+      <SprintWrapUpBanner
+        isPending={s.sprintActions.sprintPending}
+        onToggleAnchor={s.sprintActions.onToggleAnchor}
+        profile={s.profile}
+        sprint={s.todayQuery.data?.sprint}
+      />
+      {isUncalibrated ? <CalibrationCallout /> : null}
+    </>
+  );
+}
+
+export function TodayWorkspace() {
+  const s = useTodayWorkspaceState();
+  const isUncalibrated = s.profile !== undefined && s.profile.handle.trim().length === 0;
   const subtitle =
-    profile === undefined
+    s.profile === undefined
       ? "Loading your 60-minute daily loop…"
-      : `${formatHandle(profile.handle)} · ${formatStageLabel(profile.currentStage)} · 60-minute daily operating loop`;
+      : `${formatHandle(s.profile.handle)} · ${formatStageLabel(s.profile.currentStage)} · 60-minute daily operating loop`;
+  const gridProps: TodayGridProps = {
+    dailyLogActions: s.dailyLogActions,
+    guardrails: s.guardrails,
+    isLoading: s.todayQuery.isLoading,
+    isQuestLoading: s.questQuery.isLoading,
+    lineForm: s.lineForm,
+    live: s.snapshot,
+    nowMs: s.nowMs,
+    profile: s.profile,
+    questActions: s.questActions,
+    questData: s.questQuery.data,
+    sprintActions: s.sprintActions,
+    todayData: s.todayQuery.data,
+  };
 
   return (
     <div className="space-y-5">
       <TodayHeader isUncalibrated={isUncalibrated} subtitle={subtitle} />
-      {todayQuery.isError ? <TodayErrorBanner onRetry={onRetry} /> : null}
-      {isUncalibrated ? <CalibrationCallout /> : null}
+      <TodayBanners isUncalibrated={isUncalibrated} s={s} />
       <TransitStationTrack
-        isLoading={todayQuery.isLoading}
-        questSummary={todayQuery.data?.questSummary}
+        isLoading={s.todayQuery.isLoading}
+        questSummary={s.todayQuery.data?.questSummary}
       />
-      <TodayGrid
-        isLoading={todayQuery.isLoading}
-        lineForm={lineForm}
-        live={snapshot}
-        nowMs={nowMs}
-        profile={profile}
-        sprint={sprint}
-        todayData={todayQuery.data}
-      />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <TodayPrimaryColumn {...gridProps} />
+        <TodaySecondaryColumn {...gridProps} />
+      </div>
     </div>
   );
 }

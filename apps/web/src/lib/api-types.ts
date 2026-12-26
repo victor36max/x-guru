@@ -2,16 +2,30 @@ import type {
   AccountStage,
   AvailabilityWindow,
   ByokLlmConfig,
-  DailySprintSlots,
   FiveNumberHealthReport,
   PlanTier,
   PostStarter,
   ProfileMatchResult,
-  QuestDayStatus,
-  QuestProgressSummary,
-  SmallAccountAuditionStatus,
-  V2BreakoutEvaluation,
 } from "@x-guru/core";
+import type { ImportedPostDto } from "./today-api-types";
+
+export type {
+  DailySprintDto,
+  ImportedPostDto,
+  LiveAuditionItemDto,
+  LiveSnapshotDto,
+  LogQuickReplyPayload,
+  LogQuickReplyResponseDto,
+  QuestDayRecordDto,
+  QuestListResponseDto,
+  TodayMonthFocusDto,
+  TodayRecentPostDto,
+  TodayReplyPaceDto,
+  TodayResponseDto,
+  UpdatePostMetricsPayload,
+  UpdateQuestDayPayload,
+  UpdateSprintPayload,
+} from "./today-api-types";
 
 export interface AccountProfileDto {
   readonly id: string;
@@ -139,16 +153,6 @@ export interface XApiCallEstimateDto {
   readonly blockedReason: string | null;
 }
 
-export interface ImportedPostDto {
-  readonly id: string;
-  readonly body: string;
-  readonly views: number;
-  readonly likes: number;
-  readonly replies: number;
-  readonly bookmarks: number;
-  readonly publishedAt: string | null;
-}
-
 export interface XApiSyncProfileResponseDto {
   readonly ok: boolean;
   readonly mode: string;
@@ -176,50 +180,6 @@ export interface XApiSyncProfileResponseDto {
       readonly posts: readonly ImportedPostDto[];
     };
   };
-}
-
-export interface LiveAuditionItemDto {
-  readonly postId: string;
-  readonly bodyPreview: string;
-  readonly publishedAt: string;
-  readonly auditionEndsAt: string;
-  readonly views: number;
-  readonly audition: SmallAccountAuditionStatus;
-}
-
-export interface LiveSnapshotDto {
-  readonly timestamp: string;
-  readonly xApiEnabled: boolean;
-  readonly activeAuditions: readonly LiveAuditionItemDto[];
-  readonly breakoutAlerts: readonly V2BreakoutEvaluation[];
-  readonly dailyReplyCap: {
-    readonly replyDate: string;
-    readonly count: number;
-    readonly capStatus: "ok" | "amber" | "friction";
-  };
-  readonly expiredScratchCount: number;
-}
-
-export interface DailySprintDto {
-  readonly id: string;
-  readonly sprintDate: string;
-  readonly block1Completed: boolean;
-  readonly block2Completed: boolean;
-  readonly block3Completed: boolean;
-  readonly slotsJson: DailySprintSlots;
-  readonly followersSnapshot: number | null;
-  readonly bestPostId: string | null;
-  readonly oneStrangeThing: string | null;
-  readonly tomorrowThreeLinesJson: readonly string[];
-  readonly offlineAnchorCompleted: boolean;
-}
-
-export interface TodayResponseDto {
-  readonly sprint: DailySprintDto;
-  readonly questSummary: QuestProgressSummary;
-  readonly live: LiveSnapshotDto;
-  readonly expiredScratch: readonly ImportedPostDto[];
-  readonly selfQuoteDue: readonly ImportedPostDto[];
 }
 
 export interface StoryDto {
@@ -280,9 +240,4 @@ export interface SaveHealthAuditResponseDto {
 export interface HealthHistoryResponseDto {
   readonly latest: HealthAuditRecordDto | null;
   readonly history: readonly HealthAuditRecordDto[];
-}
-
-export interface UpdateQuestDayPayload {
-  readonly status: QuestDayStatus;
-  readonly notes?: string | null;
 }

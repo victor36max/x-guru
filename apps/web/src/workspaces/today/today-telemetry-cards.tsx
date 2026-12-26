@@ -4,130 +4,44 @@ import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import type { SyntheticEvent } from "react";
+import { useCallback } from "react";
 import {
   BTN_PRIMARY,
   CheckboxField,
   ENAMEL_CARD,
   PORCELAIN_INPUT,
   PlusIcon,
-  SKELETON_ENAMEL,
+  TrashIcon,
 } from "../../components/ui";
-import {
-  type AccountProfileDto,
-  type DailySprintDto,
-  type LiveSnapshotDto,
-  formatCountdownMs,
-} from "../../lib";
+import type { AccountProfileDto, DailySprintDto } from "../../lib";
 
-function TelemetryTile({
-  label,
-  value,
-  hint,
+function TomorrowLineItem({
+  line,
+  index,
+  isPending,
+  onRemove,
 }: {
-  readonly label: string;
-  readonly value: string;
-  readonly hint: string;
+  readonly line: string;
+  readonly index: number;
+  readonly isPending: boolean;
+  readonly onRemove: (index: number) => void;
 }) {
-  return (
-    <div className="rounded-[6px] border border-[#24345e] bg-[#080e24] p-3">
-      <p className="text-[11px] font-semibold tracking-[0.04em] text-[#94a3b8] uppercase">
-        {label}
-      </p>
-      <p className="tnum mt-1 text-[20px] font-bold leading-[1.2] text-[#f8fafc]">{value}</p>
-      <p className="tnum mt-1 text-[12px] text-[#94a3b8]">{hint}</p>
-    </div>
-  );
-}
+  const handleRemove = useCallback(() => {
+    onRemove(index);
+  }, [index, onRemove]);
 
-interface GuardrailsProps {
-  readonly live: LiveSnapshotDto | undefined;
-  readonly nowMs: number;
-  readonly expiredScratchCount: number;
-  readonly selfQuoteDueCount: number;
-  readonly isLoading: boolean;
-}
-
-function GuardrailsGrid({
-  live,
-  nowMs,
-  expiredScratchCount,
-  selfQuoteDueCount,
-}: Omit<GuardrailsProps, "isLoading">) {
-  const active = live?.activeAuditions[0];
-  const remaining =
-    active === undefined ? 0 : Math.max(0, Date.parse(active.auditionEndsAt) - nowMs);
-  const capHint =
-    live?.dailyReplyCap.capStatus === "friction"
-      ? "Hard cap active"
-      : live?.dailyReplyCap.capStatus === "amber"
-        ? "Near 80/day cap"
-        : "Pace healthy";
   return (
-    <div className="mt-3 grid grid-cols-2 gap-3">
-      <TelemetryTile
-        hint={active === undefined ? "Post when free 2h" : `${String(active.views)} / 200 views`}
-        label="2h Audition"
-        value={active === undefined ? "Idle" : formatCountdownMs(remaining)}
-      />
-      <TelemetryTile
-        hint={capHint}
-        label="Reply Cap"
-        value={`${String(live?.dailyReplyCap.count ?? 0)} / 80`}
-      />
-      <TelemetryTile
-        hint="Ship-or-Trash due"
-        label="24h Scratchpad"
-        value={String(expiredScratchCount)}
-      />
-      <TelemetryTile
-        hint="Ready to resurface"
-        label="Day +4–7 Quotes"
-        value={String(selfQuoteDueCount)}
-      />
-    </div>
-  );
-}
-
-export function TodayGuardrailsCard(props: GuardrailsProps) {
-  return (
-    <section aria-label="Live Guardrail Telemetry" className={`${ENAMEL_CARD} p-4`}>
-      <h2 className="text-[15px] font-bold text-[#f8fafc]">Live Guardrails</h2>
-      {props.isLoading ? (
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className={`h-20 ${SKELETON_ENAMEL}`} />
-          <div className={`h-20 ${SKELETON_ENAMEL}`} />
-        </div>
-      ) : (
-        <GuardrailsGrid
-          expiredScratchCount={props.expiredScratchCount}
-          live={props.live}
-          nowMs={props.nowMs}
-          selfQuoteDueCount={props.selfQuoteDueCount}
-        />
-      )}
-    </section>
-  );
-}
-
-function TomorrowLinesList({ lines }: { readonly lines: readonly string[] }) {
-  if (lines.length === 0) {
-    return (
-      <p className="mt-2.5 text-[13px] leading-[1.5] text-[#94a3b8]">
-        Capture 3 raw lines from real life today so tomorrow never starts on a blank page.
-      </p>
-    );
-  }
-  return (
-    <ul className="mt-3 space-y-2">
-      {lines.map((line) => (
-        <li
-          key={line}
-          className="rounded-[6px] border border-[#24345e] bg-[#080e24] px-3 py-2 text-[13px] leading-[1.45] text-[#dbe4f5]"
-        >
-          {line}
-        </li>
-      ))}
-    </ul>
+    <li className="flex items-start justify-between gap-2 rounded-[6px] border border-[#24345e] bg-[#080e24] px-3 py-2 text-[13px] leading-[1.45] text-[#dbe4f5]">
+      <span className="min-w-0 flex-1">{line}</span>
+      <Button
+        aria-label={`Remove line: ${line}`}
+        className="shrink-0 rounded-[4px] p-1 text-[#94a3b8] transition-colors duration-150 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45"
+        disabled={isPending}
+        onClick={handleRemove}
+      >
+        <TrashIcon className="h-3.5 w-3.5" />
+      </Button>
+    </li>
   );
 }
 
@@ -138,6 +52,7 @@ interface TomorrowCardProps {
   readonly isPending: boolean;
   readonly onDraftChange: (value: string) => void;
   readonly onSubmit: (event: SyntheticEvent<HTMLFormElement>) => void;
+  readonly onRemoveLine: (index: number) => void;
 }
 
 export function TomorrowLinesCard(props: TomorrowCardProps) {
@@ -149,7 +64,23 @@ export function TomorrowLinesCard(props: TomorrowCardProps) {
           {String(props.lines.length)} / 3
         </span>
       </div>
-      <TomorrowLinesList lines={props.lines} />
+      {props.lines.length === 0 ? (
+        <p className="mt-2.5 text-[13px] leading-[1.5] text-[#94a3b8]">
+          Capture 3 raw lines from real life today so tomorrow never starts on a blank page.
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {props.lines.map((line, index) => (
+            <TomorrowLineItem
+              key={`${String(index)}-${line}`}
+              index={index}
+              isPending={props.isPending}
+              line={line}
+              onRemove={props.onRemoveLine}
+            />
+          ))}
+        </ul>
+      )}
       <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={props.onSubmit}>
         <Field className="min-w-0 flex-1" invalid={props.lineError !== null}>
           <FieldLabel className="sr-only">Line for tomorrow</FieldLabel>

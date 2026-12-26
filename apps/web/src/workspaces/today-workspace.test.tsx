@@ -1,198 +1,146 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  extractUrl,
-  jsonResponse,
-  makeLiveSnapshot,
-  makeProfileResponse,
-  makeSprint,
-  makeTodayResponse,
-  makeXApiStatus,
-  parseJsonBody,
-  renderAppAtRoute,
-  setFieldValue,
-} from "../test/test-helpers";
+import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
+import { setupTodayFetch } from "../test/today-test-mocks";
 
-interface TodayMockOpts {
-  handle?: string;
-  offlineAnchor?: string;
-  todayFails?: boolean;
-  addLineFails?: boolean;
-  questComplete?: boolean;
-  lines?: readonly string[];
-}
+const agent = createAgent();
 
-function makeQuestSummary(complete: boolean) {
-  if (!complete) {
-    return makeTodayResponse().questSummary;
-  }
-  return {
-    completedCount: 30,
-    totalDays: 30 as const,
-    completionPercent: 100,
-    isComplete: true,
-    nextDay: undefined,
-    currentPhase: "ride_it" as const,
-  };
-}
-
-function applySprintPatch(sprint: ReturnType<typeof makeSprint>, body: Record<string, unknown>) {
-  return {
-    ...sprint,
-    block1Completed:
-      typeof body["block1Completed"] === "boolean"
-        ? body["block1Completed"]
-        : sprint.block1Completed,
-    block2Completed:
-      typeof body["block2Completed"] === "boolean"
-        ? body["block2Completed"]
-        : sprint.block2Completed,
-    block3Completed:
-      typeof body["block3Completed"] === "boolean"
-        ? body["block3Completed"]
-        : sprint.block3Completed,
-    offlineAnchorCompleted:
-      typeof body["offlineAnchorCompleted"] === "boolean"
-        ? body["offlineAnchorCompleted"]
-        : sprint.offlineAnchorCompleted,
-  };
-}
-
-function resolveTodayStaticResponse(url: string, options?: TodayMockOpts): Response | null {
-  if (url.includes("/api/profile")) {
-    return jsonResponse(
-      makeProfileResponse({
-        handle: options?.handle ?? "builder_demo",
-        offlineAnchor: options?.offlineAnchor ?? "Close X after 60m.",
-      }),
-    );
-  }
-  if (url.includes("/api/xapi/status")) {
-    return jsonResponse(makeXApiStatus());
-  }
-  if (url.includes("/api/events/snapshot")) {
-    return jsonResponse(makeLiveSnapshot());
-  }
-  return null;
-}
-
-function setupTodayFetch(options?: TodayMockOpts) {
-  let todayFailOnce = options?.todayFails === true;
-  let sprint = makeSprint({
-    tomorrowThreeLinesJson: options?.lines ?? ["Why $12 coffee beat $200 ads"],
-  });
-
-  return vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-    const url = extractUrl(input);
-    const method = init?.method ?? "GET";
-    const staticResp = resolveTodayStaticResponse(url, options);
-    if (staticResp !== null) {
-      return Promise.resolve(staticResp);
-    }
-    if (url.includes("/api/today/tomorrow-lines") && method === "POST") {
-      if (options?.addLineFails === true) {
-        return Promise.resolve(jsonResponse({ error: "Line limit reached" }, 400));
-      }
-      const rawLine = parseJsonBody(init?.body)["line"];
-      const line = typeof rawLine === "string" ? rawLine : "";
-      sprint = { ...sprint, tomorrowThreeLinesJson: [...sprint.tomorrowThreeLinesJson, line] };
-      return Promise.resolve(jsonResponse({ sprint }));
-    }
-    if (url.includes("/api/today/sprint") && method === "PATCH") {
-      sprint = applySprintPatch(sprint, parseJsonBody(init?.body));
-      return Promise.resolve(jsonResponse({ sprint }));
-    }
-    if (todayFailOnce) {
-      todayFailOnce = false;
-      return Promise.resolve(jsonResponse({ error: "db busy" }, 500));
-    }
-    return Promise.resolve(
-      jsonResponse(
-        makeTodayResponse({
-          sprint,
-          questSummary: makeQuestSummary(options?.questComplete === true),
-        }),
-      ),
-    );
-  });
-}
-
-async function runUncalibratedSprintFlow() {
-  const fetchSpy = setupTodayFetch({ handle: "", offlineAnchor: "", lines: [] });
+async function runSprintAndLinesFlow() {
+  setupTodayFetch({ handle: "", offlineAnchor: "", lines: [] });
   renderAppAtRoute("/");
-
   expect(await screen.findByText(/Run your 3-minute Day-Zero Calibration first/iu)).toBeTruthy();
-  expect(screen.getByText(/No offline anchor configured yet/iu)).toBeTruthy();
-  expect(screen.getByText(/Capture 3 raw lines from real life today/iu)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /10m — Read your three topics/iu }));
+  await waitFor(() => {
+    expect(screen.getByText(/1 \/ 6 slots · 10 \/ 60m/iu)).toBeTruthy();
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Start 20m" }));
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(screen.getByTestId("block-timer-display").textContent).toBe("20:00");
 
   fireEvent.click(screen.getByRole("checkbox", { name: /Block 1/iu }));
-  await waitFor(() => {
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/today/sprint",
-      expect.objectContaining({ method: "PATCH" }),
-    );
-  });
   fireEvent.click(screen.getByRole("checkbox", { name: /Block 2/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Block 3/iu }));
-  fireEvent.click(screen.getByRole("checkbox", { name: /60 minutes done/iu }));
+  expect(await screen.findByTestId("sprint-wrapup-screen")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: /^60 minutes done/iu }));
 
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(await screen.findByText(/Write one concrete line before saving/iu)).toBeTruthy();
-
-  setFieldValue(
-    screen.getByLabelText("Line for tomorrow"),
-    "Measured 68% higher replies on concrete screenshots",
-  );
+  setFieldValue(screen.getByLabelText("Line for tomorrow"), "Concrete screenshot beat thread");
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  expect(
-    await screen.findByText(/Measured 68% higher replies on concrete screenshots/iu),
-  ).toBeTruthy();
+  expect(await screen.findByText(/Concrete screenshot beat thread/iu)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Remove line: Concrete screenshot/iu }));
+  await waitFor(() => {
+    expect(screen.getByText(/Capture 3 raw lines/iu)).toBeTruthy();
+  });
 }
 
-describe("TodayWorkspace and stub workspaces", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
+async function runQuestAndFocusFlow() {
+  setupTodayFetch();
+  renderAppAtRoute("/");
+  const spotlight = await screen.findByTestId("active-quest-spotlight");
+  expect(spotlight.textContent).toContain("Day 2 of 30");
+
+  setFieldValue(screen.getByLabelText("Mission evidence or note"), "Updated PFP & bio");
+  fireEvent.click(within(spotlight).getByRole("button", { name: "Save Note" }));
+  expect(await screen.findByText(/Saved note: Updated PFP & bio/iu)).toBeTruthy();
+
+  fireEvent.click(within(spotlight).getByRole("button", { name: "Complete Day 2" }));
+  await waitFor(() => {
+    expect(screen.getByTestId("active-quest-spotlight").textContent).toContain("Day 3 of 30");
   });
 
-  it("shows uncalibrated callout, toggles sprint blocks & anchor, and saves tomorrow lines", async () => {
-    await runUncalibratedSprintFlow();
-    expect(screen.getByText(/Measured 68% higher replies on concrete screenshots/iu)).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "D22–30 · Ride" }));
+  expect((await screen.findByTestId("quest-day-row-25")).textContent).toContain("Self-Quote");
+  const day30 = screen.getByTestId("quest-day-row-30");
+  fireEvent.click(within(day30).getByRole("button", { name: "Skip" }));
+  fireEvent.click(within(day30).getByRole("button", { name: "Complete" }));
+
+  const guard = screen.getByTestId("month-focus-guard");
+  fireEvent.click(within(guard).getByRole("radio", { name: /Month 3/iu }));
+  fireEvent.click(within(guard).getByRole("button", { name: "Log Side Project" }));
+  expect(guard.textContent).toContain("Don't Start a Podcast");
+  fireEvent.click(within(guard).getByRole("button", { name: "Reset" }));
+  expect(guard.textContent).toContain("Focus Locked In");
+}
+
+async function runDailyLogAndAgentFlow() {
+  setupTodayFetch();
+  renderAppAtRoute("/");
+  const logCard = await screen.findByTestId("daily-log-card");
+  const followersInput = await within(logCard).findByLabelText("Followers Snapshot");
+  setFieldValue(followersInput, "-5");
+  fireEvent.click(within(logCard).getByRole("button", { name: /Save 5-Min Daily Log/iu }));
+  expect(await within(logCard).findByText(/non-negative number/iu)).toBeTruthy();
+
+  setFieldValue(followersInput, "92");
+  setFieldValue(within(logCard).getByLabelText("One Strange Thing"), "4-line list got 14 saves.");
+  fireEvent.click(within(logCard).getByRole("button", { name: /Save 5-Min Daily Log/iu }));
+  expect(await within(logCard).findByText(/5-minute daily log saved/iu)).toBeTruthy();
+
+  const entries = getActiveAgentEntries(agent);
+  expect(entries.length).toBeGreaterThan(0);
+  expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
+}
+
+describe("TodayWorkspace — Sprint & 3h Allocator", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("completes slots, triggers wrap-up, and manages tomorrow lines", async () => {
+    await runSprintAndLinesFlow();
+    expect(screen.getByTestId("sprint-wrapup-screen")).toBeTruthy();
   });
 
-  it("handles Today load errors with Retry, completed 30-day quest, and line save errors", async () => {
-    setupTodayFetch({ todayFails: true, addLineFails: true, questComplete: true });
+  it("scales daily volume in 3h Allocator without lengthening posts", async () => {
+    setupTodayFetch();
     renderAppAtRoute("/");
+    expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "3h Scaler" }));
+    const allocator = await screen.findByTestId("volume-scaling-allocator");
+    expect(allocator.textContent).toContain("180 min total");
+    fireEvent.click(within(allocator).getByRole("radio", { name: "60m (Standard)" }));
+    expect(allocator.textContent).toContain("60 min total");
+  });
+});
 
-    expect(
-      await screen.findByText(/Could not load Today cockpit data from the local X-Guru server/iu),
-    ).toBeTruthy();
+describe("TodayWorkspace — Quest, Focus Guard, Daily Log & Errors", () => {
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("operates Day 1-30 Mission Engine and Month 2-3 Guard", async () => {
+    await runQuestAndFocusFlow();
+    expect(screen.getByTestId("month-focus-guard")).toBeTruthy();
+  });
+
+  it("saves 5-Min Daily Log and exposes named controls for createAgent()", async () => {
+    await runDailyLogAndAgentFlow();
+    expect(screen.getByTestId("daily-log-card")).toBeTruthy();
+  });
+
+  it("handles load, sprint rollback, line, and quest errors cleanly", async () => {
+    setupTodayFetch({
+      todayFails: true,
+      addLineFails: true,
+      sprintPatchFails: true,
+      questPatchFails: true,
+      questComplete: true,
+    });
+    renderAppAtRoute("/");
+    expect(await screen.findByText(/Could not load Today cockpit data/iu)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-
     expect(await screen.findByText(/30 \/ 30 days/iu)).toBeTruthy();
-    expect(screen.getByText(/All 30 stations completed/iu)).toBeTruthy();
-
-    setFieldValue(screen.getByLabelText("Line for tomorrow"), "Extra line that fails");
+    fireEvent.click(screen.getByRole("checkbox", { name: /Block 1/iu }));
+    expect(await screen.findByText(/Sprint write failed/iu)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    setFieldValue(screen.getByLabelText("Line for tomorrow"), "Extra line");
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByText(/Line limit reached/iu)).toBeTruthy();
-  });
-
-  it("renders all 4 modular workspace stubs (/studio, /radar, /vault, /lab)", async () => {
-    setupTodayFetch();
-    const routes: readonly [string, string][] = [
-      ["/studio", "Studio"],
-      ["/radar", "Radar & Rooms"],
-      ["/vault", "Vault"],
-      ["/lab", "Lab"],
-    ];
-    for (const [path, heading] of routes) {
-      const view = renderAppAtRoute(path);
-      // Sequential route mount/unmount verification
-      // oxlint-disable-next-line no-await-in-loop
-      expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
-      view.unmount();
-    }
+    fireEvent.click(
+      within(screen.getByTestId("quest-day-row-22")).getByRole("button", { name: "Reopen" }),
+    );
+    expect(await screen.findByText(/Quest update denied/iu)).toBeTruthy();
   });
 });

@@ -39,6 +39,7 @@ function attachSseSubscription(
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
     void queryClient.invalidateQueries({ queryKey: queryKeys.today });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.todayQuest });
     void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
   };

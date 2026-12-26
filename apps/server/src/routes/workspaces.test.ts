@@ -85,19 +85,57 @@ describe("Profile credentials partial merge (/api/profile/credentials)", () => {
   });
 });
 
+function seedTodayActivity(runtime: ReturnType<typeof createTestServer>) {
+  const db = runtime.ctx.getDb();
+  const post = db.repos.posts.createScratchPost({
+    body: "Series Part 1: why WAL mode fixed our multi-process lock.",
+    shape: "list",
+    seriesName: "Local-First Series",
+  });
+  db.repos.posts.recordFiveChecksGate(
+    post.id,
+    {
+      strangerLegible: true,
+      stopForLineOne: true,
+      clearSendability: true,
+      onlyIKnowDetail: true,
+      stayAndAnswerTwoHours: true,
+    },
+    true,
+  );
+  db.repos.posts.publishPost(post.id, { publishedAt: "2026-12-26T11:30:00.000Z" });
+  db.repos.engagement.logReply({
+    targetHandle: "peer_builder",
+    replyBody: "What are you building this week?",
+    repliedAt: "2026-12-26T11:59:50.000Z",
+  });
+  return post.id;
+}
+
 describe("Today routes (/api/today)", () => {
-  it("tracks 60-min sprint, tomorrow lines, and Day 1-30 quest progress", async () => {
-    const { app } = createTestServer();
-    expect((await app.request("/api/today")).status).toBe(200);
+  it("tracks 60-min sprint, daily log, tomorrow lines, quest progress, and enriched telemetry", async () => {
+    const runtime = createTestServer();
+    const { app } = runtime;
+    const postId = seedTodayActivity(runtime);
+    const todayRes = await app.request("/api/today");
+    expect(todayRes.status).toBe(200);
+    await expect(todayRes.json()).resolves.toMatchObject({
+      replyPace: { cap: { count: 1, status: "ok" }, pace: { status: "too_fast" } },
+      recentPosts: [{ id: postId, shape: "list", seriesName: "Local-First Series" }],
+      monthFocus: { totalPostsInWindow: 1, seriesPostsInWindow: 1, topShape: "list" },
+    });
+    const sprintPatch = {
+      block1Completed: true,
+      followersSnapshot: 88,
+      bestPostId: postId,
+      oneStrangeThing: "List post earned 5 bookmarks with 90 views.",
+    };
+    expect((await app.request(jsonReq("/api/today/sprint", "PATCH", sprintPatch))).status).toBe(
+      200,
+    );
     expect(
-      (await app.request(jsonReq("/api/today/sprint", "PATCH", { block1Completed: true }))).status,
-    ).toBe(200);
-    expect(
-      (
-        await app.request(
-          jsonReq("/api/today/tomorrow-lines", "POST", { line: "Deleted 4 services." }),
-        )
-      ).status,
+      (await app.request(jsonReq("/api/today/tomorrow-lines", "POST", { line: "Deleted 4." })))
+        .status,
     ).toBe(201);
     expect((await app.request("/api/today/quest")).status).toBe(200);
     expect(

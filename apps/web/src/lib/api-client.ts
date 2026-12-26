@@ -4,17 +4,22 @@ import type {
   DailySprintDto,
   HealthHistoryResponseDto,
   LiveSnapshotDto,
+  LogQuickReplyPayload,
+  LogQuickReplyResponseDto,
   ProfileAuditPayload,
   ProfileAuditResponseDto,
   ProfileResponseDto,
+  QuestListResponseDto,
   SaveCredentialsPayload,
   SaveHealthAuditPayload,
   SaveHealthAuditResponseDto,
   StartersResponseDto,
   StoriesResponseDto,
   TodayResponseDto,
+  UpdatePostMetricsPayload,
   UpdateProfilePayload,
   UpdateQuestDayPayload,
+  UpdateSprintPayload,
   XApiCallEstimateDto,
   XApiStatusDto,
   XApiSyncProfileResponseDto,
@@ -24,6 +29,7 @@ export const queryKeys = {
   profile: ["profile"] as const,
   xapiStatus: ["xapi", "status"] as const,
   today: ["today"] as const,
+  todayQuest: ["today", "quest"] as const,
   liveSnapshot: ["events", "snapshot"] as const,
   starters: ["studio", "starters"] as const,
   stories: ["vault", "stories"] as const,
@@ -91,12 +97,20 @@ const isCacheRes = (v: unknown): v is { readonly removed: number; readonly mode:
   hasAllKeys(v, ["removed", "mode"]);
 const isTodayRes = (v: unknown): v is TodayResponseDto =>
   hasAllKeys(v, ["sprint", "questSummary", "live"]);
+const isTodayQuestRes = (v: unknown): v is QuestListResponseDto =>
+  hasAllKeys(v, ["summary", "days"]);
 const isSprintRes = (v: unknown): v is { readonly sprint: DailySprintDto } =>
   hasAllKeys(v, ["sprint"]);
 const isQuestDayRes = (
   v: unknown,
 ): v is { readonly day: { readonly dayNumber: number; readonly status: string } } =>
   hasAllKeys(v, ["day"]);
+const isLogReplyRes = (v: unknown): v is LogQuickReplyResponseDto =>
+  hasAllKeys(v, ["dailyCount", "capStatus"]);
+const isUpdateMetricsRes = (v: unknown): v is { readonly post: { readonly id: string } } =>
+  hasAllKeys(v, ["post"]);
+const isDeletePostRes = (v: unknown): v is { readonly deleted: boolean; readonly id: string } =>
+  hasAllKeys(v, ["deleted", "id"]);
 const isLiveSnap = (v: unknown): v is LiveSnapshotDto =>
   hasAllKeys(v, ["xApiEnabled", "activeAuditions", "dailyReplyCap"]);
 const isStartersRes = (v: unknown): v is StartersResponseDto => hasAllKeys(v, ["starters"]);
@@ -173,13 +187,12 @@ export function fetchToday(): Promise<TodayResponseDto> {
   return requestJson("/api/today", isTodayRes);
 }
 
+export function fetchTodayQuest(): Promise<QuestListResponseDto> {
+  return requestJson("/api/today/quest", isTodayQuestRes);
+}
+
 export function patchTodaySprint(
-  patch: Partial<{
-    readonly block1Completed: boolean;
-    readonly block2Completed: boolean;
-    readonly block3Completed: boolean;
-    readonly offlineAnchorCompleted: boolean;
-  }>,
+  patch: UpdateSprintPayload,
 ): Promise<{ readonly sprint: DailySprintDto }> {
   return requestJson("/api/today/sprint", isSprintRes, {
     method: "PATCH",
@@ -201,6 +214,31 @@ export function patchQuestDay(
   return requestJson(`/api/today/quest/${String(dayNumber)}`, isQuestDayRes, {
     method: "PATCH",
     body: JSON.stringify(payload),
+  });
+}
+
+export function logQuickReply(payload: LogQuickReplyPayload): Promise<LogQuickReplyResponseDto> {
+  return requestJson("/api/radar/replies/log", isLogReplyRes, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updatePostMetrics(
+  postId: string,
+  payload: UpdatePostMetricsPayload,
+): Promise<{ readonly post: { readonly id: string } }> {
+  return requestJson(`/api/posts/${encodeURIComponent(postId)}/metrics`, isUpdateMetricsRes, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deletePost(
+  postId: string,
+): Promise<{ readonly deleted: boolean; readonly id: string }> {
+  return requestJson(`/api/posts/${encodeURIComponent(postId)}`, isDeletePostRes, {
+    method: "DELETE",
   });
 }
 

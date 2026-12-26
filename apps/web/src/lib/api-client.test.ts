@@ -13,6 +13,7 @@ import {
   ApiRequestError,
   addTomorrowLine,
   clearXApiCache,
+  deletePost,
   estimateXApiSync,
   fetchHealthHistory,
   fetchLiveSnapshot,
@@ -20,7 +21,9 @@ import {
   fetchStarters,
   fetchStories,
   fetchToday,
+  fetchTodayQuest,
   fetchXApiStatus,
+  logQuickReply,
   patchProfile,
   patchQuestDay,
   patchTodaySprint,
@@ -29,6 +32,7 @@ import {
   saveHealthAudit,
   syncXApiProfile,
   toggleXApi,
+  updatePostMetrics,
 } from "./api-client";
 
 async function testProfileAndXApiEndpoints() {
@@ -85,6 +89,24 @@ async function testTodayEndpoints() {
   await expect(patchQuestDay(1, { status: "in_progress" })).resolves.toMatchObject({
     day: { dayNumber: 1 },
   });
+
+  fetchMock.mockResolvedValueOnce(
+    jsonResponse({ summary: makeTodayResponse().questSummary, days: [] }),
+  );
+  await expect(fetchTodayQuest()).resolves.toMatchObject({ days: [] });
+
+  fetchMock.mockResolvedValueOnce(jsonResponse({ dailyCount: 15, capStatus: "ok" }, 201));
+  await expect(
+    logQuickReply({ targetHandle: "peer", replyBody: "What are you building?" }),
+  ).resolves.toMatchObject({ dailyCount: 15 });
+
+  fetchMock.mockResolvedValueOnce(jsonResponse({ post: { id: "p1" } }));
+  await expect(updatePostMetrics("p1", { views: 190 })).resolves.toMatchObject({
+    post: { id: "p1" },
+  });
+
+  fetchMock.mockResolvedValueOnce(jsonResponse({ deleted: true, id: "p1" }));
+  await expect(deletePost("p1")).resolves.toMatchObject({ deleted: true, id: "p1" });
 
   fetchMock.mockResolvedValueOnce(jsonResponse(makeLiveSnapshot()));
   return fetchLiveSnapshot();

@@ -1,13 +1,20 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateCreatorStudioReadiness } from "@x-guru/core";
-import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { useCallback, useMemo, useState } from "react";
 import {
   type AccountProfileDto,
   type HealthHistoryResponseDto,
   queryKeys,
   saveHealthAudit,
+  useCheckedToggle,
 } from "../../lib";
+
+function parseDateToMs(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  const parsed = Date.parse(`${trimmed}T00:00:00.000Z`);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
 
 function useCreatorStudioSave(
   healthHistory: HealthHistoryResponseDto,
@@ -22,21 +29,31 @@ function useCreatorStudioSave(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      saveHealthAudit({
-        hasLabelsOrNotices: healthHistory.latest?.hasLabelsOrNotices ?? false,
-        medianViewsPerPost: healthHistory.latest?.medianViewsPerPost ?? 0,
-        engagementRatePct: healthHistory.latest?.engagementRatePct ?? 0,
-        nonFollowerRepliesPresent: healthHistory.latest?.nonFollowerRepliesPresent ?? true,
-        profileVisitsWeekly: healthHistory.latest?.profileVisitsWeekly ?? 0,
-        profileVisitsGrowing: healthHistory.latest?.profileVisitsGrowing ?? false,
-        newFollowersWeekly: healthHistory.latest?.newFollowersWeekly ?? 0,
-        followersRisingWeekly: healthHistory.latest?.followersRisingWeekly ?? false,
+    mutationFn: () => {
+      const latest = healthHistory.latest;
+      const latestSb = latest?.shadowbanStepsJson;
+      return saveHealthAudit({
+        hasLabelsOrNotices: latest?.hasLabelsOrNotices ?? false,
+        medianViewsPerPost: latest?.medianViewsPerPost ?? 0,
+        engagementRatePct: latest?.engagementRatePct ?? 0,
+        nonFollowerRepliesPresent: latest?.nonFollowerRepliesPresent ?? true,
+        profileVisitsWeekly: latest?.profileVisitsWeekly ?? 0,
+        profileVisitsGrowing: latest?.profileVisitsGrowing ?? false,
+        newFollowersWeekly: latest?.newFollowersWeekly ?? 0,
+        followersRisingWeekly: latest?.followersRisingWeekly ?? false,
+        postLabelsClean: latestSb?.postLabelsClean ?? true,
+        loginNoticesClean: latestSb?.loginNoticesClean ?? true,
+        searchLatestVisible: latestSb?.searchLatestVisible ?? true,
+        suggestionVisible: latestSb?.suggestionVisible ?? true,
+        replyVisibilityOk: latestSb?.replyVisibilityOk ?? true,
+        nonFollowerImpressionsHealthy: latestSb?.nonFollowerImpressionsHealthy ?? true,
+        flaggedTriggers: latestSb?.flaggedTriggers ?? [],
         verifiedHomeImpressions90d: payload.parsedImpressions,
         ageAndCountryEligible: payload.ageCountryOk,
         identityVerified: payload.identityVerified,
         payoutAccountConnected: payload.payoutConnected,
-      }),
+      });
+    },
     onSuccess: () => {
       onSaved();
       void queryClient.invalidateQueries({ queryKey: queryKeys.healthHistory });
@@ -54,27 +71,34 @@ function useMonetizationInputs(
     String(latestCs?.verifiedHomeImpressions90d ?? 0),
   );
   const [ageCountryOk, setAgeCountryOk] = useState(latestCs?.ageAndCountryEligible ?? true);
+  const [originalPostsOnly, setOriginalPostsOnly] = useState(true);
   const [identityVerified, setIdentityVerified] = useState(latestCs?.identityVerified ?? false);
   const [payoutConnected, setPayoutConnected] = useState(latestCs?.payoutAccountConnected ?? false);
-  const onIdentityToggle = useCallback((c: CheckedState) => {
-    setIdentityVerified(c === true);
-  }, []);
-  const onPayoutToggle = useCallback((c: CheckedState) => {
-    setPayoutConnected(c === true);
-  }, []);
-  const onAgeCountryToggle = useCallback((c: CheckedState) => {
-    setAgeCountryOk(c === true);
-  }, []);
+  const [lastRejectionDate, setLastRejectionDate] = useState(
+    () => latestCs?.rejectedAt?.slice(0, 10) ?? "",
+  );
+  const [appealUsed, setAppealUsed] = useState(latestCs?.appealSubmittedAt !== undefined);
+  const onIdentityToggle = useCheckedToggle(setIdentityVerified);
+  const onPayoutToggle = useCheckedToggle(setPayoutConnected);
+  const onAgeCountryToggle = useCheckedToggle(setAgeCountryOk);
+  const onOriginalPostsToggle = useCheckedToggle(setOriginalPostsOnly);
+  const onAppealUsedToggle = useCheckedToggle(setAppealUsed);
   return {
     verifiedImpressions,
     setVerifiedImpressions,
     parsedImpressions: Math.max(0, Number(verifiedImpressions) || 0),
     ageCountryOk,
+    originalPostsOnly,
     identityVerified,
     payoutConnected,
+    lastRejectionDate,
+    setLastRejectionDate,
+    appealUsed,
     onIdentityToggle,
     onPayoutToggle,
     onAgeCountryToggle,
+    onOriginalPostsToggle,
+    onAppealUsedToggle,
   };
 }
 
@@ -96,9 +120,11 @@ export function useMonetizationState(
           verifiedHomeTimelineOriginalImpressions90d: f.parsedImpressions,
           ageYears: f.ageCountryOk ? 21 : 17,
           eligibleCountry: f.ageCountryOk,
-          originalPostsOnly: true,
+          originalPostsOnly: f.originalPostsOnly,
           identityCheckCompleted: f.identityVerified,
           payoutAccountConnected: f.payoutConnected,
+          appealUsed: f.appealUsed,
+          lastRejectionAtMs: parseDateToMs(f.lastRejectionDate),
         },
         nowMs,
       ),

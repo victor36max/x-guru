@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
 import { setupVaultLabMockFetch } from "../test/vault-lab-mocks";
 
-const agent = createAgent();
+let allowDestructive = false;
+const agent = createAgent({ allow: (step) => step.confirm === undefined || allowDestructive });
 
 async function runInterviewFlow() {
   setupVaultLabMockFetch({ failVaultOnce: true });
@@ -106,6 +107,8 @@ async function runMatrixWinnerFlow() {
 
   fireEvent.click(screen.getByRole("button", { name: /Spawn 20-Post Series Sprint/iu }));
   expect(await screen.findByText(/Spawned 20-Post Series Sprint/iu)).toBeTruthy();
+  expect(screen.getByTestId("series-sprint-progress-card")).toBeTruthy();
+  expect(screen.getByText(/1 \/ 20/iu)).toBeTruthy();
   expect(spy).toHaveBeenCalledWith("/api/posts", expect.objectContaining({ method: "POST" }));
 }
 
@@ -135,7 +138,10 @@ describe("VaultWorkspace end-to-end tabs", () => {
 });
 
 describe("VaultWorkspace agent readiness", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    allowDestructive = false;
+    vi.restoreAllMocks();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it("exposes named controls and gates destructive story deletion behind data-agent-confirm", async () => {
@@ -155,15 +161,22 @@ describe("VaultWorkspace agent readiness", () => {
       expect(screen.getByTestId("story-bank-list")).toBeTruthy();
     });
 
-    const openDelete = await agent.act({
-      steps: [{ ref: "Remove story Paid $4,200 for a landing page nobody read", action: "click" }],
-    });
-    expect(openDelete.ok).toBe(true);
-
-    const refused = await agent.act({
-      steps: [{ ref: "Remove story card?", action: "press", args: ["Confirm Delete Story"] }],
-    });
+    const deleteStep = {
+      steps: [
+        {
+          ref: "Remove story Paid $4,200 for a landing page nobody read",
+          action: "press",
+          args: ["Confirm Delete Story"],
+        },
+      ],
+    };
+    const refused = await agent.act(deleteStep);
     expect(refused.ok).toBe(false);
-    expect(refused.error?.message).toMatch(/Needs a person/iu);
+    expect(screen.getByText(/Paid \$4,200 for a landing page nobody read/iu)).toBeTruthy();
+
+    allowDestructive = true;
+    const approved = await agent.act(deleteStep);
+    expect(approved.ok).toBe(true);
+    expect(await screen.findByText(/Story card removed/iu)).toBeTruthy();
   });
 });

@@ -5,7 +5,8 @@ import { renderAppAtRoute, setFieldValue } from "../test/test-helpers";
 import { makeSampleExperiment } from "../test/vault-lab-fixtures";
 import { setupVaultLabMockFetch } from "../test/vault-lab-mocks";
 
-const agent = createAgent();
+let allowDestructive = false;
+const agent = createAgent({ allow: (step) => step.confirm === undefined || allowDestructive });
 
 async function runBatchesSfAndCsvFlow() {
   setupVaultLabMockFetch({ failLabOnce: true });
@@ -51,6 +52,16 @@ async function runFunnelsPre1kAnd1kFlow() {
   expect(await screen.findByText(/Distribution vs\. Utility \(Bookmark\) Split/iu)).toBeTruthy();
   expect(screen.getByText(/Reach vs\. Conversion Dual-Engine Funnel/iu)).toBeTruthy();
   expect(screen.getByText(/1\. Follows \/ 1K Impressions \(Pre-1K\)/iu)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>(/Follows \(\+4\)/iu).value).toBe("44");
+  expect(screen.getByLabelText<HTMLInputElement>(/Reposts \(\+1\)/iu).value).toBe("8");
+  expect(screen.getByLabelText<HTMLInputElement>(/Mutual Replies \(\+20\)/iu).value).toBe("0");
+  expect(screen.getByLabelText<HTMLInputElement>(/DMs \(\+5\)/iu).value).toBe("0");
+  expect(screen.getByLabelText<HTMLInputElement>(/Reports \(-234\)/iu).value).toBe("0");
+  expect(screen.getByLabelText<HTMLInputElement>("Total Impressions").value).toBe("5200");
+  setFieldValue(screen.getByLabelText(/Mutual Replies \(\+20\)/iu), "2");
+  setFieldValue(screen.getByLabelText("Total Impressions"), "2400");
+  setFieldValue(screen.getByLabelText("New Followers"), "12");
+  setFieldValue(screen.getByLabelText("Profile Visits"), "30");
   firstRender.unmount();
 
   setupVaultLabMockFetch({ profileOverrides: { currentStage: "1k_10k", followerCount: 3_400 } });
@@ -94,30 +105,32 @@ async function runActiveExperimentLifecycleFlow() {
   fireEvent.click(screen.getByRole("button", { name: /Log Post \(\+1\)/iu }));
   expect(await screen.findByText(/Logged post \(4 \/ 10\)/iu)).toBeTruthy();
 
-  const openAbort = await agent.act({
-    steps: [{ ref: "Abort Experiment", action: "click" }],
-  });
-  expect(openAbort.ok).toBe(true);
-  const refused = await agent.act({
+  const abortStep = {
     steps: [
       {
-        ref: "Abort active 10-post experiment?",
+        ref: "Abort Experiment",
         action: "press",
         args: ["Confirm Abort Experiment"],
       },
     ],
-  });
+  };
+  const refused = await agent.act(abortStep);
   expect(refused.ok).toBe(false);
-  expect(refused.error?.message).toMatch(/Needs a person/iu);
+  expect(screen.getByTestId("active-experiment-lock")).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: /Confirm Abort Experiment/iu }));
+  allowDestructive = true;
+  const approved = await agent.act(abortStep);
+  expect(approved.ok).toBe(true);
   await waitFor(() => {
     expect(screen.queryByTestId("active-experiment-lock")).toBeNull();
   });
 }
 
 describe("LabWorkspace batches, funnels, stall, and repair", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    allowDestructive = false;
+    vi.restoreAllMocks();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it("recovers from error, renders Batch-30 + Binomial curve, Retro modal, CSV import, and S/F audit", async () => {

@@ -86,9 +86,13 @@ async function runEmptyAndErrorVaultFlow() {
   expect(await screen.findByText(/No pinned 4-line intro recorded yet/iu)).toBeTruthy();
   expect(screen.getByText(/No published posts in SQLite yet/iu)).toBeTruthy();
 
-  const fileInput = screen.getByLabelText(/Preview Local Portrait File/iu);
+  const fileInput = document.querySelector<HTMLInputElement>(
+    '[data-slot="file-input"] input[type="file"]',
+  );
+  expect(fileInput).toBeTruthy();
   const file = new File(["img"], "face.png", { type: "image/png" });
-  fireEvent.change(fileInput, { target: { files: [file] } });
+  if (fileInput !== null) fireEvent.change(fileInput, { target: { files: [file] } });
+  expect(await screen.findByText("face.png")).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: /Face bigger than background/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /Bio states reader benefit/iu }));
   fireEvent.click(screen.getByRole("checkbox", { name: /4-line intro pinned/iu }));

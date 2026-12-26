@@ -15,6 +15,24 @@ export interface LabMockSlice {
   conversions: OffPlatformConversionDto[];
 }
 
+function buildRepairDiagnosisResponse(body: Record<string, unknown>): Response {
+  const med = typeof body["medianViews"] === "number" ? body["medianViews"] : 150;
+  return jsonResponse(
+    diagnoseRepairRows({
+      medianViews: med,
+      previousMedianViews:
+        typeof body["previousMedianViews"] === "number" ? body["previousMedianViews"] : undefined,
+      followRate: typeof body["followRate"] === "number" ? body["followRate"] : undefined,
+      bookmarkToViewRate:
+        typeof body["bookmarkToViewRate"] === "number" ? body["bookmarkToViewRate"] : undefined,
+      likesCount: typeof body["likesCount"] === "number" ? body["likesCount"] : undefined,
+      repliesCount: typeof body["repliesCount"] === "number" ? body["repliesCount"] : undefined,
+      hasSingleHitWithoutRepeatFormat: body["hasSingleHitWithoutRepeatFormat"] === true,
+      hatesOpeningApp: body["hatesOpeningApp"] === true,
+    }),
+  );
+}
+
 export function handleLabDiagnosticMutations(
   url: string,
   method: string,
@@ -50,8 +68,7 @@ export function handleLabDiagnosticMutations(
     );
   }
   if (url.includes("/api/lab/repair/diagnose") && method === "POST") {
-    const med = typeof body["medianViews"] === "number" ? body["medianViews"] : 150;
-    return jsonResponse(diagnoseRepairRows({ medianViews: med }));
+    return buildRepairDiagnosisResponse(body);
   }
   return null;
 }

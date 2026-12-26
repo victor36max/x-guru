@@ -183,7 +183,7 @@ function ConversionInputFields({ f }: { readonly f: ReturnType<typeof useConvers
           <Input
             className={PORCELAIN_INPUT}
             onValueChange={f.setDestUrl}
-            placeholder="https://gosupersonic.sh"
+            placeholder="https://example.com"
             required
             value={f.destUrl}
           />

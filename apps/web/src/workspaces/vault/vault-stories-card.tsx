@@ -41,10 +41,10 @@ function DeleteStoryDialog({
         <div className="mt-4 flex justify-end gap-2">
           <AlertDialogClose className={BTN_PORCELAIN_SECONDARY}>Cancel</AlertDialogClose>
           <AlertDialogClose
+            action={onConfirm}
             className={BTN_DANGER_PORCELAIN}
             data-agent-confirm={`Deletes story "${storyTitle}" from the Personal Story Bank`}
             disabled={isDeleting}
-            onClick={onConfirm}
             value="confirm"
           >
             Confirm Delete Story

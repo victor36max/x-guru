@@ -96,9 +96,10 @@ export function useLabWorkspaceQueries() {
   const refetchCore = useCallback(() => {
     void profileQuery.refetch();
     void batchesQuery.refetch();
+    void postsQuery.refetch();
     void healthQuery.refetch();
     void experimentsQuery.refetch();
-  }, [batchesQuery, experimentsQuery, healthQuery, profileQuery]);
+  }, [batchesQuery, experimentsQuery, healthQuery, postsQuery, profileQuery]);
   return {
     profileQuery,
     batchesQuery,

@@ -115,6 +115,7 @@ function LabRepairAndHealthPanels({
           <LabRepairSection
             baselineMedianViews={latestMedian}
             experimentsData={experimentsData}
+            posts={q.postsQuery.data?.posts ?? EMPTY_POSTS}
             rows={q.repairQuery.data?.rows ?? EMPTY_REPAIR_ROWS}
           />
           <LabResurrectionSection
@@ -205,11 +206,13 @@ export function LabWorkspace() {
   const isLoading =
     q.profileQuery.isLoading ||
     q.batchesQuery.isLoading ||
+    q.postsQuery.isLoading ||
     q.healthQuery.isLoading ||
     q.experimentsQuery.isLoading;
   const hasError =
     q.profileQuery.isError ||
     q.batchesQuery.isError ||
+    q.postsQuery.isError ||
     q.healthQuery.isError ||
     q.experimentsQuery.isError;
   const profile = q.profileQuery.data?.profile;

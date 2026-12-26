@@ -1,13 +1,29 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
+import {
+  extractUrl,
+  getActiveAgentEntries,
+  renderAppAtRoute,
+  setFieldValue,
+} from "../test/test-helpers";
 import { setupVaultLabMockFetch } from "../test/vault-lab-mocks";
 
 const agent = createAgent();
 
+function parsePostedJson(
+  spy: ReturnType<typeof setupVaultLabMockFetch>["spy"],
+  pathPart: string,
+): unknown {
+  const match = spy.mock.calls.find(
+    ([input, init]) => extractUrl(input).includes(pathPart) && init?.method === "POST",
+  );
+  const rawBody = typeof match?.[1]?.body === "string" ? match[1].body : "{}";
+  return JSON.parse(rawBody);
+}
+
 async function runHealthAndShadowbanFlow() {
-  setupVaultLabMockFetch({ profileOverrides: { planTier: "premium_plus" } });
+  const { spy } = setupVaultLabMockFetch({ profileOverrides: { planTier: "premium_plus" } });
   renderAppAtRoute("/lab");
   fireEvent.click(await screen.findByRole("tab", { name: /Health & Shadowban/iu }));
 
@@ -23,8 +39,15 @@ async function runHealthAndShadowbanFlow() {
     /CRITICAL: Verify phone\/email immediately/iu,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: /Save Health & Shadowban Audit/iu }));
-  expect(await screen.findByText(/Saved weekly health audit/iu)).toBeTruthy();
+  const saveBtn = screen.getByRole("button", { name: /Save Health & Shadowban Audit/iu });
+  const healthForm = saveBtn.closest("form");
+  expect(healthForm).toBeTruthy();
+  if (healthForm !== null) fireEvent.submit(healthForm);
+  expect(await screen.findByText(/Saved weekly health audit \(first failing step:/iu)).toBeTruthy();
+  expect(parsePostedJson(spy, "/api/lab/health")).toMatchObject({
+    verifiedHomeImpressions90d: 120_000,
+    identityVerified: true,
+  });
 
   const checklistSteps = screen.getAllByRole("checkbox", { name: /^1\./u });
   const stepOne = checklistSteps.at(-1);
@@ -43,9 +66,11 @@ async function runMonetizationStageFlow() {
   expect(screen.getByTestId("creator-studio-collapsible-trigger")).toBeTruthy();
   fireEvent.click(screen.getByTestId("creator-studio-collapsible-trigger"));
   expect(await screen.findByText(/Qualified-Impression Volatility/iu)).toBeTruthy();
+  expect(screen.getByTestId("payout-periods-empty")).toBeTruthy();
+  expect(screen.getByTestId("payout-blended-rate").textContent).toContain("No payouts logged");
   preRender.unmount();
 
-  setupVaultLabMockFetch({
+  const { spy } = setupVaultLabMockFetch({
     profileOverrides: { currentStage: "1k_10k", followerCount: 2_800, verifiedFollowerCount: 540 },
   });
   renderAppAtRoute("/lab");
@@ -58,9 +83,14 @@ async function runMonetizationStageFlow() {
 
   fireEvent.click(screen.getByRole("button", { name: /Save Creator Studio Readiness/iu }));
   expect(await screen.findByText(/Saved Creator Studio readiness/iu)).toBeTruthy();
+  expect(parsePostedJson(spy, "/api/lab/health")).toMatchObject({
+    postLabelsClean: true,
+    searchLatestVisible: true,
+    flaggedTriggers: [],
+  });
 
   const destInput = screen.getByLabelText("Destination URL");
-  setFieldValue(destInput, "https://gosupersonic.sh/kit");
+  setFieldValue(destInput, "https://example.com/kit");
   setFieldValue(screen.getByLabelText("UTM Campaign"), "spring-kit-launch");
   setFieldValue(screen.getByLabelText("Clicks"), "80");
   setFieldValue(screen.getByLabelText("Signups"), "16");

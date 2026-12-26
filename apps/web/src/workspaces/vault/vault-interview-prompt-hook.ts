@@ -1,10 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { buildLifeInterviewContextPrompt } from "../../lib";
-
-function ignoreError(): null {
-  return null;
-}
+import { buildLifeInterviewContextPrompt, copyToClipboard } from "../../lib";
 
 export function useLifePromptCopier() {
   const [promptText, setPromptText] = useState<string | null>(null);
@@ -14,9 +10,7 @@ export function useLifePromptCopier() {
     onSuccess: (pack) => {
       const combined = `${pack.systemPrompt}\n\n${pack.userPrompt}`;
       setPromptText(combined);
-      if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-        void navigator.clipboard.writeText(combined).catch(ignoreError);
-      }
+      void copyToClipboard(combined);
       setCopyFeedback("Context-injected anti-sycophancy interview prompt ready & copied.");
     },
     onError: () => {

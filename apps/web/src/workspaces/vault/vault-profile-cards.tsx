@@ -1,8 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Input } from "@ui-sdk/react/input";
-import type { ChangeEvent } from "react";
-import { ArrowRightIcon, FIELD_LABEL_PORCELAIN, PORCELAIN_INPUT } from "../../components/ui";
+import {
+  ArrowRightIcon,
+  BTN_PORCELAIN_SECONDARY,
+  FIELD_LABEL_PORCELAIN,
+  PORCELAIN_INPUT,
+} from "../../components/ui";
 import { type IntroVersionDto, type PostDto, formatHandle } from "../../lib";
 
 function AvatarCircle({
@@ -34,12 +39,14 @@ function AvatarCircle({
 
 function AvatarPathInputs({
   avatarPath,
+  selectedFileName,
   onAvatarPathChange,
-  onFileChange,
+  onFilesChange,
 }: {
   readonly avatarPath: string;
+  readonly selectedFileName: string | null;
   readonly onAvatarPathChange: (value: string) => void;
-  readonly onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  readonly onFilesChange: (files: readonly File[]) => void;
 }) {
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -52,18 +59,19 @@ function AvatarPathInputs({
           value={avatarPath}
         />
       </Field>
-      <div className="space-y-1">
-        <label className={FIELD_LABEL_PORCELAIN} htmlFor="vault-avatar-file-input">
-          Preview Local Portrait File
-        </label>
-        <input
-          accept="image/*"
-          className="block w-full rounded-[6px] border border-[#cbd5e1] bg-white px-2.5 py-2 text-[12px] text-[#0f172a]"
-          id="vault-avatar-file-input"
-          onChange={onFileChange}
-          type="file"
-        />
-      </div>
+      <Field className="space-y-1" name="vaultAvatarFile">
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Preview Local Portrait File</FieldLabel>
+        <FileInput accept="image/*" onValueChange={onFilesChange}>
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <FileInputTrigger className={BTN_PORCELAIN_SECONDARY}>
+              {selectedFileName === null ? "Choose Portrait Image" : "Replace Portrait Image"}
+            </FileInputTrigger>
+            <span className="truncate text-[12px] text-[#475569]">
+              {selectedFileName ?? "No file chosen"}
+            </span>
+          </div>
+        </FileInput>
+      </Field>
     </div>
   );
 }
@@ -72,14 +80,16 @@ export function AvatarFacePreview({
   handle,
   avatarPreviewUrl,
   avatarPath,
+  selectedFileName,
   onAvatarPathChange,
-  onFileChange,
+  onFilesChange,
 }: {
   readonly handle: string;
   readonly avatarPreviewUrl: string | null;
   readonly avatarPath: string;
+  readonly selectedFileName: string | null;
   readonly onAvatarPathChange: (value: string) => void;
-  readonly onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  readonly onFilesChange: (files: readonly File[]) => void;
 }) {
   const imageSrc =
     avatarPreviewUrl ??
@@ -98,7 +108,8 @@ export function AvatarFacePreview({
         <AvatarPathInputs
           avatarPath={avatarPath}
           onAvatarPathChange={onAvatarPathChange}
-          onFileChange={onFileChange}
+          onFilesChange={onFilesChange}
+          selectedFileName={selectedFileName}
         />
       </div>
     </div>

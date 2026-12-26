@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { ENAMEL_CARD } from "../../components/ui";
-import type { MatrixResponseDto } from "../../lib";
+import { type MatrixResponseDto, buildMatrixCellLookup, makeMatrixCellKey } from "../../lib";
 
 function heatCellClass(medianViews: number, tested: boolean): string {
   if (!tested) return "border-[#24345e] bg-[#080e24] text-[#64748b]";
@@ -11,7 +11,7 @@ function heatCellClass(medianViews: number, tested: boolean): string {
 
 function HeatmapTable({ matrixData }: { readonly matrixData: MatrixResponseDto }) {
   const cellLookup = useMemo(
-    () => new Map(matrixData.matrix.cells.map((c) => [`${c.topic}::${c.shape}`, c])),
+    () => buildMatrixCellLookup(matrixData.matrix.cells),
     [matrixData.matrix.cells],
   );
   return (
@@ -32,7 +32,7 @@ function HeatmapTable({ matrixData }: { readonly matrixData: MatrixResponseDto }
             <tr key={topic}>
               <td className="px-2 py-1.5 font-bold text-[#f8fafc]">{topic}</td>
               {matrixData.shapes.map((shape) => {
-                const cell = cellLookup.get(`${topic}::${shape.id}`);
+                const cell = cellLookup.get(makeMatrixCellKey(topic, shape.id));
                 const tested = cell !== undefined && cell.postCount > 0;
                 return (
                   <td

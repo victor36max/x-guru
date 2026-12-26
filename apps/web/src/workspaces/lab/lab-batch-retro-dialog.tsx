@@ -17,11 +17,7 @@ import {
   BTN_SECONDARY,
   CloseIcon,
 } from "../../components/ui";
-import { type ContextPromptResponseDto, runReadingNumbersPrompt } from "../../lib";
-
-function ignoreError(): null {
-  return null;
-}
+import { type ContextPromptResponseDto, copyToClipboard, runReadingNumbersPrompt } from "../../lib";
 
 function BatchRetroStatsGrid({ batch }: { readonly batch: BatchOfThirtyCohort }) {
   const quietPct = Math.round(batch.quietRate * 100);
@@ -90,12 +86,8 @@ function useReadingNumbersMutation() {
     onSuccess: (res, executeWithByok) => {
       setPromptRes(res);
       setErrorMessage(null);
-      if (
-        !executeWithByok &&
-        typeof navigator !== "undefined" &&
-        navigator.clipboard !== undefined
-      ) {
-        void navigator.clipboard.writeText(res.pack.promptText).catch(ignoreError);
+      if (!executeWithByok) {
+        void copyToClipboard(res.pack.promptText);
       }
       setFeedback(
         executeWithByok

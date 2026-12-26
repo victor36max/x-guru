@@ -108,7 +108,7 @@ async function runLabMonetizationE2e(page: Page) {
   await expect(page.getByTestId("day-zero-paperwork-card")).toBeVisible();
   await expect(page.getByTestId("creator-studio-collapsible-trigger")).toBeVisible();
 
-  await page.getByLabel("Destination URL").fill("https://gosupersonic.sh/e2e-funnel");
+  await page.getByLabel("Destination URL").fill("https://example.com/e2e-funnel");
   await page.getByLabel("UTM Campaign").fill("e2e-pinned-intro");
   await page.getByLabel("Clicks").fill("42");
   await page.getByLabel("Signups").fill("9");

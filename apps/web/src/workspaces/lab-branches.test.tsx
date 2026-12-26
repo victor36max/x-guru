@@ -26,12 +26,47 @@ import { setupVaultLabMockFetch } from "../test/vault-lab-mocks";
 
 const agent = createAgent();
 
+function makeFlaggedHealthHistory() {
+  const base = makeSampleHealthHistory("premium_plus");
+  return {
+    ...base,
+    latest:
+      base.latest === null
+        ? null
+        : {
+            ...base.latest,
+            shadowbanStepsJson: {
+              postLabelsClean: true,
+              loginNoticesClean: true,
+              searchLatestVisible: true,
+              suggestionVisible: true,
+              replyVisibilityOk: true,
+              nonFollowerImpressionsHealthy: true,
+              flaggedTriggers: ["bulk_unsolicited_replies_mentions_dms"],
+            },
+          },
+  };
+}
+
+function makeSampleExperimentsWithHistory() {
+  return {
+    active: makeSampleExperiment(),
+    history: [
+      makeSampleExperiment({
+        id: "exp-done",
+        status: "completed",
+        postsCounted: 10,
+        beforeMedian: 180,
+        afterMedian: 640,
+      }),
+    ],
+  };
+}
+
 function resolveByokLabGet(url: string): Response {
   if (url.includes("/api/lab/batches")) return jsonResponse(makeSampleBatches());
-  if (url.includes("/api/lab/health")) return jsonResponse(makeSampleHealthHistory("premium_plus"));
-  if (url.includes("/api/lab/experiments")) {
-    return jsonResponse({ active: makeSampleExperiment(), history: [] });
-  }
+  if (url.includes("/api/lab/health")) return jsonResponse(makeFlaggedHealthHistory());
+  if (url.includes("/api/lab/experiments")) return jsonResponse(makeSampleExperimentsWithHistory());
   if (url.includes("/api/lab/repair")) return jsonResponse({ rows: SAMPLE_REPAIR_ROWS });
   if (url.includes("/api/lab/matrix")) return jsonResponse(makeSampleMatrix(true));
   if (url.includes("/api/posts/resurrection")) return jsonResponse({ posts: [makeSamplePost()] });
@@ -101,6 +136,10 @@ async function runByokRetroAndHealthToggles() {
 
   fireEvent.click(screen.getByRole("tab", { name: /Health & Shadowban/iu }));
   expect(await screen.findByText(/All 19 foundational steps checked/iu)).toBeTruthy();
+  const rapidTrigger = screen.getByRole("checkbox", {
+    name: /Bulk unsolicited replies, mentions, or DMs/iu,
+  });
+  expect(rapidTrigger.getAttribute("aria-checked")).toBe("true");
 
   for (const label of [
     /3b\. Getting replies from non-followers/iu,
@@ -124,6 +163,14 @@ async function runMonetizationAndExperimentValidation() {
   renderAppAtRoute("/lab");
 
   fireEvent.click(await screen.findByRole("tab", { name: /Stall, Repair & Retry/iu }));
+  expect(await screen.findByTestId("experiment-history-list")).toBeTruthy();
+  expect(screen.getByText(/180 → 640/iu)).toBeTruthy();
+  setFieldValue(screen.getByLabelText("Prior Median"), "1500");
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: /One big hit without a repeatable format/iu }),
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: /Dreading opening the app lately/iu }));
+  fireEvent.click(screen.getByRole("button", { name: /Auto-Diagnose Symptom/iu }));
   const logForm = (await screen.findByLabelText("Count Post Toward Experiment")).closest("form");
   if (logForm !== null) fireEvent.submit(logForm);
   expect(await screen.findByText(/Enter a post ID or label first/iu)).toBeTruthy();

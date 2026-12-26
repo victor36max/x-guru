@@ -7,17 +7,19 @@ import {
   WINNING_SHAPE_SERIES_TARGET,
 } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   ArrowRightIcon,
   BTN_PRIMARY,
   BTN_SECONDARY,
   ENAMEL_CARD,
   PORCELAIN_CARD,
+  ProgressBarField,
   SKELETON_ENAMEL,
 } from "../../components/ui";
 import {
   type MatrixResponseDto,
+  type PostDto,
   createScratchPost,
   fetchTopicShapeMatrix,
   queryKeys,
@@ -36,6 +38,54 @@ function winnerHeading(winner: MatrixResponseDto["winner"], shapeLabel: string):
   return winner.status === "testing_in_progress"
     ? "2-Week Discovery Sprint In Progress"
     : "Waiting for 5+ Published Posts";
+}
+
+function summarizeSeriesSprints(
+  posts: readonly PostDto[],
+  spawnedSeriesName: string | null,
+): readonly { readonly name: string; readonly count: number }[] {
+  const counts = new Map<string, number>();
+  for (const post of posts) {
+    if (post.seriesName !== null && post.seriesName.trim().length > 0) {
+      counts.set(post.seriesName, (counts.get(post.seriesName) ?? 0) + 1);
+    }
+  }
+  if (spawnedSeriesName !== null && !counts.has(spawnedSeriesName)) {
+    counts.set(spawnedSeriesName, 1);
+  }
+  return [...counts.entries()].map(([name, count]) => ({ name, count }));
+}
+
+function SeriesSprintProgressCard({
+  sprints,
+}: {
+  readonly sprints: readonly { readonly name: string; readonly count: number }[];
+}) {
+  if (sprints.length === 0) return null;
+  return (
+    <section className={`${ENAMEL_CARD} space-y-3 p-5`} data-testid="series-sprint-progress-card">
+      <h3 className="text-[14px] font-bold text-white">
+        Active {String(WINNING_SHAPE_SERIES_TARGET)}-Post Series Sprint Progress (Ch 10)
+      </h3>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {sprints.map((sprint) => (
+          <div
+            key={sprint.name}
+            className="rounded-[6px] border border-[#24345e] bg-[#080e24] p-3.5"
+          >
+            <ProgressBarField
+              label={sprint.name}
+              max={WINNING_SHAPE_SERIES_TARGET}
+              surface="enamel"
+              tone={sprint.count >= WINNING_SHAPE_SERIES_TARGET ? "green" : "cobalt"}
+              value={sprint.count}
+              valueText={`${String(sprint.count)} / ${String(WINNING_SHAPE_SERIES_TARGET)}`}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function SpawnStatusCallout({
@@ -119,6 +169,7 @@ function WinnerBanner({
 function useSpawnSeriesMutation() {
   const queryClient = useQueryClient();
   const [spawnMessage, setSpawnMessage] = useState<string | null>(null);
+  const [spawnedSeriesName, setSpawnedSeriesName] = useState<string | null>(null);
   const [spawnError, setSpawnError] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: (winningShape: string) => {
@@ -132,9 +183,9 @@ function useSpawnSeriesMutation() {
       });
     },
     onSuccess: (res) => {
-      setSpawnMessage(
-        `Spawned 20-Post Series Sprint (${res.post.seriesName ?? "Series"} · Part 1/20 saved).`,
-      );
+      const seriesLabel = res.post.seriesName ?? "Series";
+      setSpawnedSeriesName(seriesLabel);
+      setSpawnMessage(`Spawned 20-Post Series Sprint (${seriesLabel} · Part 1/20 saved).`);
       setSpawnError(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.postsPublished });
     },
@@ -148,7 +199,13 @@ function useSpawnSeriesMutation() {
     },
     [mutation],
   );
-  return { spawnMessage, spawnError, isSpawning: mutation.isPending, onSpawnSeries };
+  return {
+    spawnMessage,
+    spawnedSeriesName,
+    spawnError,
+    isSpawning: mutation.isPending,
+    onSpawnSeries,
+  };
 }
 
 function MatrixErrorState({ onRetry }: { readonly onRetry: () => void }) {
@@ -165,7 +222,7 @@ function MatrixErrorState({ onRetry }: { readonly onRetry: () => void }) {
   );
 }
 
-export function VaultMatrixSection() {
+export function VaultMatrixSection({ posts }: { readonly posts: readonly PostDto[] }) {
   const [daysTestingInput, setDaysTestingInput] = useState("7");
   const daysTesting = Math.max(0, Math.min(365, Math.floor(Number(daysTestingInput) || 0)));
   const matrixQuery = useQuery({
@@ -174,6 +231,10 @@ export function VaultMatrixSection() {
     staleTime: 15_000,
   });
   const spawn = useSpawnSeriesMutation();
+  const seriesSprints = useMemo(
+    () => summarizeSeriesSprints(posts, spawn.spawnedSeriesName),
+    [posts, spawn.spawnedSeriesName],
+  );
   const onRetry = useCallback(() => void matrixQuery.refetch(), [matrixQuery]);
 
   if (matrixQuery.isLoading) {
@@ -196,6 +257,7 @@ export function VaultMatrixSection() {
         spawnError={spawn.spawnError}
         spawnMessage={spawn.spawnMessage}
       />
+      <SeriesSprintProgressCard sprints={seriesSprints} />
       <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <PatienceAnchorBox

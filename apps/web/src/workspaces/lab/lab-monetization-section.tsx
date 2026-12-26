@@ -1,6 +1,8 @@
 import {
+  CREATOR_STUDIO_MAX_APPEALS,
   CREATOR_STUDIO_MIN_VERIFIED_FOLLOWERS,
   CREATOR_STUDIO_MIN_VERIFIED_IMPRESSIONS_90D,
+  CREATOR_STUDIO_RETRY_WAIT_DAYS,
 } from "@x-guru/core";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
@@ -56,6 +58,90 @@ function CreatorStudioProgressBars({
   );
 }
 
+function CreatorStudioRetryControls({
+  m,
+}: {
+  readonly m: ReturnType<typeof useMonetizationState>;
+}) {
+  const { retryTracker } = m.readiness;
+  return (
+    <div className="space-y-2.5 rounded-[6px] border border-[#cbd5e1] bg-white p-3.5">
+      <p className="text-[12px] font-bold text-[#0f172a]">
+        Ch 17 Application Rules ({String(CREATOR_STUDIO_MAX_APPEALS)} appeal ·{" "}
+        {String(CREATOR_STUDIO_RETRY_WAIT_DAYS)}-day retry cooldown)
+      </p>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:items-end">
+        <Field className="space-y-1" name="csLastRejectionDate">
+          <FieldLabel className={FIELD_LABEL_PORCELAIN}>
+            Last Rejection Date (optional, YYYY-MM-DD)
+          </FieldLabel>
+          <Input
+            className={`${PORCELAIN_INPUT} tnum`}
+            onValueChange={m.setLastRejectionDate}
+            placeholder="YYYY-MM-DD"
+            type="date"
+            value={m.lastRejectionDate}
+          />
+        </Field>
+        <CheckboxField
+          checked={m.appealUsed}
+          description={`Max ${String(CREATOR_STUDIO_MAX_APPEALS)} appeal allowed per rejection.`}
+          label="1 appeal already used"
+          onCheckedChange={m.onAppealUsedToggle}
+        />
+      </div>
+      {retryTracker.hasPriorRejection ? (
+        <p
+          className="text-[12px] font-semibold text-[#1548cc]"
+          data-testid="creator-studio-retry-status"
+        >
+          {retryTracker.canAppeal ? "1 appeal available" : "Appeal already used"} ·{" "}
+          {retryTracker.canReapplyNow
+            ? "42-day retry window open — eligible to reapply."
+            : `${String(retryTracker.daysUntilRetry)} day(s) remaining in 42-day retry cooldown.`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function CreatorStudioEligibilityGrid({
+  profile,
+  m,
+}: {
+  readonly profile: AccountProfileDto;
+  readonly m: ReturnType<typeof useMonetizationState>;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:items-end">
+      <Field className="space-y-1" name="csVerifiedImpressions">
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>
+          90d Verified Home Timeline Original Impressions (excl. replies)
+        </FieldLabel>
+        <Input
+          className={`${PORCELAIN_INPUT} tnum`}
+          min={0}
+          onValueChange={m.setVerifiedImpressions}
+          type="number"
+          value={m.verifiedImpressions}
+        />
+      </Field>
+      <CheckboxField
+        checked={m.ageCountryOk}
+        description={`Plan: ${formatPlanLabel(profile.planTier)}`}
+        label="18+ &amp; eligible country"
+        onCheckedChange={m.onAgeCountryToggle}
+      />
+      <CheckboxField
+        checked={m.originalPostsOnly}
+        description="Copies &amp; light edits do not earn."
+        label="Original posts only"
+        onCheckedChange={m.onOriginalPostsToggle}
+      />
+    </div>
+  );
+}
+
 function CreatorStudioBarsBody({
   profile,
   m,
@@ -66,28 +152,8 @@ function CreatorStudioBarsBody({
   return (
     <div className="space-y-4">
       <CreatorStudioProgressBars m={m} profile={profile} />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Field className="space-y-1" name="csVerifiedImpressions">
-          <FieldLabel className={FIELD_LABEL_PORCELAIN}>
-            90d Verified Home Timeline Original Impressions (excl. replies)
-          </FieldLabel>
-          <Input
-            className={`${PORCELAIN_INPUT} tnum`}
-            min={0}
-            onValueChange={m.setVerifiedImpressions}
-            type="number"
-            value={m.verifiedImpressions}
-          />
-        </Field>
-        <div className="flex items-end">
-          <CheckboxField
-            checked={m.ageCountryOk}
-            description={`Plan: ${formatPlanLabel(profile.planTier)} · 1 appeal, 42d retry.`}
-            label="18+ &amp; eligible country + original posts only"
-            onCheckedChange={m.onAgeCountryToggle}
-          />
-        </div>
-      </div>
+      <CreatorStudioEligibilityGrid m={m} profile={profile} />
+      <CreatorStudioRetryControls m={m} />
       {m.readiness.blockingReasons.length === 0 ? (
         <p className="rounded-[6px] border border-[#22b14c] bg-[#ecfdf1] px-3.5 py-2.5 text-[13px] font-bold text-[#125c28]">
           All Creator Studio thresholds met — eligible to apply.

@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { evaluateProfileMatch } from "@x-guru/core";
-import type { CheckedState } from "@ui-sdk/react/checkbox";
-import { type ChangeEvent, useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type AccountProfileDto,
   type IntroVersionDto,
@@ -10,6 +9,7 @@ import {
   patchProfile,
   queryKeys,
   runProfileAudit,
+  useCheckedToggle,
 } from "../../lib";
 
 function useProfileCheckFlags(
@@ -24,17 +24,10 @@ function useProfileCheckFlags(
     pinnedIntro !== null || profile.pinnedPostId !== null,
   );
   const [topFiveMatch, setTopFiveMatch] = useState(recentPostsCount > 0);
-  const makeToggle = useCallback(
-    (setter: (v: boolean) => void) => (c: CheckedState) => {
-      setter(c === true);
-      onClearServerResult();
-    },
-    [onClearServerResult],
-  );
-  const onFaceToggle = useMemo(() => makeToggle(setFaceBigger), [makeToggle]);
-  const onBioBenefitToggle = useMemo(() => makeToggle(setReaderBenefit), [makeToggle]);
-  const onPinnedToggle = useMemo(() => makeToggle(setPinnedFourLines), [makeToggle]);
-  const onTopFiveToggle = useMemo(() => makeToggle(setTopFiveMatch), [makeToggle]);
+  const onFaceToggle = useCheckedToggle(setFaceBigger, onClearServerResult);
+  const onBioBenefitToggle = useCheckedToggle(setReaderBenefit, onClearServerResult);
+  const onPinnedToggle = useCheckedToggle(setPinnedFourLines, onClearServerResult);
+  const onTopFiveToggle = useCheckedToggle(setTopFiveMatch, onClearServerResult);
   return {
     faceBigger,
     setFaceBigger,
@@ -78,18 +71,41 @@ function useProfileMutations(
 function useProfileBioAndAvatar(profile: AccountProfileDto, setFaceBigger: (v: boolean) => void) {
   const [bio, setBio] = useState(profile.bio);
   const [avatarPath, setAvatarPath] = useState(profile.avatarPath ?? "");
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
-  const onFileChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
+  const previewUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+    };
+  }, []);
+  const onFilesChange = useCallback(
+    (files: readonly File[]) => {
+      const file = files[0];
       if (file === undefined) return;
+      if (previewUrlRef.current !== null && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(previewUrlRef.current);
+      }
+      const nextUrl = typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+      previewUrlRef.current = nextUrl;
+      setAvatarPreviewUrl(nextUrl);
+      setSelectedFileName(file.name);
       setAvatarPath(file.name);
       setFaceBigger(true);
-      if (typeof URL.createObjectURL === "function") setAvatarPreviewUrl(URL.createObjectURL(file));
     },
     [setFaceBigger],
   );
-  return { bio, setBio, avatarPath, setAvatarPath, avatarPreviewUrl, onFileChange };
+  return {
+    bio,
+    setBio,
+    avatarPath,
+    setAvatarPath,
+    selectedFileName,
+    avatarPreviewUrl,
+    onFilesChange,
+  };
 }
 
 function useProfileScanActions(

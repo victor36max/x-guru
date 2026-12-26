@@ -49,10 +49,10 @@ function AbortExperimentDialog({
         <div className="mt-4 flex justify-end gap-2">
           <AlertDialogClose className={BTN_PORCELAIN_SECONDARY}>Keep Locked</AlertDialogClose>
           <AlertDialogClose
+            action={onAbort}
             className={BTN_DANGER_PORCELAIN}
             data-agent-confirm="Aborts the active 10-post single-variable repair experiment"
             disabled={isPending}
-            onClick={onAbort}
             value="confirm"
           >
             Confirm Abort Experiment

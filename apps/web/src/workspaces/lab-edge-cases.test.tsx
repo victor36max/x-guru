@@ -128,10 +128,28 @@ async function runCompleteExperimentAndPayoutVolatilityFlow() {
   expect(screen.queryByText(/Test #1: Topic A/iu)).toBeNull();
 
   fireEvent.click(screen.getByRole("tab", { name: /Monetization & Runway/iu }));
-  setFieldValue(await screen.findByLabelText("Payout ($ USD)"), "6200");
+  expect(await screen.findByTestId("payout-periods-empty")).toBeTruthy();
+  const payoutInput = screen.getByLabelText("Payout ($ USD)");
+  const payoutForm = payoutInput.closest("form");
+  expect(payoutForm).toBeTruthy();
+  setFieldValue(payoutInput, "9000");
+  setFieldValue(screen.getByLabelText("Impressions"), "40000000");
+  if (payoutForm !== null) fireEvent.submit(payoutForm);
+  setFieldValue(payoutInput, "6200");
   setFieldValue(screen.getByLabelText("Impressions"), "60000000");
-  fireEvent.click(screen.getByRole("button", { name: /Log Payout Period/iu }));
+  if (payoutForm !== null) fireEvent.submit(payoutForm);
+  expect(await screen.findByTestId("payout-periods-list")).toBeTruthy();
   expect(screen.getByText(/Divergent drop detected/iu)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Remove payout Period 2/iu }));
+  expect(screen.queryByText(/Divergent drop detected/iu)).toBeNull();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: /Original posts only/iu }));
+  expect(screen.getByText(/Only original posts qualify/iu)).toBeTruthy();
+  setFieldValue(screen.getByLabelText(/Last Rejection Date/iu), "2026-12-20");
+  fireEvent.click(screen.getByRole("checkbox", { name: /1 appeal already used/iu }));
+  expect(screen.getByTestId("creator-studio-retry-status").textContent).toMatch(
+    /Appeal already used/iu,
+  );
 }
 
 describe("LabWorkspace edge, empty, free-plan, and completion flows", () => {
@@ -148,6 +166,6 @@ describe("LabWorkspace edge, empty, free-plan, and completion flows", () => {
 
   it("completes a 10-post experiment, removes stall tests, and logs payout volatility periods", async () => {
     await runCompleteExperimentAndPayoutVolatilityFlow();
-    expect(screen.getByText(/Divergent drop detected/iu)).toBeTruthy();
+    expect(screen.getByTestId("creator-studio-retry-status")).toBeTruthy();
   });
 });

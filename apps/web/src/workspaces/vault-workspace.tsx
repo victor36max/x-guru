@@ -119,7 +119,7 @@ function VaultTabs({
         </div>
       </TabsPanel>
       <TabsPanel value="matrix">
-        <VaultMatrixSection />
+        <VaultMatrixSection posts={posts} />
       </TabsPanel>
     </Tabs>
   );

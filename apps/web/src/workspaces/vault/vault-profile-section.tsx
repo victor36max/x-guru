@@ -148,7 +148,8 @@ export function VaultProfileSection({
           avatarPreviewUrl={s.avatarPreviewUrl}
           handle={profile.handle}
           onAvatarPathChange={s.setAvatarPath}
-          onFileChange={s.onFileChange}
+          onFilesChange={s.onFilesChange}
+          selectedFileName={s.selectedFileName}
         />
         <ProfileBioAuditField s={s} />
         <ProfileChecklistGrid s={s} />

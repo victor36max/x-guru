@@ -6,7 +6,7 @@ import {
 } from "@x-guru/core";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { FIELD_LABEL_PORCELAIN, PORCELAIN_CARD, PORCELAIN_INPUT } from "../../components/ui";
 import type { PostDto } from "../../lib";
 
@@ -161,6 +161,50 @@ function FunnelOverrideInputs({
   );
 }
 
+interface FunnelOverrideState {
+  readonly signature: string;
+  readonly imp?: string;
+  readonly fol?: string;
+  readonly vis?: string;
+}
+
+function useFunnelOverrideInputs(defaults: ReturnType<typeof summarizeFunnelDefaults>) {
+  const signature = `${String(defaults.totalPosts)}:${String(defaults.impressions)}:${String(defaults.newFollowers)}:${String(defaults.profileVisits)}`;
+  const [overrides, setOverrides] = useState<FunnelOverrideState>({ signature });
+  const active = overrides.signature === signature ? overrides : { signature };
+  const impStr = active.imp ?? String(defaults.impressions);
+  const folStr = active.fol ?? String(defaults.newFollowers);
+  const visStr = active.vis ?? String(defaults.profileVisits);
+  const onImp = useCallback(
+    (v: string) => {
+      setOverrides((prev) => ({
+        ...(prev.signature === signature ? prev : { signature }),
+        imp: v,
+      }));
+    },
+    [signature],
+  );
+  const onFol = useCallback(
+    (v: string) => {
+      setOverrides((prev) => ({
+        ...(prev.signature === signature ? prev : { signature }),
+        fol: v,
+      }));
+    },
+    [signature],
+  );
+  const onVis = useCallback(
+    (v: string) => {
+      setOverrides((prev) => ({
+        ...(prev.signature === signature ? prev : { signature }),
+        vis: v,
+      }));
+    },
+    [signature],
+  );
+  return { impStr, folStr, visStr, onImp, onFol, onVis };
+}
+
 export function CoreFunnelRatiosCard({
   posts,
   stage,
@@ -169,18 +213,16 @@ export function CoreFunnelRatiosCard({
   readonly stage: AccountStage;
 }) {
   const defaults = useMemo(() => summarizeFunnelDefaults(posts), [posts]);
-  const [impStr, setImpStr] = useState(() => String(defaults.impressions));
-  const [folStr, setFolStr] = useState(() => String(defaults.newFollowers));
-  const [visStr, setVisStr] = useState(() => String(defaults.profileVisits));
+  const f = useFunnelOverrideInputs(defaults);
   const ratios = useMemo(
     () =>
       calculateCoreFunnelRatios({
         ...defaults,
-        impressions: Number(impStr) || 0,
-        newFollowers: Number(folStr) || 0,
-        profileVisits: Number(visStr) || 0,
+        impressions: Number(f.impStr) || 0,
+        newFollowers: Number(f.folStr) || 0,
+        profileVisits: Number(f.visStr) || 0,
       }),
-    [defaults, folStr, impStr, visStr],
+    [defaults, f.folStr, f.impStr, f.visStr],
   );
   return (
     <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
@@ -193,12 +235,12 @@ export function CoreFunnelRatiosCard({
         </p>
       </div>
       <FunnelOverrideInputs
-        folStr={folStr}
-        impStr={impStr}
-        onFol={setFolStr}
-        onImp={setImpStr}
-        onVis={setVisStr}
-        visStr={visStr}
+        folStr={f.folStr}
+        impStr={f.impStr}
+        onFol={f.onFol}
+        onImp={f.onImp}
+        onVis={f.onVis}
+        visStr={f.visStr}
       />
       <FunnelRatiosGrid isSmall={stage === "pre_1k"} ratios={ratios} />
     </section>

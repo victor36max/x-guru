@@ -8,7 +8,7 @@ import {
   PORCELAIN_INPUT,
   ProgressBarField,
 } from "../../components/ui";
-import type { MatrixResponseDto } from "../../lib";
+import { type MatrixResponseDto, buildMatrixCellLookup, makeMatrixCellKey } from "../../lib";
 
 function MatrixCellContent({
   cell,
@@ -60,7 +60,7 @@ function MatrixShapeRow({
       </td>
       {topics.map((topic) => (
         <td key={`${topic}-${shape.id}`} className="px-3 py-2.5 align-top">
-          <MatrixCellContent cell={cellLookup.get(`${topic}::${shape.id}`)} />
+          <MatrixCellContent cell={cellLookup.get(makeMatrixCellKey(topic, shape.id))} />
         </td>
       ))}
     </tr>
@@ -68,10 +68,7 @@ function MatrixShapeRow({
 }
 
 export function MatrixGridTable({ data }: { readonly data: MatrixResponseDto }) {
-  const cellLookup = useMemo(
-    () => new Map(data.matrix.cells.map((c) => [`${c.topic}::${c.shape}`, c])),
-    [data.matrix.cells],
-  );
+  const cellLookup = useMemo(() => buildMatrixCellLookup(data.matrix.cells), [data.matrix.cells]);
   if (data.topics.length === 0) {
     return (
       <div className="rounded-[6px] border border-[#cbd5e1] bg-white p-5 text-[13px] text-[#475569]">

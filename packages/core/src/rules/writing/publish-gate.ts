@@ -1,3 +1,5 @@
+import { cleanLineSpacing, splitRawLines } from "./shared.js";
+
 export interface PublishGateChecksInput {
   readonly strangerUnderstands: boolean;
   readonly stopForFirstLine: boolean;
@@ -61,9 +63,6 @@ export interface LinkSplitResult {
 const URL_RE = /\b(?:https?:\/\/[^\s<>()]+|www\.[^\s<>()]+)/giu;
 const X_STATUS_URL_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/[^/]+\/status\/\d+/iu;
 const TRAILING_PUNCT_RE = /[.,!?;:)\]]+$/u;
-const LINE_SPLIT_RE = /\r?\n/u;
-const MULTI_SPACE_RE = /[ \t]{2,}/gu;
-const SPACE_BEFORE_PUNCT_RE = /\s+([.,!?;:])/gu;
 const MULTI_NEWLINE_RE = /\n{3,}/gu;
 
 function buildPublishGateChecks(input: PublishGateChecksInput): readonly PublishGateCheckItem[] {
@@ -194,11 +193,8 @@ export function splitExternalLinks(body: string, options: LinkSplitOptions = {})
     };
   }
 
-  const mainPost = mainWithLinksRemoved
-    .split(LINE_SPLIT_RE)
-    .map((line) =>
-      line.replaceAll(MULTI_SPACE_RE, " ").replaceAll(SPACE_BEFORE_PUNCT_RE, "$1").trim(),
-    )
+  const mainPost = splitRawLines(mainWithLinksRemoved)
+    .map((line) => cleanLineSpacing(line).trim())
     .join("\n")
     .replaceAll(MULTI_NEWLINE_RE, "\n\n")
     .trim();

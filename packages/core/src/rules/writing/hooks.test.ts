@@ -26,6 +26,10 @@ describe("Ch 8 — 8 hook archetypes & 5-line hook lab", () => {
       ]),
     ).toBe("It took me 13 years to get 100 followers and 1 day to get 44,000.");
     expect(fillHookFrame("mirror_question", ["cooked", "wife"])).toBe("How cooked is your wife?");
+    expect(fillHookFrame("mirror_question", ["", "wife"])).toBe("How ___ is your wife?");
+    expect(
+      fillHookFrame("uncomfortable_number", ["", "get 100 followers", "   ", "get 44,000"]),
+    ).toBe("It took me ___ to get 100 followers and ___ to get 44,000.");
   });
 
   it("tracks 5-line slot metadata (#1-2 clichés, #3 too clever, #4-5 voice)", () => {
@@ -53,7 +57,7 @@ describe("Ch 8 — 8 hook archetypes & 5-line hook lab", () => {
   });
 });
 
-describe("Ch 8 — Dishwasher clarity, Payoff & Unimpressed-Person milestone detector", () => {
+describe("Ch 8 — Dishwasher clarity & Line-1/Line-2 payoff", () => {
   it("checks Dishwasher clarity and mobile fold safety", () => {
     expect(checkDishwasherClarity("").passed).toBe(false);
     const clear = checkDishwasherClarity("Don't buy a baby crib.");
@@ -86,7 +90,9 @@ describe("Ch 8 — Dishwasher clarity, Payoff & Unimpressed-Person milestone det
     expect(bait.baitAndSwitchRisk).toBe(true);
     expect(checkHookPayoff("My school bought 41 whiteboards.", "Nice weather.").passed).toBe(false);
   });
+});
 
+describe("Ch 8 — Unimpressed-Person milestone detector", () => {
   it("detects milestone posts missing an unimpressed person reaction", () => {
     const raw = detectUnimpressedPersonMilestone(
       "My first-ever X payout: $9,013. Here are 5 lessons on consistency.",
@@ -101,5 +107,22 @@ describe("Ch 8 — Dishwasher clarity, Payoff & Unimpressed-Person milestone det
     expect(detectUnimpressedPersonMilestone("Coffee tastes better outdoors.").isMilestone).toBe(
       false,
     );
+    expect(
+      detectUnimpressedPersonMilestone("Products under $250 that genuinely improve your life")
+        .isMilestone,
+    ).toBe(false);
+    expect(detectUnimpressedPersonMilestone("Don't buy a $400 wipe warmer.").isMilestone).toBe(
+      false,
+    );
+
+    const salesMilestone = detectUnimpressedPersonMilestone(
+      "Crossed $2500 in monthly sales this week.",
+    );
+    expect(salesMilestone.isMilestone).toBe(true);
+    expect(salesMilestone.needsUnimpressedPersonReframe).toBe(true);
+
+    const mrrMilestone = detectUnimpressedPersonMilestone("Hit $10000 MRR after 9 months.");
+    expect(mrrMilestone.isMilestone).toBe(true);
+    expect(mrrMilestone.needsUnimpressedPersonReframe).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { normalizeWhitespace } from "./shared.js";
+import { fillBlanks, normalizeWhitespace } from "./shared.js";
 
 export type HookArchetypeId =
   | "uncomfortable_number"
@@ -165,14 +165,7 @@ export function getHookArchetype(id: HookArchetypeId): HookArchetype {
 
 export function fillHookFrame(id: HookArchetypeId, values: readonly string[]): string {
   const archetype = getHookArchetype(id);
-  let filled = archetype.frame;
-  for (const value of values) {
-    const cleaned = value.trim();
-    if (cleaned.length > 0 && filled.includes("___")) {
-      filled = filled.replace("___", cleaned);
-    }
-  }
-  return filled;
+  return fillBlanks(archetype.frame, values);
 }
 
 function findDuplicateSlots(normalizedLines: readonly string[]): number[] {

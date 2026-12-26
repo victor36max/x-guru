@@ -58,7 +58,7 @@ describe("Ch 16 — 4 Verbatim AI prompt builders", () => {
   });
 });
 
-describe("Ch 16 — AI-slop detector & Pre-Publish Numeric QA extractor", () => {
+describe("Ch 16 — AI-slop detector", () => {
   it("detects AI-slop phrases, contrast templates, rocket tells, and paraphrase echoes", () => {
     expect(detectAiSlop("").severity).toBe("clean");
     expect(detectAiSlop("My school bought 41 whiteboards in June.").isSlop).toBe(false);
@@ -86,7 +86,9 @@ describe("Ch 16 — AI-slop detector & Pre-Publish Numeric QA extractor", () => 
     );
     expect(echo.findings.some((f) => f.code === "PARAPHRASE_ECHO")).toBe(true);
   });
+});
 
+describe("Ch 16 — Pre-Publish Numeric QA extractor", () => {
   it("extracts every number, currency, percentage, date, multiplier, and label", () => {
     const qa = extractNumericClaims(
       "On Dec 19, 2026, V2 earned $16,127.90 (up +21%, 4x higher) across 1,722 posts and Day 46 US: 136,749 followers.",
@@ -100,6 +102,13 @@ describe("Ch 16 — AI-slop detector & Pre-Publish Numeric QA extractor", () => 
     );
 
     expect(extractNumericClaims("Write plainly to a stranger.").requiresVerification).toBe(false);
+
+    const uncommad = extractNumericClaims(
+      "We spent $2500 on repairs, saved $10000 in rent, and billed €15000.50 this quarter.",
+    );
+    expect(uncommad.countsByKind.currency).toBe(3);
+    expect(uncommad.countsByKind.quantity).toBe(0);
+    expect(uncommad.claims.map((claim) => claim.raw)).toEqual(["$2500", "$10000", "€15000.50"]);
   });
 });
 
@@ -121,6 +130,12 @@ describe("Ch 21 — All 40 verbatim post starters", () => {
     expect(getPostStarterById("missing-id")).toBeNull();
     expect(fillPostStarter("life-07", ["13", "building startups"])).toBe(
       "Things I learned after 13 years of building startups.",
+    );
+    expect(fillPostStarter("life-07", ["", "building startups"])).toBe(
+      "Things I learned after ___ years of building startups.",
+    );
+    expect(fillPostStarter("arg-08", ["   ", "sleep"])).toBe(
+      "Choose one: ___ or sleep . You can't have both.",
     );
     expect(() => fillPostStarter("nope", ["x"])).toThrow("Unknown post starter");
 

@@ -70,9 +70,28 @@ describe("Ch 9 — Bookmarkable List violations", () => {
       ]),
     );
   });
+
+  it("rejects generic openers and non-actionable 4+ word items without word-count bypasses", () => {
+    const abstractList = [
+      "Everything you need to know about personal finance and family habits",
+      "1. Teach kids about money early",
+      "2. Appreciate small daily moments together",
+      "3. Focus on long term growth",
+      "Parents, what would you add?",
+    ].join("\n");
+
+    const evaluation = evaluateBookmarkableList({
+      body: abstractList,
+      deliberateOmission: "Allowance",
+    });
+    const byKey = new Map(evaluation.checks.map((c) => [c.key, c]));
+    expect(byKey.get("startsFromMess")?.passed).toBe(false);
+    expect(byKey.get("actionableItems")?.passed).toBe(false);
+    expect(evaluation.passed).toBe(false);
+  });
 });
 
-describe("Ch 10 & Ch 12 — Viral format scorecard & 1-to-5 pivots", () => {
+describe("Ch 10 — Viral format scorecard", () => {
   it("scores the 5 viral format criteria and distinguishes repeatable format vs one-off hit", () => {
     expect(CONTENT_SHAPES).toHaveLength(11);
     expect(
@@ -103,7 +122,9 @@ describe("Ch 10 & Ch 12 — Viral format scorecard & 1-to-5 pivots", () => {
       }).verdict,
     ).toBe("needs_work");
   });
+});
 
+describe("Ch 12 — 1-to-5 pivots & self-quote timing", () => {
   it("generates all 5 Ch 12 pivots and evaluates delayed self-quote timing", () => {
     const pivots = generateOneToFivePivots({
       title: "Life with babies, 0 to 3",
@@ -117,7 +138,9 @@ describe("Ch 10 & Ch 12 — Viral format scorecard & 1-to-5 pivots", () => {
 
     const dayMs = 24 * 60 * 60 * 1000;
     expect(evaluateSelfQuoteTiming(0, dayMs * 1).status).toBe("too_early_within_ttl");
-    expect(evaluateSelfQuoteTiming(0, dayMs * 3).status).toBe("too_early_within_ttl");
+    const day3 = evaluateSelfQuoteTiming(0, dayMs * 3);
+    expect(day3.status).toBe("before_prime_window");
+    expect(day3.recommended).toBe(false);
     expect(evaluateSelfQuoteTiming(0, dayMs * 6).status).toBe("prime_window");
     expect(evaluateSelfQuoteTiming(0, dayMs * 12).status).toBe("overdue_still_ok");
   });
@@ -155,5 +178,31 @@ describe("Ch 14 — 6-point Moving-Train Quote validator", () => {
     });
     expect(station.trainStatus).toBe("station");
     expect(station.score).toBe(0);
+    expect(station.passed).toBe(false);
+  });
+});
+
+describe("Ch 14 — Moving-Train 6-criteria strictness", () => {
+  it("requires staying for the first 20 replies and picking a side to pass", () => {
+    const cantStay = validateMovingTrainQuote({
+      sourceAgeMinutes: 45,
+      sourceIsClimbing: true,
+      topic: "cars and money",
+      quoteText:
+        "Wrong — we drove a used Honda for 180,000 miles and spent $400/year while new leases bleed $9,000.",
+      canStayForFirst20Replies: false,
+    });
+    expect(cantStay.score).toBe(5);
+    expect(cantStay.passed).toBe(false);
+
+    const noSide = validateMovingTrainQuote({
+      sourceAgeMinutes: 45,
+      sourceIsClimbing: true,
+      topic: "cars and money",
+      quoteText: "We drove a used Honda for 180,000 miles and spent $400/year on maintenance.",
+      canStayForFirst20Replies: true,
+    });
+    expect(noSide.score).toBe(5);
+    expect(noSide.passed).toBe(false);
   });
 });

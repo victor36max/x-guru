@@ -70,9 +70,15 @@ export interface RepurposePivotBrief {
   readonly suggestedAngles: readonly string[];
 }
 
+export type SelfQuoteTimingStatus =
+  | "too_early_within_ttl"
+  | "before_prime_window"
+  | "prime_window"
+  | "overdue_still_ok";
+
 export interface SelfQuoteTimingResult {
   readonly ageDays: number;
-  readonly status: "too_early_within_ttl" | "prime_window" | "overdue_still_ok";
+  readonly status: SelfQuoteTimingStatus;
   readonly recommended: boolean;
   readonly message: string;
 }
@@ -205,20 +211,20 @@ export function evaluateSelfQuoteTiming(
       message: `Original post is only ${String(ageDays)}d old (still inside the 48h For You TTL). Wait until Day +4 to +7 to self-quote with a sharper angle.`,
     };
   }
-  if (ageDays >= SELF_QUOTE_WINDOW_MIN_DAYS && ageDays <= SELF_QUOTE_WINDOW_MAX_DAYS) {
+  if (ageDays < SELF_QUOTE_WINDOW_MIN_DAYS) {
+    return {
+      ageDays,
+      status: "before_prime_window",
+      recommended: false,
+      message: `Post is ${String(ageDays)}d old (past 48h TTL, before prime window) — wait until Day +4 to +7 for maximum delayed self-quote lift.`,
+    };
+  }
+  if (ageDays <= SELF_QUOTE_WINDOW_MAX_DAYS) {
     return {
       ageDays,
       status: "prime_window",
       recommended: true,
       message: `Prime delayed self-quote window (Day +${String(Math.floor(ageDays))}). Quote it with a sharper list or the detail you left out.`,
-    };
-  }
-  if (ageDays < SELF_QUOTE_WINDOW_MIN_DAYS) {
-    return {
-      ageDays,
-      status: "too_early_within_ttl",
-      recommended: false,
-      message: `Post is ${String(ageDays)}d old — wait until Day +4 to +7 for maximum delayed self-quote lift.`,
     };
   }
   return {

@@ -35,6 +35,7 @@ export interface ProfileMatchCheck {
 }
 
 export interface BioLintResult {
+  readonly hasCorporateTitle: boolean;
   readonly hasInsiderTitleOnly: boolean;
   readonly hasReaderBenefit: boolean;
   readonly issues: readonly string[];
@@ -107,6 +108,7 @@ export function lintProfileBio(bioText: string): BioLintResult {
   const normalized = normalizeWhitespace(bioText);
   if (normalized.length === 0) {
     return {
+      hasCorporateTitle: false,
       hasInsiderTitleOnly: false,
       hasReaderBenefit: false,
       issues: ["Bio is empty — tell strangers what they get if they follow you."],
@@ -122,19 +124,27 @@ export function lintProfileBio(bioText: string): BioLintResult {
     issues.push(
       "Bio relies on internal job titles without telling a stranger what they get if they stay.",
     );
-  } else if (!hasReaderBenefit) {
-    issues.push(
-      "Make the reader benefit explicit — state what topics, stories, or charts they get by following.",
-    );
+  } else {
+    if (hasCorporateTitle) {
+      issues.push(
+        "Drop internal corporate job titles — strangers care what they get if they stay, not org-chart labels.",
+      );
+    }
+    if (!hasReaderBenefit) {
+      issues.push(
+        "Make the reader benefit explicit — state what topics, stories, or charts they get by following.",
+      );
+    }
   }
 
-  return { hasInsiderTitleOnly, hasReaderBenefit, issues };
+  return { hasCorporateTitle, hasInsiderTitleOnly, hasReaderBenefit, issues };
 }
 
 export function evaluateProfileMatch(input: ProfileMatchInput): ProfileMatchResult {
   const bioLint = input.bioText === undefined ? null : lintProfileBio(input.bioText);
   const bioCheckPassed =
-    input.readerBenefitBio && (bioLint === null || !bioLint.hasInsiderTitleOnly);
+    input.readerBenefitBio &&
+    (bioLint === null || (bioLint.hasReaderBenefit && !bioLint.hasCorporateTitle));
 
   const checks: readonly ProfileMatchCheck[] = [
     {

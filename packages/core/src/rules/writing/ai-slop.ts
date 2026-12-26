@@ -1,4 +1,4 @@
-import { tokenizeWords } from "./shared.js";
+import { COMMON_STOP_WORDS, tokenizeWords } from "./shared.js";
 
 export interface AiSlopFinding {
   readonly code:
@@ -49,41 +49,15 @@ const ROCKET_END_RE = /🚀\s*$/u;
 const EM_DASH_RE = /—/gu;
 const EMOJI_BULLET_RE = /(?:✅|🔹|👉|🚀|💡|✨)/gu;
 
-const STOP_WORDS: ReadonlySet<string> = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "that",
-  "this",
-  "from",
-  "your",
-  "have",
-  "what",
-  "when",
-  "about",
-  "they",
-  "them",
-  "you",
-  "are",
-  "was",
-  "were",
-  "will",
-  "just",
-  "into",
-  "more",
-  "than",
-]);
-
 function computeContentOverlap(replyText: string, parentText: string): number {
   const replyTokens = new Set(
     tokenizeWords(replyText.toLowerCase()).filter(
-      (word) => word.length >= 4 && !STOP_WORDS.has(word),
+      (word) => word.length >= 4 && !COMMON_STOP_WORDS.has(word),
     ),
   );
   const parentTokens = new Set(
     tokenizeWords(parentText.toLowerCase()).filter(
-      (word) => word.length >= 4 && !STOP_WORDS.has(word),
+      (word) => word.length >= 4 && !COMMON_STOP_WORDS.has(word),
     ),
   );
   if (replyTokens.size < 4 || parentTokens.size === 0) {

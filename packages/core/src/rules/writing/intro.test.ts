@@ -57,7 +57,7 @@ describe("Ch 4 — 4-Line Intro slot validator", () => {
   });
 });
 
-describe("Ch 4 — 10:00 timer & 2-Second Profile Match", () => {
+describe("Ch 4 — 10:00 Intro timer", () => {
   it("tracks the deterministic 10:00 timer through idle -> running -> warning -> locked", () => {
     expect(formatTimerSeconds(600)).toBe("10:00");
     expect(formatTimerSeconds(-5)).toBe("00:00");
@@ -79,8 +79,10 @@ describe("Ch 4 — 10:00 timer & 2-Second Profile Match", () => {
     expect(locked.isLocked).toBe(true);
     expect(locked.formattedRemaining).toBe("00:00");
   });
+});
 
-  it("evaluates the 2-Second Profile Match checklist and bio linter", () => {
+describe("Ch 4 — 2-Second Profile Match checklist", () => {
+  it("evaluates profile match and flags insider-only bios", () => {
     const strong = evaluateProfileMatch({
       faceBiggerThanBackground: true,
       readerBenefitBio: true,
@@ -101,6 +103,44 @@ describe("Ch 4 — 10:00 timer & 2-Second Profile Match", () => {
     expect(insider.passed).toBe(false);
     expect(insider.score).toBe(1);
     expect(insider.bioLint?.hasInsiderTitleOnly).toBe(true);
+    expect(insider.bioLint?.hasCorporateTitle).toBe(true);
+  });
+});
+
+describe("Ch 4 — Profile bio corporate title & reader-benefit enforcement", () => {
+  it("fails corporate titles with benefit words and empty or no-benefit bios", () => {
+    const mixedCorporate = evaluateProfileMatch({
+      faceBiggerThanBackground: true,
+      readerBenefitBio: true,
+      pinnedFourLines: true,
+      topFivePostsMatch: true,
+      bioText: "VP of Platform. Sharing daily charts.",
+    });
+    expect(mixedCorporate.passed).toBe(false);
+    expect(mixedCorporate.score).toBe(3);
+    expect(mixedCorporate.bioLint?.hasCorporateTitle).toBe(true);
+    expect(mixedCorporate.bioLint?.hasReaderBenefit).toBe(true);
+    expect(mixedCorporate.bioLint?.issues.length).toBe(1);
+
+    const emptyBio = evaluateProfileMatch({
+      faceBiggerThanBackground: true,
+      readerBenefitBio: true,
+      pinnedFourLines: true,
+      topFivePostsMatch: true,
+      bioText: "",
+    });
+    expect(emptyBio.passed).toBe(false);
+    expect(emptyBio.score).toBe(3);
+
+    const noBenefitBio = evaluateProfileMatch({
+      faceBiggerThanBackground: true,
+      readerBenefitBio: true,
+      pinnedFourLines: true,
+      topFivePostsMatch: true,
+      bioText: "Just a guy in Austin.",
+    });
+    expect(noBenefitBio.passed).toBe(false);
+    expect(noBenefitBio.score).toBe(3);
 
     expect(lintProfileBio("").issues.length).toBe(1);
     expect(lintProfileBio("Just a guy in Austin.").hasReaderBenefit).toBe(false);

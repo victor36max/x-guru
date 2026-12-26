@@ -1,3 +1,4 @@
+import { detectAiSlop } from "./ai-slop.js";
 import { parseListItems, stripHashtags } from "./lists-parse.js";
 import { countWords, normalizeWhitespace, splitNonEmptyLines } from "./shared.js";
 
@@ -59,8 +60,6 @@ const SPICY_ITEM_RE =
   /\b(?:don'?t\s+buy|never\s+buy|stop\s+buying|throw\s+away|waste\s+of\s+money|scam|overrated|shitty|stupid|terrible|worst|nobody\s+needs|skip\s+the|lie|wrong|no\s+crib|zombie|refuse|illegal|ban)\b/iu;
 const LAZY_CLOSER_RE =
   /^(?:thoughts\??|agree\??|disagree\??|what\s+do\s+you\s+think\??|let\s+me\s+know(?:\s+(?:below|in\s+the\s+comments))?\.?!?|comment\s+below\.?!?|drop\s+a\s+comment\.?!?)$/iu;
-const AI_VOICE_SLOP_RE =
-  /\b(?:in\s+today'?s\s+fast-?paced|delve\s+into|game-?changer|unlock\s+your\s+potential|elevate\s+your|tapestry|testament\s+to|leverage\s+these|seamless\s+experience|holistic\s+approach|navigate\s+the\s+complexities)\b/iu;
 
 function hasHalfSentenceWhy(item: string): boolean {
   const parts = item
@@ -115,11 +114,9 @@ function check(
 function buildContentChecks(firstLine: string, items: readonly string[]): ListCheckResult[] {
   const n = items.length;
   const mess =
-    firstLine.length > 0 &&
-    !ABSTRACT_OPENER_RE.test(firstLine) &&
-    (MESS_OPENER_RE.test(firstLine) || countWords(firstLine) >= 5);
+    firstLine.length > 0 && !ABSTRACT_OPENER_RE.test(firstLine) && MESS_OPENER_RE.test(firstLine);
   const actions = items.filter(
-    (item) => !PURE_THOUGHT_RE.test(item) && (ACTION_START_RE.test(item) || countWords(item) >= 4),
+    (item) => !PURE_THOUGHT_RE.test(item) && ACTION_START_RE.test(item),
   ).length;
   const figures = items.filter((item) => NUMBER_PRICE_SIZE_RE.test(item)).length;
   return [
@@ -186,6 +183,19 @@ function buildCadenceAndOmissionChecks(
   ];
 }
 
+function hasNaturalHumanVoice(rawBody: string): boolean {
+  if (rawBody.length === 0) {
+    return false;
+  }
+  const slop = detectAiSlop(rawBody);
+  return (
+    !slop.isSlop &&
+    !slop.findings.some(
+      (finding) => finding.code === "SLOP_PHRASE" || finding.code === "CONTRAST_TEMPLATE",
+    )
+  );
+}
+
 function buildFormatChecks(
   rawBody: string,
   lastLine: string,
@@ -195,7 +205,7 @@ function buildFormatChecks(
   const closingQ =
     lastLine.includes("?") && !LAZY_CLOSER_RE.test(lastLine) && countWords(lastLine) >= 3;
   const noTags = hashtagsFound.length === 0;
-  const humanVoice = rawBody.length > 0 && !AI_VOICE_SLOP_RE.test(rawBody);
+  const humanVoice = hasNaturalHumanVoice(rawBody);
   return [
     check(
       "singleLongPost",
@@ -249,9 +259,12 @@ export function evaluateBookmarkableList(input: BookmarkableListInput): Bookmark
     ...buildFormatChecks(rawBody, lines.at(-1) ?? "", hashtagsFound),
   ];
   const score = checks.filter((item) => item.passed).length;
+  const checksByKey = new Map(checks.map((item) => [item.key, item]));
+  const noHashtagsPassed = checksByKey.get("noHashtags")?.passed === true;
+  const singleLongPostPassed = checksByKey.get("singleLongPost")?.passed === true;
 
   return {
-    passed: score >= 8 && checks[8]?.passed === true && checks[6]?.passed === true,
+    passed: score >= 8 && noHashtagsPassed && singleLongPostPassed,
     score,
     total: 10,
     itemCount: items.length,

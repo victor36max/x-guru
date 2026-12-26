@@ -178,7 +178,7 @@ export function validateMovingTrainQuote(input: MovingTrainQuoteInput): MovingTr
   const score = checks.filter((check) => check.passed).length;
 
   return {
-    passed: stillClimbing && score >= 5,
+    passed: score === checks.length,
     trainStatus,
     score,
     total: 6,

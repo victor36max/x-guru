@@ -1,9 +1,6 @@
-import { splitNonEmptyLines } from "./shared.js";
+import { cleanLineSpacing, splitNonEmptyLines, splitRawLines } from "./shared.js";
 
 const HASHTAG_RE = /(^|[\s(])#([A-Za-z][A-Za-z0-9_]*)\b/gu;
-const LINE_SPLIT_RE = /\r?\n/u;
-const MULTI_SPACE_RE = /[ \t]{2,}/gu;
-const SPACE_BEFORE_PUNCT_RE = /\s+([.,!?;:])/gu;
 const LIST_ITEM_PREFIX_RE = /^(?:(?:\d+[.)]|[-*•])\s+)(.+)$/u;
 
 export function stripHashtags(text: string): {
@@ -15,11 +12,8 @@ export function stripHashtags(text: string): {
     hashtags.push(`#${tag}`);
     return prefix;
   });
-  const cleaned = replaced
-    .split(LINE_SPLIT_RE)
-    .map((line) =>
-      line.replaceAll(MULTI_SPACE_RE, " ").replaceAll(SPACE_BEFORE_PUNCT_RE, "$1").trimEnd(),
-    )
+  const cleaned = splitRawLines(replaced)
+    .map((line) => cleanLineSpacing(line).trimEnd())
     .join("\n")
     .trim();
   return { cleaned, hashtags };

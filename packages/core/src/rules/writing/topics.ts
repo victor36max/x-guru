@@ -1,4 +1,4 @@
-import { normalizeWhitespace, tokenizeWords } from "./shared.js";
+import { COMMON_STOP_WORDS, normalizeWhitespace, tokenizeWords } from "./shared.js";
 
 export const LIFE_INTERVIEW_PROMPT =
   "Interview me. Ask one question at a time about my childhood, my jobs, my money mistakes, my family, what I believed at 20 and what I refuse to do now. When an answer sounds unusual, dig into it. Don't compliment me.";
@@ -60,33 +60,12 @@ const OPINION_FRAMING_RE =
 const LIVED_EXPERIENCE_RE =
   /\b(?:i\s+(?:paid|built|quit|sold|spent|lost|learned|tried|worked|lived|drove|failed|made)|we\s+(?:paid|built|quit|sold|spent|tried|did)|my\s+(?:kids?|wife|husband|father|mother|company|startup|boss|job|team|family|house|car)|after\s+\d+\s+(?:years?|months?|days?|kids?|companies)|last\s+(?:week|month|year|june|night))\b/iu;
 
-const STOP_WORDS: ReadonlySet<string> = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "about",
-  "from",
-  "into",
-  "your",
-  "this",
-  "that",
-  "in",
-  "on",
-  "of",
-  "to",
-  "a",
-  "an",
-  "is",
-  "are",
-]);
-
 function extractPillarTerms(pillar: TopicPillarInput): string[] {
   const rawTerms = [pillar.label, ...(pillar.keywords ?? [])];
   const terms = new Set<string>();
   for (const raw of rawTerms) {
     for (const token of tokenizeWords(raw.toLowerCase())) {
-      if (token.length >= 3 && !STOP_WORDS.has(token)) {
+      if (token.length >= 2 && !COMMON_STOP_WORDS.has(token)) {
         terms.add(token);
       }
     }
@@ -185,9 +164,9 @@ export function checkOffPillarOpinion(
   activePillars: readonly TopicPillarInput[],
 ): OffPillarAlertResult {
   const normalized = normalizeWhitespace(text);
-  const lower = normalized.toLowerCase();
+  const textTokens = new Set(tokenizeWords(normalized.toLowerCase()));
   const matchedPillars = activePillars
-    .filter((pillar) => extractPillarTerms(pillar).some((term) => lower.includes(term)))
+    .filter((pillar) => extractPillarTerms(pillar).some((term) => textTokens.has(term)))
     .map((pillar) => pillar.label);
 
   const matchesActivePillar = activePillars.length > 0 && matchedPillars.length > 0;

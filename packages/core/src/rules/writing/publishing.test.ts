@@ -108,13 +108,13 @@ describe("Ch 24 — Auto Link-to-Reply splitter & 3-Bucket Critic Triage", () =>
     expect(splitExternalLinks("No links here.").hasLinks).toBe(false);
 
     const split = splitExternalLinks(
-      "Toolkit here: https://gosupersonic.sh/docs.\nGuide: www.example.com/guide!",
+      "Toolkit here: https://example.org/docs.\nGuide: www.example.com/guide!",
       { replyPrefix: "Links mentioned above:" },
     );
-    expect(split.extractedLinks).toEqual(["https://gosupersonic.sh/docs", "www.example.com/guide"]);
+    expect(split.extractedLinks).toEqual(["https://example.org/docs", "www.example.com/guide"]);
     expect(split.mainPost).toBe("Toolkit here:.\nGuide:!");
     expect(split.replyText).toBe(
-      "Links mentioned above:\nhttps://gosupersonic.sh/docs\nwww.example.com/guide",
+      "Links mentioned above:\nhttps://example.org/docs\nwww.example.com/guide",
     );
 
     const kept = splitExternalLinks(

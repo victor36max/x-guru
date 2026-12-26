@@ -1,3 +1,5 @@
+import { fillBlanks } from "./shared.js";
+
 export type PostStarterCategory =
   | "from_your_life"
   | "from_your_work"
@@ -121,14 +123,7 @@ export function fillPostStarter(id: string, values: readonly string[]): string {
   if (starter === null) {
     throw new Error(`Unknown post starter: ${id}`);
   }
-  let filled = starter.text;
-  for (const value of values) {
-    const cleaned = value.trim();
-    if (cleaned.length > 0 && filled.includes("___")) {
-      filled = filled.replace("___", cleaned);
-    }
-  }
-  return filled;
+  return fillBlanks(starter.text, values);
 }
 
 export function getStarterTestingProgress(testedIds: readonly string[]): StarterProgressSummary {

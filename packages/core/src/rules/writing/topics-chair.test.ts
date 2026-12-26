@@ -84,6 +84,52 @@ describe("Ch 6 — Off-Pillar Opinion alert", () => {
   });
 });
 
+describe("Ch 6 — Short pillar tokens & whole-word matching", () => {
+  it("supports 2-character pillars (AI, UX, ML) and prevents substring false matches", () => {
+    const shortPillars = [
+      { label: "AI" },
+      { label: "UX", keywords: ["ML"] },
+      { label: "Cars", keywords: ["car"] },
+    ];
+
+    const aiPost = checkOffPillarOpinion(
+      "I built an AI workflow that saved 4 hours every week.",
+      shortPillars,
+    );
+    expect(aiPost.matchesActivePillar).toBe(true);
+    expect(aiPost.matchedPillars).toEqual(["AI"]);
+    expect(aiPost.alert).toBe(false);
+
+    const uxPost = checkOffPillarOpinion(
+      "I tested a UX checkout flow with 12 tired buyers last week.",
+      shortPillars,
+    );
+    expect(uxPost.matchedPillars).toEqual(["UX"]);
+    expect(uxPost.alert).toBe(false);
+
+    const careerNotCar = checkOffPillarOpinion(
+      "I changed my career after 6 years in finance.",
+      shortPillars,
+    );
+    expect(careerNotCar.matchesActivePillar).toBe(false);
+    expect(careerNotCar.matchedPillars).toEqual([]);
+
+    const paidNotAi = checkOffPillarOpinion(
+      "I paid $40 for a wooden chair at a yard sale.",
+      shortPillars,
+    );
+    expect(paidNotAi.matchesActivePillar).toBe(false);
+    expect(paidNotAi.matchedPillars).toEqual([]);
+
+    const actualCar = checkOffPillarOpinion(
+      "My used car cost $400 to maintain this year.",
+      shortPillars,
+    );
+    expect(actualCar.matchedPillars).toEqual(["Cars"]);
+    expect(actualCar.alert).toBe(false);
+  });
+});
+
 describe('Ch 7 — "Turn the Chair Around" detector & prompt builder', () => {
   it("exports all 6 reference pairs, exempts intros/milestones, and detects I/My openers", () => {
     expect(TURN_THE_CHAIR_EXAMPLES).toHaveLength(6);

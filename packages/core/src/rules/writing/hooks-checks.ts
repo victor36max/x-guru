@@ -1,4 +1,4 @@
-import { countWords, normalizeWhitespace, tokenizeWords } from "./shared.js";
+import { COMMON_STOP_WORDS, countWords, normalizeWhitespace, tokenizeWords } from "./shared.js";
 
 export const NOT_INTERESTED_WEIGHT = -61.8 as const;
 
@@ -62,33 +62,14 @@ const HUG_OR_BAIT_RE =
 const CONCRETE_PAYOFF_RE =
   /\d+|\$|€|£|\b(?:because|instead|here(?:'s|\s+is)|rule|step|bought|spent|paid|got|cost|mattress|floor|sleep|quit|tried|sold|built|made|lost|cut|saved|stopped)\b/iu;
 
+const MILESTONE_CURRENCY_RE =
+  /(?:\b(?:earn(?:ed|ing|ings)?|payouts?|revenue|sales|sold|hit|reached|crossed|passed|mrr|arr)\b(?:\s+(?:over|nearly|almost|of|in|at|my|our|total|monthly|annual))?[:\s-]*(?:\$|€|£)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[kKmMbB]?|(?:\$|€|£)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[kKmMbB]?\s+(?:in\s+)?(?:earnings?|payouts?|revenue|sales|mrr|arr)\b)/giu;
+
 const MILESTONE_METRIC_RE =
-  /(?:\$\d[\d,.]*[kKmM]?|\b\d[\d,.]*[kKmM]\s+(?:followers|views|impressions|users|subscribers|downloads|revenue|mrr|arr)\b|\b(?:first(?:-ever)?\s+(?:x\s+)?payout|hit\s+\d|reached\s+\d|crossed\s+\d|passed\s+\d|sold\s+my\s+company|revenue\s+milestone|new\s+followers)\b)/giu;
+  /(?:\b\d[\d,.]*[kKmM]\s+(?:followers|views|impressions|users|subscribers|downloads|revenue|mrr|arr)\b|\b(?:first(?:-ever)?\s+(?:x\s+)?payout|hit\s+\d|reached\s+\d|crossed\s+\d|passed\s+\d|sold\s+my\s+company|revenue\s+milestone|new\s+followers)\b)/giu;
 
 const HUMAN_REACTION_RE =
   /\b(?:kids?|daughter|son|wife|husband|partner|mom|mother|dad|father|grandmother|grandma|grandpa|neighbor|friend|barista|driver|boss|coworker|dog|cat|said|asked|told\s+me|laughed|rolled\s+her\s+eyes|rolled\s+his\s+eyes|didn'?t\s+care|unimpressed|finally\s+believe|brings\s+it\s+up)\b/iu;
-
-const STOP_WORDS: ReadonlySet<string> = new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "that",
-  "this",
-  "from",
-  "your",
-  "have",
-  "what",
-  "when",
-  "into",
-  "about",
-  "they",
-  "them",
-  "just",
-  "like",
-  "more",
-  "than",
-]);
 
 function evaluateLengthPenalties(
   normalized: string,
@@ -169,7 +150,9 @@ export function checkDishwasherClarity(firstLine: string): DishwasherClarityResu
 
 function shareMeaningfulToken(left: string, right: string): boolean {
   const leftTokens = new Set(
-    tokenizeWords(left.toLowerCase()).filter((word) => word.length >= 4 && !STOP_WORDS.has(word)),
+    tokenizeWords(left.toLowerCase()).filter(
+      (word) => word.length >= 4 && !COMMON_STOP_WORDS.has(word),
+    ),
   );
   if (leftTokens.size === 0) {
     return false;
@@ -241,7 +224,10 @@ export function checkHookPayoff(line1: string, line2: string): HookPayoffResult 
 
 export function detectUnimpressedPersonMilestone(text: string): MilestoneReactionResult {
   const normalized = normalizeWhitespace(text);
-  const rawMatches = normalized.match(MILESTONE_METRIC_RE) ?? [];
+  const rawMatches = [
+    ...(normalized.match(MILESTONE_CURRENCY_RE) ?? []),
+    ...(normalized.match(MILESTONE_METRIC_RE) ?? []),
+  ];
   const detectedMilestones = [...new Set(rawMatches.map((item) => item.trim()))];
   const isMilestone = detectedMilestones.length > 0;
   const hasHumanReaction = HUMAN_REACTION_RE.test(normalized);

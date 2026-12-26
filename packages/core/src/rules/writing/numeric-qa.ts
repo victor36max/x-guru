@@ -27,7 +27,8 @@ const SPACE_COLLAPSE_RE = /\s+/gu;
 const CLAIM_PATTERNS: readonly { readonly kind: NumericClaimKind; readonly pattern: RegExp }[] = [
   {
     kind: "currency",
-    pattern: /(?:USD|EUR|GBP)?\s?(?:\$|€|£)\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s?[kKmMbB])?\b/gu,
+    pattern:
+      /(?:(?:USD|EUR|GBP)\s?)?(?:\$|€|£)\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?[kKmMbB])?\b/gu,
   },
   {
     kind: "percentage",

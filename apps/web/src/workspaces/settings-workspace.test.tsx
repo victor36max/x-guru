@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { queryKeys } from "../lib";
 import {
   extractUrl,
   getActiveAgentEntries,
@@ -15,12 +16,35 @@ import {
 
 const agent = createAgent();
 
-function createSettingsState(failProfileOnce: boolean) {
+function createSettingsState(failProfileOnce: boolean, failCacheClear: boolean) {
   return {
     failOnce: failProfileOnce,
+    failCacheClear,
     profileResp: makeProfileResponse(),
     xapiStatus: makeXApiStatus(),
   };
+}
+
+function applyProfilePatch(
+  state: ReturnType<typeof createSettingsState>,
+  body: Record<string, unknown>,
+): Response {
+  const prev = state.profileResp.profile;
+  state.profileResp = {
+    ...state.profileResp,
+    profile: {
+      ...prev,
+      handle: typeof body["handle"] === "string" ? body["handle"] : prev.handle,
+      offlineAnchor:
+        typeof body["offlineAnchor"] === "string" ? body["offlineAnchor"] : prev.offlineAnchor,
+      dailyCreditBudget:
+        typeof body["dailyCreditBudget"] === "number"
+          ? body["dailyCreditBudget"]
+          : prev.dailyCreditBudget,
+      updatedAt: new Date(Date.now() + 1000).toISOString(),
+    },
+  };
+  return jsonResponse({ profile: state.profileResp.profile });
 }
 
 function handleSettingsMutation(
@@ -42,20 +66,7 @@ function handleSettingsMutation(
     return jsonResponse({ credentials: state.profileResp.credentials });
   }
   if (url.includes("/api/profile") && method === "PATCH") {
-    state.profileResp = {
-      ...state.profileResp,
-      profile: {
-        ...state.profileResp.profile,
-        handle:
-          typeof body["handle"] === "string" ? body["handle"] : state.profileResp.profile.handle,
-        offlineAnchor:
-          typeof body["offlineAnchor"] === "string"
-            ? body["offlineAnchor"]
-            : state.profileResp.profile.offlineAnchor,
-        updatedAt: new Date(Date.now() + 1000).toISOString(),
-      },
-    };
-    return jsonResponse({ profile: state.profileResp.profile });
+    return applyProfilePatch(state, body);
   }
   if (url.includes("/api/xapi/toggle") && method === "PUT") {
     const enabled = body["enabled"] === true;
@@ -67,14 +78,19 @@ function handleSettingsMutation(
     return jsonResponse({ xApiEnabled: enabled, status: state.xapiStatus });
   }
   if (url.includes("/api/xapi/cache") && method === "DELETE") {
-    return jsonResponse({ removed: 3, mode: "all" });
+    return state.failCacheClear
+      ? jsonResponse({ error: "Cache storage locked" }, 500)
+      : jsonResponse({ removed: 3, mode: "all" });
   }
   return null;
 }
 
-function setupSettingsFetch(options?: { failProfileOnce?: boolean }) {
-  const state = createSettingsState(options?.failProfileOnce === true);
-  return vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+function setupSettingsFetch(options?: { failProfileOnce?: boolean; failCacheClear?: boolean }) {
+  const state = createSettingsState(
+    options?.failProfileOnce === true,
+    options?.failCacheClear === true,
+  );
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = extractUrl(input);
     const method = init?.method ?? "GET";
     const mutated = handleSettingsMutation(state, url, method, parseJsonBody(init?.body));
@@ -93,10 +109,11 @@ function setupSettingsFetch(options?: { failProfileOnce?: boolean }) {
     }
     return Promise.resolve(jsonResponse(makeLiveSnapshot()));
   });
+  return { spy, state };
 }
 
 async function runProfileAndAnchorFlow() {
-  const fetchSpy = setupSettingsFetch({ failProfileOnce: true });
+  const { spy: fetchSpy } = setupSettingsFetch({ failProfileOnce: true });
   renderAppAtRoute("/settings");
 
   expect(
@@ -153,7 +170,7 @@ async function runXApiTabFlow() {
 }
 
 async function runByokAndWindowsFlow() {
-  const fetchSpy = setupSettingsFetch();
+  const { spy: fetchSpy } = setupSettingsFetch();
   renderAppAtRoute("/settings");
 
   fireEvent.click(await screen.findByRole("tab", { name: /BYOK LLM/iu }));
@@ -191,13 +208,34 @@ async function runByokAndWindowsFlow() {
   expect(await screen.findByText(/2-Hour Availability Windows saved/iu)).toBeTruthy();
 }
 
+async function runSseLiveSyncFlow() {
+  const { state } = setupSettingsFetch();
+  const { queryClient } = renderAppAtRoute("/settings");
+  expect((await screen.findByLabelText<HTMLInputElement>("X Handle")).value).toBe("builder_demo");
+  state.profileResp = {
+    ...state.profileResp,
+    profile: {
+      ...state.profileResp.profile,
+      handle: "cli_synced_handle",
+      offlineAnchor: "Updated via MCP CLI",
+      dailyCreditBudget: 75,
+      updatedAt: "2026-12-26T15:00:00.000Z",
+    },
+  };
+  await queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+  await waitFor(() => {
+    expect(screen.getByLabelText<HTMLInputElement>("X Handle").value).toBe("cli_synced_handle");
+  });
+  expect(screen.getByLabelText<HTMLTextAreaElement>(/Offline Grounding Anchor/iu).value).toBe(
+    "Updated via MCP CLI",
+  );
+  fireEvent.click(screen.getByRole("tab", { name: /X API & Budget/iu }));
+  expect(screen.getByLabelText<HTMLInputElement>(/Daily Credit Budget/iu).value).toBe("75");
+}
+
 describe("SettingsWorkspace tabs", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("recovers from load error and saves Account Profile & Offline Anchor", async () => {
     await runProfileAndAnchorFlow();
@@ -213,15 +251,24 @@ describe("SettingsWorkspace tabs", () => {
     await runByokAndWindowsFlow();
     expect(screen.getByText(/2-Hour Availability Windows saved/iu)).toBeTruthy();
   });
+
+  it("surfaces X API cache clear errors visibly", async () => {
+    setupSettingsFetch({ failCacheClear: true });
+    renderAppAtRoute("/settings");
+    fireEvent.click(await screen.findByRole("tab", { name: /X API & Budget/iu }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear Cache" }));
+    expect(await screen.findByText(/Cache storage locked/iu)).toBeTruthy();
+  });
+
+  it("live-syncs external SSE profile updates into Settings form fields", async () => {
+    await runSseLiveSyncFlow();
+    expect(screen.getByLabelText<HTMLInputElement>(/Daily Credit Budget/iu).value).toBe("75");
+  });
 });
 
 describe("SettingsWorkspace agent readiness", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("allows an agent via createAgent() to inspect and update Settings controls", async () => {
     setupSettingsFetch();
@@ -229,13 +276,11 @@ describe("SettingsWorkspace agent readiness", () => {
     expect(await screen.findByLabelText("X Handle")).toBeTruthy();
 
     const entries = getActiveAgentEntries(agent);
-    for (const entry of entries) {
-      expect(entry.label).toBeTruthy();
-    }
+    expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
     const labels = entries.map((entry) => entry.label);
-    for (const expected of ["X Handle", "X Plan Tier", "Growth Stage", "Profile Bio"]) {
-      expect(labels).toContain(expected);
-    }
+    expect(labels).toEqual(
+      expect.arrayContaining(["X Handle", "X Plan Tier", "Growth Stage", "Profile Bio"]),
+    );
 
     const result = await agent.act({
       steps: [

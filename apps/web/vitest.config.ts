@@ -1,6 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { createPackageVitestConfig } from "../../vitest.shared.mjs";
+import { COVERAGE_EXCLUDE, createPackageVitestConfig } from "../../vitest.shared.mjs";
 
 export default defineConfig(
   createPackageVitestConfig({
@@ -9,19 +9,7 @@ export default defineConfig(
       environment: "happy-dom",
       setupFiles: ["./src/test/setup.ts"],
       coverage: {
-        exclude: [
-          "src/**/*.test.{ts,tsx}",
-          "src/**/*.spec.{ts,tsx}",
-          "src/test/**",
-          "src/routeTree.gen.ts",
-          "src/db/migrations/**",
-          "**/*.sql",
-          "**/*.d.ts",
-          "**/tsup.config.*",
-          "**/vite.config.*",
-          "**/vitest.config.*",
-          "**/playwright.config.*",
-        ],
+        exclude: [...COVERAGE_EXCLUDE, "src/test/**"],
       },
     },
   }),

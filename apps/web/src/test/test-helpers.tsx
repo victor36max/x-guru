@@ -41,7 +41,7 @@ import { routeTree } from "../routeTree.gen";
 
 export function makeProfile(overrides: Partial<AccountProfileDto> = {}): AccountProfileDto {
   return {
-    id: 1,
+    id: "default",
     handle: "builder_demo",
     planTier: "premium_plus",
     followerCount: 67,

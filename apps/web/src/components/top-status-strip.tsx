@@ -114,10 +114,38 @@ function XApiMasterPill({
   );
 }
 
-function useTopStripData() {
+function useXApiToggleControl() {
   const queryClient = useQueryClient();
-  const { snapshot, nowMs } = useLiveEvents();
   const [optimisticXApi, setOptimisticXApi] = useState<boolean | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+  const toggleMutation = useMutation({
+    mutationFn: (enabled: boolean) => toggleXApi(enabled),
+    onSuccess: (data) => {
+      setOptimisticXApi(null);
+      setToggleError(null);
+      queryClient.setQueryData(queryKeys.xapiStatus, data.status);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
+    },
+    onError: (err) => {
+      setOptimisticXApi(null);
+      setToggleError(err instanceof Error ? err.message : "Could not update X API toggle.");
+    },
+  });
+  const onToggleXApi = useCallback(
+    (checked: boolean) => {
+      setToggleError(null);
+      setOptimisticXApi(checked);
+      toggleMutation.mutate(checked);
+    },
+    [toggleMutation],
+  );
+  return { optimisticXApi, toggleError, togglePending: toggleMutation.isPending, onToggleXApi };
+}
+
+function useTopStripData() {
+  const { snapshot, nowMs } = useLiveEvents();
+  const toggle = useXApiToggleControl();
   const profileQuery = useQuery({
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
@@ -128,39 +156,36 @@ function useTopStripData() {
     queryFn: fetchXApiStatus,
     staleTime: 15_000,
   });
-  const toggleMutation = useMutation({
-    mutationFn: (enabled: boolean) => toggleXApi(enabled),
-    onSuccess: (data) => {
-      setOptimisticXApi(null);
-      queryClient.setQueryData(queryKeys.xapiStatus, data.status);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
-    },
-    onError: () => {
-      setOptimisticXApi(null);
-    },
-  });
-  const onToggleXApi = useCallback(
-    (checked: boolean) => {
-      setOptimisticXApi(checked);
-      toggleMutation.mutate(checked);
-    },
-    [toggleMutation],
-  );
   return {
     snapshot,
     nowMs,
     stage: profileQuery.data?.profile.currentStage ?? "pre_1k",
     xApiEnabled:
-      optimisticXApi ??
+      toggle.optimisticXApi ??
       xapiQuery.data?.xApiEnabled ??
       snapshot?.xApiEnabled ??
       profileQuery.data?.profile.xApiEnabled ??
       false,
     totalCallsToday: xapiQuery.data?.usageToday.totalCalls ?? 0,
-    togglePending: toggleMutation.isPending,
-    onToggleXApi,
+    togglePending: toggle.togglePending,
+    toggleError: toggle.toggleError,
+    onToggleXApi: toggle.onToggleXApi,
   };
+}
+
+function ToggleErrorPill({ message }: { readonly message: string | null }) {
+  if (message === null) {
+    return null;
+  }
+  return (
+    <output
+      className="inline-flex items-center gap-1.5 rounded-full border border-[#e21d2d] bg-[#111b3e] px-2.5 py-1 text-[12px] font-semibold text-[#fcc2c7]"
+      data-testid="xapi-toggle-error"
+      role="alert"
+    >
+      {message}
+    </output>
+  );
 }
 
 export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu: () => void }) {
@@ -190,6 +215,7 @@ export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu
           totalCallsToday={d.totalCallsToday}
           xApiEnabled={d.xApiEnabled}
         />
+        <ToggleErrorPill message={d.toggleError} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {breakoutCount === 0 ? null : (

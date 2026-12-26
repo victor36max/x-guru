@@ -9,6 +9,7 @@ import {
   makeProfileResponse,
   makeTodayResponse,
   makeXApiStatus,
+  parseJsonBody,
   renderAppAtRoute,
   setFieldValue,
 } from "../test/test-helpers";
@@ -146,8 +147,32 @@ function setupCalibrationFetch(options?: {
   });
 }
 
+async function completeStep4AndVerifyEdit(
+  fetchSpy: ReturnType<typeof setupCalibrationFetch>,
+  router: ReturnType<typeof renderAppAtRoute>["router"],
+) {
+  setFieldValue(await screen.findByLabelText(/2\. Median Views per Post/iu), "120");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Receiving replies from non-followers/iu }));
+  fireEvent.click(screen.getByRole("button", { name: /Run 5-Number Health Check/iu }));
+  expect(await screen.findByTestId("health-report-box")).toBeTruthy();
+  expect(screen.getByText(/First Failing Step: #2/iu)).toBeTruthy();
+
+  setFieldValue(screen.getByLabelText(/2\. Median Views per Post/iu), "340");
+  expect(screen.queryByTestId("health-report-box")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: /Complete Calibration & Start Day 1/iu }));
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe("/");
+  });
+  const healthPosts = fetchSpy.mock.calls.filter(
+    ([input, init]) => extractUrl(input).includes("/api/lab/health") && init?.method === "POST",
+  );
+  expect(healthPosts).toHaveLength(2);
+  expect(parseJsonBody(healthPosts[1]?.[1]?.body)["medianViewsPerPost"]).toBe(340);
+}
+
 async function runOfflineCalibrationSteps() {
-  setupCalibrationFetch({ failProfileOnce: true });
+  const fetchSpy = setupCalibrationFetch({ failProfileOnce: true });
   const { router } = renderAppAtRoute("/calibration");
 
   expect(await screen.findByText(/Could not load account baseline/iu)).toBeTruthy();
@@ -169,26 +194,21 @@ async function runOfflineCalibrationSteps() {
   fireEvent.click(screen.getByRole("button", { name: /Verify with Profile Scanner/iu }));
   expect(await screen.findByText(/Add a concrete reader benefit/iu)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: /Continue to 5-Number Health Check/iu }));
-  setFieldValue(await screen.findByLabelText(/2\. Median Views per Post/iu), "120");
-  fireEvent.click(screen.getByRole("checkbox", { name: /Receiving replies from non-followers/iu }));
-  fireEvent.click(screen.getByRole("button", { name: /Run 5-Number Health Check/iu }));
-  expect(await screen.findByTestId("health-report-box")).toBeTruthy();
-  expect(screen.getByText(/First Failing Step: #2/iu)).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: /Complete Calibration & Start Day 1/iu }));
+  setFieldValue(
+    screen.getByLabelText("Profile Bio Text"),
+    "Sharing daily engineering experiments and real metrics for indie builders.",
+  );
   await waitFor(() => {
-    expect(router.state.location.pathname).toBe("/");
+    expect(screen.queryByText(/Add a concrete reader benefit/iu)).toBeNull();
   });
+
+  fireEvent.click(screen.getByRole("button", { name: /Continue to 5-Number Health Check/iu }));
+  await completeStep4AndVerifyEdit(fetchSpy, router);
 }
 
 describe("CalibrationWorkspace offline and skip paths", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("completes the 4-step Day-Zero Calibration offline via manual paste and hands off to Day 1", async () => {
     await runOfflineCalibrationSteps();
@@ -212,32 +232,53 @@ describe("CalibrationWorkspace offline and skip paths", () => {
   });
 });
 
+async function runXApiPreviewAndImportFlow() {
+  setupCalibrationFetch({ xApiEnabled: false });
+  renderAppAtRoute("/calibration");
+
+  fireEvent.click(await screen.findByRole("button", { name: /Enable X API Manual Sync/iu }));
+  expect(await screen.findByRole("button", { name: /Preview 2-Call Estimate/iu })).toBeTruthy();
+
+  setFieldValue(screen.getByLabelText("X Handle"), "");
+  fireEvent.click(screen.getByRole("button", { name: /Preview 2-Call Estimate/iu }));
+  expect(await screen.findByText(/Enter your X handle before previewing/iu)).toBeTruthy();
+
+  setFieldValue(screen.getByLabelText("X Handle"), "builder_demo");
+  fireEvent.click(screen.getByRole("button", { name: /Preview 2-Call Estimate/iu }));
+  expect(await screen.findByTestId("xapi-estimate-preview")).toBeTruthy();
+  expect(screen.getByTestId("xapi-estimate-preview").textContent).toContain("2 calls");
+
+  setFieldValue(screen.getByLabelText("X Handle"), "other_handle");
+  expect(screen.queryByTestId("xapi-estimate-preview")).toBeNull();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: /Confirm & Import \(2 Calls\)/iu })
+      .disabled,
+  ).toBe(true);
+
+  setFieldValue(screen.getByLabelText("X Handle"), "builder_demo");
+  expect(await screen.findByTestId("xapi-estimate-preview")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /Confirm & Import \(2 Calls\)/iu }));
+  expect(await screen.findByTestId("sf-audit-list")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: /Continue to Profile Match/iu }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Continue to 5-Number Health Check/iu }),
+  );
+  expect(
+    (await screen.findByLabelText<HTMLInputElement>(/2\. Median Views per Post/iu)).value,
+  ).toBe("250");
+}
+
 describe("CalibrationWorkspace X API import and agent readiness", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("runs the 2-call X API estimate preview and confirmed import path", async () => {
-    setupCalibrationFetch({ xApiEnabled: false });
-    renderAppAtRoute("/calibration");
-
-    fireEvent.click(await screen.findByRole("button", { name: /Enable X API Manual Sync/iu }));
-    expect(await screen.findByRole("button", { name: /Preview 2-Call Estimate/iu })).toBeTruthy();
-
-    setFieldValue(screen.getByLabelText("X Handle"), "");
-    fireEvent.click(screen.getByRole("button", { name: /Preview 2-Call Estimate/iu }));
-    expect(await screen.findByText(/Enter your X handle before previewing/iu)).toBeTruthy();
-
-    setFieldValue(screen.getByLabelText("X Handle"), "builder_demo");
-    fireEvent.click(screen.getByRole("button", { name: /Preview 2-Call Estimate/iu }));
-    expect(await screen.findByTestId("xapi-estimate-preview")).toBeTruthy();
-    expect(screen.getByTestId("xapi-estimate-preview").textContent).toContain("2 calls");
-
-    fireEvent.click(screen.getByRole("button", { name: /Confirm & Import \(2 Calls\)/iu }));
-    expect(await screen.findByTestId("sf-audit-list")).toBeTruthy();
+    await runXApiPreviewAndImportFlow();
+    expect(screen.getByLabelText<HTMLInputElement>(/2\. Median Views per Post/iu).value).toBe(
+      "250",
+    );
   });
 
   it("exposes named controls in Calibration for createAgent()", async () => {
@@ -246,9 +287,7 @@ describe("CalibrationWorkspace X API import and agent readiness", () => {
     expect(await screen.findByLabelText("X Handle")).toBeTruthy();
 
     const entries = getActiveAgentEntries(agent);
-    for (const entry of entries) {
-      expect(entry.label).toBeTruthy();
-    }
+    expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
     const result = await agent.act({
       steps: [
         { ref: "X Handle", action: "setValue", args: ["calibrated_dev"] },

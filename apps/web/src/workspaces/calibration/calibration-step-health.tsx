@@ -229,9 +229,12 @@ function HealthStepFooter({
 }
 
 function useHealthStepController(props: CalibrationStepHealthProps) {
-  const f = useHealthFields(props.initialMedianViews, props.initialStage);
   const [healthResult, setHealthResult] = useState<SaveHealthAuditResponseDto | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const clearResult = useCallback(() => {
+    setHealthResult(null);
+  }, []);
+  const f = useHealthFields(props.initialMedianViews, props.initialStage, clearResult);
   const onResult = useCallback((res: SaveHealthAuditResponseDto) => {
     setHealthResult(res);
     setErrorMessage(null);

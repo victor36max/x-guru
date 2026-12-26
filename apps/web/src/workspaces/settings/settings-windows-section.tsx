@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { AvailabilityWindow } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import { type SyntheticEvent, useCallback } from "react";
 import {
   BTN_DANGER_PORCELAIN,
   BTN_PORCELAIN_SECONDARY,
@@ -16,7 +15,8 @@ import {
   PlusIcon,
   TrashIcon,
 } from "../../components/ui";
-import { type AccountProfileDto, patchProfile, queryKeys } from "../../lib";
+import type { AccountProfileDto } from "../../lib";
+import { useWindowsHandlers } from "./settings-windows-hooks";
 
 const QUICK_PRESETS: readonly AvailabilityWindow[] = [
   { label: "Morning Sprint", startTime: "08:00", durationMinutes: 120 },
@@ -111,26 +111,6 @@ function CustomWindowForm(props: {
   );
 }
 
-function useSaveWindowsMutation(
-  setSavedNotice: (v: string | null) => void,
-  setErrorMessage: (v: string | null) => void,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (nextWindows: readonly AvailabilityWindow[]) =>
-      patchProfile({ availabilityWindowsJson: nextWindows }),
-    onSuccess: () => {
-      setSavedNotice("2-Hour Availability Windows saved.");
-      setErrorMessage(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-    },
-    onError: (err) => {
-      setSavedNotice(null);
-      setErrorMessage(err instanceof Error ? err.message : "Could not save availability windows.");
-    },
-  });
-}
-
 function WindowsBody(props: {
   readonly windows: readonly AvailabilityWindow[];
   readonly label: string;
@@ -170,99 +150,15 @@ function WindowsBody(props: {
         onSubmit={props.onAddCustom}
         startTime={props.startTime}
       />
-      <FieldDescription className={FIELD_DESC_PORCELAIN}>
+      <p className={FIELD_DESC_PORCELAIN}>
         Every window defaults to 120 minutes to cover the full 2-hour small-account audition window.
-      </FieldDescription>
+      </p>
     </div>
   );
 }
 
-function appendUniquePreset(
-  prev: readonly AvailabilityWindow[],
-  preset: AvailabilityWindow,
-): readonly AvailabilityWindow[] {
-  return prev.some((w) => w.startTime === preset.startTime && w.label === preset.label)
-    ? prev
-    : [...prev, preset];
-}
-
-function filterOutWindow(
-  prev: readonly AvailabilityWindow[],
-  targetTime: string,
-  targetLabel: string,
-): readonly AvailabilityWindow[] {
-  return prev.filter((w) => !(w.startTime === targetTime && w.label === targetLabel));
-}
-
-function useWindowsListState(initialWindows: readonly AvailabilityWindow[]) {
-  const [windows, setWindows] = useState<readonly AvailabilityWindow[]>(initialWindows);
-  const [label, setLabel] = useState("");
-  const [startTime, setStartTime] = useState("09:00");
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const clearMessages = useCallback(() => {
-    setSavedNotice(null);
-    setErrorMessage(null);
-  }, []);
-  return {
-    windows,
-    setWindows,
-    label,
-    setLabel,
-    startTime,
-    setStartTime,
-    savedNotice,
-    setSavedNotice,
-    errorMessage,
-    setErrorMessage,
-    clearMessages,
-  };
-}
-
-function useWindowsHandlers(initialWindows: readonly AvailabilityWindow[]) {
-  const st = useWindowsListState(initialWindows);
-  const mutation = useSaveWindowsMutation(st.setSavedNotice, st.setErrorMessage);
-
-  const onAddPreset = useCallback(
-    (preset: AvailabilityWindow) => {
-      st.clearMessages();
-      st.setWindows((prev) => appendUniquePreset(prev, preset));
-    },
-    [st],
-  );
-  const onRemove = useCallback(
-    (t: string, l: string) => {
-      st.setSavedNotice(null);
-      st.setWindows((prev) => filterOutWindow(prev, t, l));
-    },
-    [st],
-  );
-  const onAddCustom = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const trimmed = st.label.trim();
-      if (trimmed.length === 0 || !/^\d{2}:\d{2}$/u.test(st.startTime)) {
-        st.setErrorMessage("Enter a clear window label and HH:MM start time.");
-        return;
-      }
-      st.clearMessages();
-      st.setWindows((prev) => [
-        ...prev,
-        { label: trimmed, startTime: st.startTime, durationMinutes: 120 },
-      ]);
-      st.setLabel("");
-    },
-    [st],
-  );
-  const onSave = useCallback(() => {
-    st.clearMessages();
-    mutation.mutate(st.windows);
-  }, [mutation, st]);
-  return { ...st, isPending: mutation.isPending, onAddPreset, onRemove, onAddCustom, onSave };
-}
-
 export function SettingsWindowsSection({ profile }: { readonly profile: AccountProfileDto }) {
-  const s = useWindowsHandlers(profile.availabilityWindowsJson);
+  const s = useWindowsHandlers(profile.availabilityWindowsJson, profile.updatedAt);
   return (
     <section className={PORCELAIN_CARD}>
       <div className="border-b border-[#cbd5e1] px-5 py-4">

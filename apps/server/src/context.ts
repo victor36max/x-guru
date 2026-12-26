@@ -141,14 +141,11 @@ function openContextDb(options: ServerContextOptions): XguruDatabaseHandle {
 }
 
 export function resolveSafeXApiBaseUrl(
-  explicitUrl: string | undefined,
-  env: Record<string, string | undefined> | undefined,
+  explicitUrl?: string,
+  env?: Record<string, string | undefined>,
 ): string {
-  const candidate = (
-    explicitUrl ??
-    env?.["XGURU_X_API_BASE_URL"] ??
-    process.env["XGURU_X_API_BASE_URL"]
-  )?.trim();
+  const sourceEnv = env ?? process.env;
+  const candidate = (explicitUrl ?? sourceEnv["XGURU_X_API_BASE_URL"])?.trim();
   if (candidate === undefined || candidate.length === 0) {
     return X_API_BASE_URL;
   }
@@ -158,7 +155,16 @@ export function resolveSafeXApiBaseUrl(
   } catch {
     return X_API_BASE_URL;
   }
-  const isOfficial = parsed.protocol === "https:" && parsed.hostname === "api.x.com";
+  if (
+    parsed.username.length > 0 ||
+    parsed.password.length > 0 ||
+    parsed.search.length > 0 ||
+    parsed.hash.length > 0
+  ) {
+    return X_API_BASE_URL;
+  }
+  const isOfficial =
+    parsed.protocol === "https:" && parsed.hostname === "api.x.com" && parsed.port === "";
   const isLoopback =
     parsed.protocol === "http:" &&
     (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");

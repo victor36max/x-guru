@@ -128,7 +128,11 @@ function ProfileScoreBox({ result, isPending, scanError, onRunScan }: ProfileSco
   );
 }
 
-function useProfileFlags(bio: string, pinnedPostPresent: boolean) {
+function useProfileFlags(
+  bio: string,
+  pinnedPostPresent: boolean,
+  onBioChange: (v: string) => void,
+) {
   const [faceBigger, setFaceBigger] = useState(true);
   const [readerBenefit, setReaderBenefit] = useState(bio.trim().length > 0);
   const [pinnedFourLines, setPinnedFourLines] = useState(pinnedPostPresent);
@@ -150,6 +154,13 @@ function useProfileFlags(bio: string, pinnedPostPresent: boolean) {
     setTopFiveMatch(c === true);
     setServerResult(null);
   }, []);
+  const handleBioChange = useCallback(
+    (value: string) => {
+      setServerResult(null);
+      onBioChange(value);
+    },
+    [onBioChange],
+  );
   return {
     faceBigger,
     readerBenefit,
@@ -161,6 +172,7 @@ function useProfileFlags(bio: string, pinnedPostPresent: boolean) {
     onBioBenefitChange,
     onPinnedChange,
     onTopFiveChange,
+    handleBioChange,
   };
 }
 
@@ -234,7 +246,7 @@ function ProfileStepFooter({
 }
 
 export function CalibrationStepProfile(p: CalibrationStepProfileProps) {
-  const f = useProfileFlags(p.bio, p.pinnedPostPresent);
+  const f = useProfileFlags(p.bio, p.pinnedPostPresent, p.onBioChange);
   const scan = useProfileScanner(p.bio, f);
   return (
     <section className={PORCELAIN_CARD}>
@@ -249,7 +261,7 @@ export function CalibrationStepProfile(p: CalibrationStepProfileProps) {
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>Profile Bio Text</FieldLabel>
           <Textarea
             className={PORCELAIN_TEXTAREA}
-            onValueChange={p.onBioChange}
+            onValueChange={f.handleBioChange}
             placeholder="Write what a stranger gets if they follow you…"
             rows={2}
             value={p.bio}

@@ -11,11 +11,13 @@ import {
   toggleXApi,
 } from "../../lib";
 import { XApiBudgetCard, XApiCredentialsForm } from "./settings-xapi-cards";
+import { useSyncedDraft } from "./use-synced-draft";
 
 function useXApiControlMutations(
   onSuccess: (msg: string) => void,
   onError: (msg: string) => void,
   clearOptimistic: () => void,
+  resetBudgetDraft: () => void,
 ) {
   const queryClient = useQueryClient();
   const invalidate = () => {
@@ -41,6 +43,7 @@ function useXApiControlMutations(
   const budgetMutation = useMutation({
     mutationFn: (budget: number) => patchProfile({ dailyCreditBudget: budget }),
     onSuccess: () => {
+      resetBudgetDraft();
       onSuccess("Daily X API credit budget updated.");
       invalidate();
     },
@@ -53,6 +56,9 @@ function useXApiControlMutations(
     onSuccess: (res) => {
       onSuccess(`Cleared ${String(res.removed)} cached X API entries.`);
       invalidate();
+    },
+    onError: (err) => {
+      onError(err instanceof Error ? err.message : "Could not clear X API cache.");
     },
   });
   return { toggleMutation, budgetMutation, cacheMutation, invalidate };
@@ -69,9 +75,9 @@ function buildXApiCredsPatch(bearerToken: string, oauthAccessToken: string) {
   return patch;
 }
 
-function useXApiSectionController(initialBudget: number) {
+function useXApiSectionController(initialBudget: number, revision: string) {
   const [optimisticEnabled, setOptimisticEnabled] = useState<boolean | null>(null);
-  const [dailyBudget, setDailyBudget] = useState(String(initialBudget));
+  const budgetDraft = useSyncedDraft(String(initialBudget), revision);
   const [bearerToken, setBearerToken] = useState("");
   const [oauthAccessToken, setOauthAccessToken] = useState("");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -87,7 +93,7 @@ function useXApiSectionController(initialBudget: number) {
     setErrorMessage(msg);
     setStatusMessage(null);
   }, []);
-  const ctrl = useXApiControlMutations(onSuccess, onError, clearOptimistic);
+  const ctrl = useXApiControlMutations(onSuccess, onError, clearOptimistic, budgetDraft.resetDraft);
   const credMutation = useMutation({
     mutationFn: saveCredentials,
     onSuccess: () => {
@@ -103,8 +109,8 @@ function useXApiSectionController(initialBudget: number) {
   return {
     optimisticEnabled,
     setOptimisticEnabled,
-    dailyBudget,
-    setDailyBudget,
+    dailyBudget: budgetDraft.value,
+    setDailyBudget: budgetDraft.setValue,
     bearerToken,
     setBearerToken,
     oauthAccessToken,
@@ -162,7 +168,7 @@ function useXApiSectionHandlers(s: ReturnType<typeof useXApiSectionController>) 
 }
 
 export function SettingsXApiSection({ profile, credentials, xapiStatus }: SettingsXApiProps) {
-  const s = useXApiSectionController(profile.dailyCreditBudget);
+  const s = useXApiSectionController(profile.dailyCreditBudget, profile.updatedAt);
   const h = useXApiSectionHandlers(s);
 
   return (

@@ -14,7 +14,7 @@ import type {
 } from "@x-guru/core";
 
 export interface AccountProfileDto {
-  readonly id: number;
+  readonly id: string;
   readonly handle: string;
   readonly planTier: PlanTier;
   readonly followerCount: number;

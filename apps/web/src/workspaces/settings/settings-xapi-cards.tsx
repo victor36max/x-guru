@@ -63,7 +63,7 @@ function XApiStatsRow(p: XApiStatsProps) {
           disabled={p.cachePending}
           onClick={p.onClearCache}
         >
-          Clear Cache
+          {p.cachePending ? "Clearing…" : "Clear Cache"}
         </Button>
       </div>
     </div>

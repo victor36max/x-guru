@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
+import { useSyncedDraft } from "./use-synced-draft";
 import {
   BTN_PRIMARY,
   FIELD_LABEL_PORCELAIN,
@@ -147,31 +148,66 @@ function useByokMutation(
   });
 }
 
+interface ByokDraftValues {
+  readonly provider: ByokSelectValue;
+  readonly model: string;
+  readonly baseUrl: string;
+}
+
+function useByokDraft(profile: AccountProfileDto) {
+  const source = useMemo<ByokDraftValues>(
+    () => ({
+      provider: resolveInitialProvider(profile),
+      model: profile.byokLlmConfigJson?.model ?? "",
+      baseUrl: profile.byokLlmConfigJson?.baseUrl ?? "",
+    }),
+    [profile],
+  );
+  const { value, updateValue, resetDraft } = useSyncedDraft(source, profile.updatedAt);
+  const setModel = useCallback(
+    (model: string) => {
+      updateValue((curr) => ({ ...curr, model }));
+    },
+    [updateValue],
+  );
+  const setBaseUrl = useCallback(
+    (baseUrl: string) => {
+      updateValue((curr) => ({ ...curr, baseUrl }));
+    },
+    [updateValue],
+  );
+  const onProviderChange = useCallback(
+    (next: string | null) => {
+      if (next !== null && isByokSelectValue(next)) {
+        updateValue((curr) => ({
+          ...curr,
+          provider: next,
+          model:
+            next !== "none" && curr.model.trim().length === 0 ? DEFAULT_MODEL[next] : curr.model,
+        }));
+      }
+    },
+    [updateValue],
+  );
+  return { ...value, setModel, setBaseUrl, onProviderChange, resetDraft };
+}
+
 function useByokForm(profile: AccountProfileDto) {
-  const [provider, setProvider] = useState<ByokSelectValue>(() => resolveInitialProvider(profile));
-  const [model, setModel] = useState(profile.byokLlmConfigJson?.model ?? "");
-  const [baseUrl, setBaseUrl] = useState(profile.byokLlmConfigJson?.baseUrl ?? "");
+  const d = useByokDraft(profile);
   const [apiKey, setApiKey] = useState("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const onDone = useCallback(() => {
+    d.resetDraft();
     setApiKey("");
     setSavedNotice("BYOK LLM configuration saved.");
     setErrorMessage(null);
-  }, []);
+  }, [d]);
   const onFail = useCallback((msg: string) => {
     setSavedNotice(null);
     setErrorMessage(msg);
   }, []);
-  const mutation = useByokMutation(provider, model, baseUrl, apiKey, onDone, onFail);
-  const onProviderChange = useCallback((next: string | null) => {
-    if (next !== null && isByokSelectValue(next)) {
-      setProvider(next);
-      if (next !== "none") {
-        setModel((curr) => (curr.trim().length === 0 ? DEFAULT_MODEL[next] : curr));
-      }
-    }
-  }, []);
+  const mutation = useByokMutation(d.provider, d.model, d.baseUrl, apiKey, onDone, onFail);
   const onSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -182,17 +218,12 @@ function useByokForm(profile: AccountProfileDto) {
     [mutation],
   );
   return {
-    provider,
-    model,
-    setModel,
-    baseUrl,
-    setBaseUrl,
+    ...d,
     apiKey,
     setApiKey,
     savedNotice,
     errorMessage,
     isPending: mutation.isPending,
-    onProviderChange,
     onSubmit,
   };
 }

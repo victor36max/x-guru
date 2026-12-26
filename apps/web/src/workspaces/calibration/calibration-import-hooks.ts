@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { PlanTier } from "@x-guru/core";
+import { type PlanTier, calculateMedian } from "@x-guru/core";
 import { useState } from "react";
 import {
   type XApiCallEstimateDto,
@@ -64,7 +64,6 @@ function mapSyncOutcome(
   const syncedProfile = result.data.profile;
   const syncedPosts = result.data.importedPosts.posts;
   const bodies = syncedPosts.map((post) => post.body);
-  const sortedViews = syncedPosts.map((post) => post.views).toSorted((a, b) => a - b);
   return {
     handle: syncedProfile.username,
     planTier,
@@ -72,14 +71,18 @@ function mapSyncOutcome(
     bio: syncedProfile.description,
     posts: bodies,
     pinnedPostPresent: syncedProfile.pinnedTweetId !== null,
-    medianViewsHint:
-      sortedViews.length === 0 ? 0 : (sortedViews[Math.floor(sortedViews.length / 2)] ?? 0),
+    medianViewsHint: calculateMedian(syncedPosts.map((post) => post.views)),
     sourceMode: "xapi",
   };
 }
 
+interface ScopedEstimate {
+  readonly handle: string;
+  readonly estimate: XApiCallEstimateDto;
+}
+
 function useToggleAndEstimate(
-  setEstimate: (v: XApiCallEstimateDto | null) => void,
+  setEstimateState: (v: ScopedEstimate | null) => void,
   setImportNotice: (v: string | null) => void,
   setImportError: (v: string | null) => void,
 ) {
@@ -101,12 +104,13 @@ function useToggleAndEstimate(
   });
   const estimateMutation = useMutation({
     mutationFn: (cleanHandle: string) => estimateXApiSync(cleanHandle, 10),
-    onSuccess: (result) => {
-      setEstimate(result);
+    onSuccess: (result, cleanHandle) => {
+      setEstimateState({ handle: cleanHandle, estimate: result });
       setImportError(result.blockedReason);
       setImportNotice(null);
     },
     onError: (err) => {
+      setEstimateState(null);
       setImportError(err instanceof Error ? err.message : "Could not preview X API call cost.");
     },
   });
@@ -115,14 +119,19 @@ function useToggleAndEstimate(
 
 export function useImportMutations(props: CalibrationStepImportProps) {
   const queryClient = useQueryClient();
-  const [estimate, setEstimate] = useState<XApiCallEstimateDto | null>(null);
+  const [estimateState, setEstimateState] = useState<ScopedEstimate | null>(null);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const { enableMutation, estimateMutation } = useToggleAndEstimate(
-    setEstimate,
+    setEstimateState,
     setImportNotice,
     setImportError,
   );
+  const currentHandle = props.handle.trim().replace(/^@+/u, "");
+  const estimate =
+    estimateState !== null && estimateState.handle === currentHandle
+      ? estimateState.estimate
+      : null;
 
   const syncMutation = useMutation({
     mutationFn: (cleanHandle: string) => syncXApiProfile(cleanHandle, 10, false),

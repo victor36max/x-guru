@@ -64,55 +64,114 @@ function persistProfilePatch(v: HealthFormValues) {
   });
 }
 
-export function useHealthFields(initialMedianViews: number, initialStage: AccountStage) {
-  const [hasLabelsOrNotices, setHasLabelsOrNotices] = useState(false);
-  const [medianViews, setMedianViews] = useState(String(initialMedianViews));
-  const [engagementRatePct, setEngagementRatePct] = useState("0.5");
-  const [nonFollowerReplies, setNonFollowerReplies] = useState(true);
-  const [profileVisitsWeekly, setProfileVisitsWeekly] = useState("20");
-  const [profileVisitsGrowing, setProfileVisitsGrowing] = useState(false);
-  const [newFollowersWeekly, setNewFollowersWeekly] = useState("2");
-  const [followersRising, setFollowersRising] = useState(false);
-  const [selectedStage, setSelectedStage] = useState<AccountStage>(initialStage);
+function useHealthNumericFields(initialMedianViews: number, onHealthInputChange: () => void) {
+  const [medianViews, setMedianViewsState] = useState(String(initialMedianViews));
+  const [engagementRatePct, setEngagementRatePctState] = useState("0.5");
+  const [profileVisitsWeekly, setProfileVisitsWeeklyState] = useState("20");
+  const [newFollowersWeekly, setNewFollowersWeeklyState] = useState("2");
 
-  const onLabelsToggle = useCallback((c: CheckedState) => {
-    setHasLabelsOrNotices(c === true);
-  }, []);
-  const onNonFollowerToggle = useCallback((c: CheckedState) => {
-    setNonFollowerReplies(c === true);
-  }, []);
-  const onVisitsGrowingToggle = useCallback((c: CheckedState) => {
-    setProfileVisitsGrowing(c === true);
-  }, []);
-  const onFollowersRisingToggle = useCallback((c: CheckedState) => {
-    setFollowersRising(c === true);
-  }, []);
+  const setMedianViews = useCallback(
+    (v: string) => {
+      setMedianViewsState(v);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const setEngagementRatePct = useCallback(
+    (v: string) => {
+      setEngagementRatePctState(v);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const setProfileVisitsWeekly = useCallback(
+    (v: string) => {
+      setProfileVisitsWeeklyState(v);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const setNewFollowersWeekly = useCallback(
+    (v: string) => {
+      setNewFollowersWeeklyState(v);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+
+  return {
+    medianViews,
+    setMedianViews,
+    engagementRatePct,
+    setEngagementRatePct,
+    profileVisitsWeekly,
+    setProfileVisitsWeekly,
+    newFollowersWeekly,
+    setNewFollowersWeekly,
+  };
+}
+
+function useHealthToggleFields(onHealthInputChange: () => void) {
+  const [hasLabelsOrNotices, setHasLabelsOrNotices] = useState(false);
+  const [nonFollowerReplies, setNonFollowerReplies] = useState(true);
+  const [profileVisitsGrowing, setProfileVisitsGrowing] = useState(false);
+  const [followersRising, setFollowersRising] = useState(false);
+
+  const onLabelsToggle = useCallback(
+    (c: CheckedState) => {
+      setHasLabelsOrNotices(c === true);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const onNonFollowerToggle = useCallback(
+    (c: CheckedState) => {
+      setNonFollowerReplies(c === true);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const onVisitsGrowingToggle = useCallback(
+    (c: CheckedState) => {
+      setProfileVisitsGrowing(c === true);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+  const onFollowersRisingToggle = useCallback(
+    (c: CheckedState) => {
+      setFollowersRising(c === true);
+      onHealthInputChange();
+    },
+    [onHealthInputChange],
+  );
+
+  return {
+    hasLabelsOrNotices,
+    nonFollowerReplies,
+    profileVisitsGrowing,
+    followersRising,
+    onLabelsToggle,
+    onNonFollowerToggle,
+    onVisitsGrowingToggle,
+    onFollowersRisingToggle,
+  };
+}
+
+export function useHealthFields(
+  initialMedianViews: number,
+  initialStage: AccountStage,
+  onHealthInputChange: () => void,
+) {
+  const numeric = useHealthNumericFields(initialMedianViews, onHealthInputChange);
+  const toggles = useHealthToggleFields(onHealthInputChange);
+  const [selectedStage, setSelectedStage] = useState<AccountStage>(initialStage);
   const onStageSelect = useCallback((next: string | null) => {
     if (next !== null && isAccountStage(next)) {
       setSelectedStage(next);
     }
   }, []);
-
-  return {
-    hasLabelsOrNotices,
-    medianViews,
-    setMedianViews,
-    engagementRatePct,
-    setEngagementRatePct,
-    nonFollowerReplies,
-    profileVisitsWeekly,
-    setProfileVisitsWeekly,
-    profileVisitsGrowing,
-    newFollowersWeekly,
-    setNewFollowersWeekly,
-    followersRising,
-    selectedStage,
-    onLabelsToggle,
-    onNonFollowerToggle,
-    onVisitsGrowingToggle,
-    onFollowersRisingToggle,
-    onStageSelect,
-  };
+  return { ...numeric, ...toggles, selectedStage, onStageSelect };
 }
 
 export function useHealthMutations(

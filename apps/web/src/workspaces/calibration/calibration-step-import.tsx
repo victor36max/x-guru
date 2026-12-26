@@ -51,7 +51,7 @@ function BaselineInputsGrid(p: BaselineGridProps) {
           <Input
             className={PORCELAIN_INPUT}
             onValueChange={p.onHandleChange}
-            placeholder="victor36max_"
+            placeholder="yourhandle"
             value={p.handle}
           />
         </Field>

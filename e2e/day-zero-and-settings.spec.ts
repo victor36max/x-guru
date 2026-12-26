@@ -125,7 +125,11 @@ test.describe("Day-Zero Calibration and Settings E2E", () => {
     page,
     baseURL,
   }) => {
-    const stack = await startIsolatedXApiStack(baseURL ?? "http://127.0.0.1:5173");
+    expect(baseURL, "Playwright baseURL must be configured").toBeTruthy();
+    if (baseURL === undefined) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+    const stack = await startIsolatedXApiStack(baseURL);
     try {
       const errors = trackPageErrors(page);
       await runMockedXApiCalibrationFlow(page, stack.webUrl, stack.serverUrl, stack.seenPaths);

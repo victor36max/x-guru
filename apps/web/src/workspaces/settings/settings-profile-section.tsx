@@ -1,10 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ACCOUNT_STAGES, type AccountStage, PLAN_TIERS, type PlanTier } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { type SyntheticEvent, useCallback, useState } from "react";
 import {
   BTN_PRIMARY,
   FIELD_DESC_PORCELAIN,
@@ -15,22 +13,14 @@ import {
   PORCELAIN_TEXTAREA,
   SelectField,
 } from "../../components/ui";
-import {
-  type AccountProfileDto,
-  formatPlanLabel,
-  formatStageLabel,
-  patchProfile,
-  queryKeys,
-} from "../../lib";
+import { type AccountProfileDto, formatPlanLabel, formatStageLabel } from "../../lib";
+import { useProfileDraft, useProfileSave } from "./settings-profile-hooks";
 
 const PLAN_ITEMS = PLAN_TIERS.map((tier) => ({ value: tier, label: formatPlanLabel(tier) }));
 const STAGE_ITEMS = ACCOUNT_STAGES.map((stage) => ({
   value: stage,
   label: formatStageLabel(stage),
 }));
-const isPlanTier = (v: string): v is PlanTier => (PLAN_TIERS as readonly string[]).includes(v);
-const isAccountStage = (v: string): v is AccountStage =>
-  (ACCOUNT_STAGES as readonly string[]).includes(v);
 
 interface IdentityRowProps {
   readonly handle: string;
@@ -49,7 +39,7 @@ function IdentityRow(p: IdentityRowProps) {
         <Input
           className={PORCELAIN_INPUT}
           onValueChange={p.onHandleChange}
-          placeholder="victor36max_"
+          placeholder="yourhandle"
           value={p.handle}
         />
         <FieldDescription className={FIELD_DESC_PORCELAIN}>
@@ -146,92 +136,6 @@ function BioAndAnchorInputs(p: BioAnchorProps) {
       </Field>
     </>
   );
-}
-
-function useProfileDraft(profile: AccountProfileDto) {
-  const [handle, setHandle] = useState(profile.handle);
-  const [planTier, setPlanTier] = useState<PlanTier>(profile.planTier);
-  const [currentStage, setCurrentStage] = useState<AccountStage>(profile.currentStage);
-  const [followerCount, setFollowerCount] = useState(String(profile.followerCount));
-  const [verifiedFollowerCount, setVerifiedFollowerCount] = useState(
-    String(profile.verifiedFollowerCount),
-  );
-  const [bio, setBio] = useState(profile.bio);
-  const [offlineAnchor, setOfflineAnchor] = useState(profile.offlineAnchor);
-  const onPlanChange = useCallback((next: string | null) => {
-    if (next !== null && isPlanTier(next)) {
-      setPlanTier(next);
-    }
-  }, []);
-  const onStageChange = useCallback((next: string | null) => {
-    if (next !== null && isAccountStage(next)) {
-      setCurrentStage(next);
-    }
-  }, []);
-  return {
-    handle,
-    setHandle,
-    planTier,
-    currentStage,
-    followerCount,
-    setFollowerCount,
-    verifiedFollowerCount,
-    setVerifiedFollowerCount,
-    bio,
-    setBio,
-    offlineAnchor,
-    setOfflineAnchor,
-    onPlanChange,
-    onStageChange,
-  };
-}
-
-function useProfileSave(d: ReturnType<typeof useProfileDraft>) {
-  const queryClient = useQueryClient();
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: patchProfile,
-    onSuccess: () => {
-      setSavedNotice("Account profile and offline grounding anchor saved.");
-      setErrorMessage(null);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.today });
-    },
-    onError: (err) => {
-      setSavedNotice(null);
-      setErrorMessage(err instanceof Error ? err.message : "Could not save profile.");
-    },
-  });
-  const onSubmit = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const followers = Number(d.followerCount);
-      const verified = Number(d.verifiedFollowerCount);
-      if (
-        !Number.isFinite(followers) ||
-        followers < 0 ||
-        !Number.isFinite(verified) ||
-        verified < 0
-      ) {
-        setErrorMessage("Follower counts must be non-negative numbers.");
-        return;
-      }
-      setErrorMessage(null);
-      setSavedNotice(null);
-      mutation.mutate({
-        handle: d.handle.trim().replace(/^@+/u, ""),
-        planTier: d.planTier,
-        currentStage: d.currentStage,
-        followerCount: Math.floor(followers),
-        verifiedFollowerCount: Math.floor(verified),
-        bio: d.bio.trim(),
-        offlineAnchor: d.offlineAnchor.trim(),
-      });
-    },
-    [d, mutation],
-  );
-  return { savedNotice, errorMessage, isPending: mutation.isPending, onSubmit };
 }
 
 export function SettingsProfileSection({ profile }: { readonly profile: AccountProfileDto }) {

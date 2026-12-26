@@ -19,10 +19,20 @@ interface ShellMockOpts {
   xApiEnabled?: boolean;
   totalCalls?: number;
   liveOverrides?: Parameters<typeof makeLiveSnapshot>[0];
+  failToggle?: boolean;
+  failStartersOnce?: boolean;
+  failStoriesOnce?: boolean;
 }
 
-function resolvePaletteData(url: string): Response | null {
+function resolvePaletteData(
+  url: string,
+  state: { failStartersOnce: boolean; failStoriesOnce: boolean },
+): Response | null {
   if (url.includes("/api/studio/starters")) {
+    if (state.failStartersOnce) {
+      state.failStartersOnce = false;
+      return jsonResponse({ error: "starters unavailable" }, 500);
+    }
     return jsonResponse({
       starters: [
         {
@@ -36,6 +46,10 @@ function resolvePaletteData(url: string): Response | null {
     });
   }
   if (url.includes("/api/vault/stories")) {
+    if (state.failStoriesOnce) {
+      state.failStoriesOnce = false;
+      return jsonResponse({ error: "stories unavailable" }, 500);
+    }
     return jsonResponse({
       stories: [
         { id: "st1", title: "Coffee Shop Benchmark", sharpDetail: "$12", onlyIKnowFact: "7:15 AM" },
@@ -45,18 +59,40 @@ function resolvePaletteData(url: string): Response | null {
   return null;
 }
 
+function makeXApiStatusResp(enabled: boolean, totalCalls: number) {
+  return jsonResponse(
+    makeXApiStatus({
+      xApiEnabled: enabled,
+      usageToday: {
+        ledgerDate: "2026-12-26",
+        totalCalls,
+        billedCalls: totalCalls,
+        cacheHits: 0,
+        billedUnits: totalCalls,
+      },
+    }),
+  );
+}
+
 function mockShellFetch(options?: ShellMockOpts) {
   let enabled = options?.xApiEnabled ?? false;
   const totalCalls = options?.totalCalls ?? 0;
+  const paletteState = {
+    failStartersOnce: options?.failStartersOnce === true,
+    failStoriesOnce: options?.failStoriesOnce === true,
+  };
 
   return vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = extractUrl(input);
     const method = init?.method ?? "GET";
-    const paletteResp = resolvePaletteData(url);
+    const paletteResp = resolvePaletteData(url, paletteState);
     if (paletteResp !== null) {
       return Promise.resolve(paletteResp);
     }
     if (url.includes("/api/xapi/toggle") && method === "PUT") {
+      if (options?.failToggle === true) {
+        return Promise.resolve(jsonResponse({ error: "Toggle endpoint unavailable" }, 500));
+      }
       enabled = parseJsonBody(init?.body)["enabled"] === true;
       return Promise.resolve(
         jsonResponse({ xApiEnabled: enabled, status: makeXApiStatus({ xApiEnabled: enabled }) }),
@@ -66,20 +102,7 @@ function mockShellFetch(options?: ShellMockOpts) {
       return Promise.resolve(jsonResponse(makeProfileResponse({ xApiEnabled: enabled })));
     }
     if (url.includes("/api/xapi/status")) {
-      return Promise.resolve(
-        jsonResponse(
-          makeXApiStatus({
-            xApiEnabled: enabled,
-            usageToday: {
-              ledgerDate: "2026-12-26",
-              totalCalls,
-              billedCalls: totalCalls,
-              cacheHits: 0,
-              billedUnits: totalCalls,
-            },
-          }),
-        ),
-      );
+      return Promise.resolve(makeXApiStatusResp(enabled, totalCalls));
     }
     if (url.includes("/api/events/snapshot")) {
       return Promise.resolve(
@@ -194,12 +217,8 @@ async function runPaletteNavigationFlow() {
 }
 
 describe("AppShell navigation and status strip", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("renders 5-workspace rail, collapses/expands, and toggles mobile drawer", async () => {
     mockShellFetch();
@@ -224,19 +243,46 @@ describe("AppShell navigation and status strip", () => {
       expect(screen.getByTestId("xapi-master-pill").textContent).toContain("X API ON");
     });
   });
+
+  it("surfaces error alert when TopStatusStrip X API toggle fails", async () => {
+    mockShellFetch({ failToggle: true });
+    renderAppAtRoute("/");
+    expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("switch", { name: "X API Master Toggle" }));
+    expect(await screen.findByTestId("xapi-toggle-error")).toBeTruthy();
+    expect(screen.getByTestId("xapi-toggle-error").textContent).toContain(
+      "Toggle endpoint unavailable",
+    );
+    expect(screen.getByTestId("xapi-master-pill").textContent).toContain("X API OFF");
+  });
 });
 
 describe("CommandPalette and agent-ready shell", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
+  beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it("opens Cmd+K Command Palette, loads starters & stories, and runs actions", async () => {
     await runPaletteNavigationFlow();
     expect(screen.getByRole("button", { name: "Open command palette" })).toBeTruthy();
+  });
+
+  it("surfaces query errors with Retry and toggle errors in CommandPalette", async () => {
+    mockShellFetch({ failToggle: true, failStartersOnce: true, failStoriesOnce: true });
+    renderAppAtRoute("/");
+    expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open command palette" }));
+    const queryErr = await screen.findByTestId("palette-query-error");
+    expect(queryErr.textContent).toContain("Could not load Post Starters or Story Bank");
+
+    fireEvent.click(within(queryErr).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/The one mistake that cost me 6 months/iu)).toBeTruthy();
+    expect(await screen.findByText(/Coffee Shop Benchmark/iu)).toBeTruthy();
+
+    fireEvent.click(screen.getByText(/Turn X API ON/iu));
+    const toggleErr = await screen.findByTestId("palette-toggle-error");
+    expect(toggleErr.textContent).toContain("Toggle endpoint unavailable");
   });
 
   it("exposes named ui-sdk controls in the shell for createAgent()", async () => {
@@ -246,9 +292,7 @@ describe("CommandPalette and agent-ready shell", () => {
 
     const entries = getActiveAgentEntries(agent);
     expect(entries.length).toBeGreaterThan(0);
-    for (const entry of entries) {
-      expect(entry.label).toBeTruthy();
-    }
+    expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
     const labels = entries.map((entry) => entry.label);
     expect(labels).toContain("X API Master Toggle");
     expect(labels).toContain("Open command palette");

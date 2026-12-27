@@ -2,7 +2,7 @@
 #
 # Platform scope:
 # - Linux CI (`ubuntu-latest`) runs all 6 quality gates across web, server, core,
-#   charts, CLI, and MCP packages (including typecheck/build/unit tests for desktop config).
+#   charts, and CLI packages (including typecheck/build/unit tests for desktop config).
 # - Native macOS Electron verification (menu-bar HUD, notifications, global hotkey,
 #   .dmg/.zip packaging) runs locally on macOS and on `macos-latest` release CD.
 

@@ -245,12 +245,16 @@ describe("X API client live sync, estimate, and cache", () => {
     expect(
       client.estimateOperation({ operation: "sync_profile_and_posts", handle: "demo_builder" }),
     ).toMatchObject({ cacheHits: 2, billableCalls: 0, remainingBudget: 0, withinBudget: true });
-    expect(await client.syncProfileAndPosts("demo_builder", { triggeredBy: "mcp" })).toMatchObject({
+    expect(
+      await client.syncProfileAndPosts("demo_builder", { triggeredBy: "agent" }),
+    ).toMatchObject({
       ok: true,
       mode: "cache",
     });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    expect(handle.repos.operations.listXApiLedger()).toHaveLength(4);
+    const ledger = handle.repos.operations.listXApiLedger();
+    expect(ledger).toHaveLength(4);
+    expect(ledger.filter((entry) => entry.triggeredBy === "agent")).toHaveLength(2);
   });
 });
 

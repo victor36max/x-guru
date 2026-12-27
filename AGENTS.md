@@ -26,14 +26,13 @@ This project uses React 19 and `ui-sdk` (`@ui-sdk/react@0.1.0-beta.26` and `@ui-
 
 ## 3. Monorepo Layout (Bun Workspaces + Turborepo)
 
-- `packages/core` (`@x-guru/core`): Drizzle + SQLite WAL (`better-sqlite3@^13.2.0` N-API prebuilds — never downgrade to v12), domain rules, credit-safe X API client, deterministic offline writing/mining helpers.
+- `packages/core` (`@x-guru/core`): Drizzle + SQLite WAL (`better-sqlite3@^13.2.0` N-API prebuilds — never downgrade to v12), domain rules, credit-safe X API client, OSS-clean Playbook Chapter catalog + local overlay (`packages/core/src/playbook/`), deterministic offline writing/mining helpers.
 - `packages/charts` (`@x-guru/charts`): `2,000×2,000px` SVG + `@resvg/resvg-js` PNG visual shape engine.
-- `apps/server` (`@x-guru/server`): Hono `^4` API server + typed RPC + SSE stream + embedded Pi Provider/OAuth runtime (`@earendil-works/pi-ai@1.12.0` + `proper-lockfile`, `<XGURU_DATA_DIR>/{auth,models,ai-settings}.json`, server-side OAuth state machine + hardened callback, explicit Pi import) (`GET /health` returns `200 OK`).
+- `apps/server` (`@x-guru/server`): Hono `^4` API server + typed RPC + SSE stream + embedded Pi Provider/OAuth & Agent runtime (`@earendil-works/pi-ai@1.12.0`, `@earendil-works/pi-agent-core@1.12.0`, `@earendil-works/pi-schema@1.12.0`, `proper-lockfile`, `<XGURU_DATA_DIR>/{auth,models,ai-settings}.json`, `<XGURU_DATA_DIR>/agent-sessions/`, 34 typed `xguru_*` tools: 27 domain + 4 live read-only X API + 3 Playbook Chapter tools) (`GET /health` returns `200 OK`).
 - `apps/web` (`@x-guru/web`): Vite + React 19 + TanStack Router + TanStack Query + `@ui-sdk/react` + Tailwind CSS v4.
 - `apps/desktop` (`@x-guru/desktop`): Thin Electron 45 macOS wrapper (menu-bar HUD, notifications, global quick-capture hotkey).
-- `apps/cli` (`@x-guru/cli`): `xguru` CLI.
-- `apps/mcp` (`@x-guru/mcp`): `xguru-mcp` MCP server.
-- `skills/`: Shippable 10-Robot `SKILL.md` playbooks.
+- `apps/cli` (`@x-guru/cli`): `xguru` CLI (including `xguru playbook status|import`).
+- `skills/`: Shippable 10-Robot `SKILL.md` playbooks loaded directly into the embedded Pi agent.
 
 ---
 
@@ -66,7 +65,7 @@ bun run test:e2e        # Gate 6: ephemeral-port Playwright E2E against apps/web
 
 - **Strict `> 80%` per-package coverage:** `vitest.shared.mjs` enforces `80.01%` minimum across `lines`, `statements`, `functions`, and `branches` independently in every workspace package. Only generated `apps/web/src/routeTree.gen.ts`, Drizzle SQL migrations (`src/db/migrations/**`, `**/*.sql`), type declarations, test files, and build/test config files are excluded.
 - **Zero-warning strict type-aware linting:** `.oxlintrc.json` enables `oxc`, `typescript`, `react`, `react-perf`, `jsx-a11y`, `import`, `unicorn`, `promise`, and `vitest` plugins across `correctness`, `suspicious`, `pedantic`, and `perf`, plus strict type-aware rules (`no-floating-promises`, `no-misused-promises`, `no-unsafe-*`, `strict-boolean-expressions`, `switch-exhaustiveness-check`, `await-thenable`, `react-hooks/rules-of-hooks`, `react-hooks/exhaustive-deps`). Any intentionally disabled rule must be documented inline with rationale.
-- **CI vs. macOS Electron scope:** Linux CI (`ubuntu-latest`) runs all 6 gates across web, server, core, charts, CLI, and MCP packages; native macOS Electron verification runs locally on macOS and on `macos-latest` release CD.
+- **CI vs. macOS Electron scope:** Linux CI (`ubuntu-latest`) runs all 6 gates across web, server, core, charts, and CLI packages; native macOS Electron verification runs locally on macOS and on `macos-latest` release CD.
 
 ---
 

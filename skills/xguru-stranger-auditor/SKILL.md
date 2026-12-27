@@ -6,7 +6,7 @@ description: Run Ch 1 Stranger vs Friend (S/F) audit, Ch 4 4-Line Intro + 2-Seco
 # X-Guru Robot 10 — Stranger Auditor & Publish Gatekeeper (Ch 1, Ch 4, Ch 18, Ch 23, Ch 24)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You enforce Stranger-first clarity, split external links to Reply #1, verify all 5 Pre-Post Checks, and produce an offline Copy + `x.com/intent` pack — the human reads aloud and ships.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works with `X API OFF`.
+> **Embedded Pi Agent Harness & Read-Only X API:** Uses `xguru_x_sync_profile` / `xguru_x_get_profile` for live profile & post sync when configured, and runs all S/F, Failure Museum, Link-Split, and 5-Check Gate linters deterministically offline against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`).
 
 ## Purpose
 
@@ -14,7 +14,7 @@ A cold stranger scrolling with a phone in one hand and a sandwich in the other g
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Run Ch 1 Stranger vs Friend (`S`/`F`) audit | `xguru audit sf --json` | `xguru_audit_sf` |
 | Run Ch 4 2-Second Profile Match & Ch 17 Funnel | `xguru profile audit --json` / `xguru profile funnel --json` | `xguru_profile_audit` |

@@ -6,15 +6,14 @@ X-Guru uses a Continuous Delivery GitHub Actions workflow ([`.github/workflows/r
 
 ## Published Release Artifacts
 
-Every release produces 6 versioned artifacts plus a unified GNU `sha256sum`-compatible `SHA256SUMS.txt`:
+Every release produces 5 versioned artifacts plus a unified GNU `sha256sum`-compatible `SHA256SUMS.txt`:
 
 | Artifact | Target / Contents |
 |---|---|
-| `X-Guru-<version>-arm64.dmg` | Electron 45 macOS (`arm64`) installer bundling `apps/web`, `apps/server`, Drizzle migrations, and unpacked `better-sqlite3@^13.2.0` N-API prebuilds |
+| `X-Guru-<version>-arm64.dmg` | Electron 45 macOS (`arm64`) installer bundling `apps/web`, `apps/server`, Drizzle migrations, 10-Robot `skills/`, and unpacked `better-sqlite3@^13.2.0` N-API prebuilds |
 | `X-Guru-<version>-arm64.zip` | Electron 45 macOS (`arm64`) portable archive (`X-Guru.app`) |
-| `x-guru-web-server-<version>.tar.gz` | Production `apps/web` static build + `apps/server` Hono API + `@x-guru/core` (with migrations) + `start.mjs` launcher |
+| `x-guru-web-server-<version>.tar.gz` | Production `apps/web` static build + `apps/server` Hono API & embedded Pi Agent Server + `@x-guru/core` (with migrations) + `@x-guru/charts` + 10-Robot `skills/` + `start.mjs` launcher |
 | `x-guru-cli-<version>.tar.gz` | Production `xguru` CLI (`apps/cli` + `@x-guru/core` + `@x-guru/charts` + `bin/xguru.mjs`) |
-| `x-guru-mcp-<version>.tar.gz` | Production `xguru-mcp` MCP server (`apps/mcp` + `@x-guru/core` + `@x-guru/charts` + `bin/xguru-mcp.mjs`, stdio & Streamable HTTP) |
 | `x-guru-skills-<version>.tar.gz` | All 10 shippable single-purpose Robot `SKILL.md` playbooks (`skills/`) + `manifest.json` |
 | `SHA256SUMS.txt` | Sorted SHA-256 digests covering every `.dmg`, `.zip`, and `.tar.gz` artifact |
 
@@ -44,7 +43,7 @@ shasum -a 256 -c SHA256SUMS.txt
    - Or publish a release from the GitHub **Releases -> Draft a new release** UI.
 3. **Monitor the `Release CD` workflow:**
    - `quality-gates` (`ubuntu-latest`) runs the full 6-gate harness (`format:check`, strict type-aware `lint`, `typecheck`, `test:coverage > 80%`, `build`, Playwright E2E) first. No broken build can publish assets.
-   - `package-bundles` (`ubuntu-latest`) builds the 4 production tarballs, generates `SHA256SUMS.txt`, extracts every tarball into a clean temp directory, installs production deps, and smoke-tests Web+Server, CLI, MCP, and Skills.
+   - `package-bundles` (`ubuntu-latest`) builds the 3 production tarballs, generates `SHA256SUMS.txt`, extracts every tarball into a clean temp directory, installs production deps, and smoke-tests Web+Server, CLI, and Skills.
    - `package-macos` (`macos-latest`, `arm64`) runs the native Electron 45 smoke test, packages `.dmg` + `.zip` + `SHA256SUMS.txt`, verifies unpacked `better-sqlite3` `.node` prebuilds, and smoke-tests the packaged `X-Guru.app` binary.
    - `publish-release` (`ubuntu-latest`, minimal `contents: write` permission) verifies per-job checksums, builds the unified `SHA256SUMS.txt`, and attaches all assets directly to the GitHub Release via `gh release upload --clobber`.
 
@@ -96,7 +95,7 @@ You can run the exact same packaging and verification scripts locally from the r
 bun install --frozen-lockfile
 bun run build
 
-# Package and smoke-verify Web+Server, CLI, MCP, and Skills tarballs -> out/release/bundles/
+# Package and smoke-verify Web+Server, CLI, and Skills tarballs -> out/release/bundles/
 bun run release:bundles -- --version 0.0.1
 bun run release:verify
 
@@ -118,13 +117,6 @@ bun run release:desktop -- --version 0.0.1
   bun install --production
   ./bin/xguru.mjs --help
   ./bin/xguru.mjs --json status
-  ```
-- **MCP Server (`x-guru-mcp-<version>.tar.gz`):**
-  ```bash
-  tar -xzf x-guru-mcp-0.0.1.tar.gz && cd x-guru-mcp-0.0.1
-  bun install --production
-  ./bin/xguru-mcp.mjs                    # stdio transport
-  ./bin/xguru-mcp.mjs --http --port 3031 # Streamable HTTP transport
   ```
 - **10-Robot Skills (`x-guru-skills-<version>.tar.gz`):**
   ```bash

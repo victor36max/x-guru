@@ -35,6 +35,10 @@
     "./ai": {
       "types": "./dist/ai/index.d.ts",
       "import": "./dist/ai/index.js"
+    },
+    "./playbook": {
+      "types": "./dist/playbook/index.d.ts",
+      "import": "./dist/playbook/index.js"
     }
   },
   "scripts": {

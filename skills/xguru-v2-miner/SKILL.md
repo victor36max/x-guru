@@ -6,7 +6,7 @@ description: Detect >=5x median breakout posts (Ch 11), cluster "you forgot" gap
 # X-Guru Robot 5 — V2 Same-Day Breakout Miner (Ch 11)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You detect breakouts, mine comment gaps/objections, and assemble the V2 brief — the creator writes V2 and posts the V1->V2 reply link.
-> **Offline Guarantee:** Works 100% offline with manually logged views and pasted comments (`X API OFF`).
+> **Embedded Pi Agent Harness & Read-Only X API:** Pulls live replies via `xguru_x_get_post_replies` (SQLite-cached, daily-budgeted, strictly read-only) when configured, and works offline on pasted comments and manually logged views.
 
 ## Purpose
 
@@ -19,9 +19,10 @@ When any post hits **`>= 5x` your rolling median views**, drop the normal daily 
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Detect `>=5x` median breakouts | `xguru v2 check --json` | `xguru_runway_status` (`breakouts`) |
+| Fetch live replies for breakout post (read-only X API) | — | `xguru_x_get_post_replies` |
 | Mine comments into gaps/objections | `xguru v2 mine <postIdOrText> --comment "<c1>" --comment "<c2>" --persist --json` | `xguru_v2_mine` (`persist: true`) |
 | Create V2 24h scratchpad linked to V1 | `xguru post create --body "<v2>" --kind v2 --parent-post-id <v1Id> --json` | `xguru_post_workflow` (`action: "create_scratch"`, `kind: "v2"`, `parentPostId`) |
 | Lint V2 before 5-Check Gate | `xguru lint "<v2>" --json` | `xguru_lint_post` |
@@ -37,4 +38,4 @@ When any post hits **`>= 5x` your rolling median views**, drop the normal daily 
 ## Hard Boundaries
 
 - Never auto-post V2 or auto-reply the bridge link under V1.
-- Never fetch X replies via API unless the creator explicitly toggles X API ON and approves the call estimate.
+- Respect SQLite caching and daily X API credit budget; zero background polling.

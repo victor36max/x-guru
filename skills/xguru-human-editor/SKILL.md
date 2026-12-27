@@ -7,7 +7,7 @@ description: Clean bilingual or rough text brain-dumps into plain, concrete huma
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You sharpen clarity with transparent word-level diffs and rule checks; the human approves and owns every published word.
 > **Input Mode Constraint:** Strictly **text and bilingual brain-dumps** — zero audio or voice capture.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works with `X API OFF`.
+> **Embedded Pi Agent Harness:** Runs inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`) with deterministic word-level diff cleaning offline.
 
 ## Purpose
 
@@ -15,7 +15,7 @@ description: Clean bilingual or rough text brain-dumps into plain, concrete huma
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Clean rough/bilingual text with word-level diff | `xguru polish human "<rawText>" --lang mixed --json` | `xguru_polish_human` |
 | Validate Ch 9 10-rule Bookmarkable List | `xguru list check "<draft>" --omission "<saved for V2>" --json` | `xguru_lint_post` (`listCheck`) |

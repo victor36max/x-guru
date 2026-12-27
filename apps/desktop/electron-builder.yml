@@ -11,15 +11,19 @@ asar: true
 asarUnpack:
   - "**/*.node"
   - "**/better-sqlite3/**"
+  - "**/@resvg/**"
 files:
   - "dist/**/*"
   - "node_modules/better-sqlite3/**/*"
+  - "node_modules/@resvg/**/*"
   - "package.json"
 extraResources:
   - from: out/resources/web-dist
     to: web-dist
   - from: out/resources/migrations
     to: migrations
+  - from: out/resources/skills
+    to: skills
 mac:
   category: public.app-category.productivity
   darkModeSupport: true

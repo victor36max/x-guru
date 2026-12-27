@@ -6,7 +6,7 @@ description: Run Ch 16 Prompts #1 ("Finding the argument") and #2 ("Finding your
 # X-Guru Robot 4 — Argument & Angle Finder (Ch 7, Ch 12, Ch 16 Prompts #1–#2)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You surface disagreements, personal contradictions, reader-first reframes, and 5 structured briefs — the creator writes the actual posts.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works with `X API OFF`.
+> **Embedded Pi Agent Harness & Credit-Safe X API:** Runs inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`), with credit-safe read-only live X API tools (`xguru_x_*`) and deterministic offline fallback.
 
 ## Purpose
 
@@ -14,10 +14,10 @@ People don't share a post to tell the world about you — they share it to say s
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool / Prompt |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
-| Ch 16 Prompt #1: Finding the argument | `xguru prompt 1 --post "<p1>" --post "<p2>" --json` | Prompt `finding-argument` |
-| Ch 16 Prompt #2: Finding your angle (uses SQLite Story Bank) | `xguru prompt 2 --opinion "<op1>" --json` | Prompt `finding-angle` |
+| Ch 16 Prompt #1: Finding the argument | `xguru prompt 1 --post "<p1>" --post "<p2>" --json` | `xguru_x_search_moving_trains` + `xguru_playbook_read_chapter` (`chapter: "16"`) |
+| Ch 16 Prompt #2: Finding your angle (uses SQLite Story Bank) | `xguru prompt 2 --opinion "<op1>" --json` | `xguru_stories` + `xguru_interview` |
 | Ch 7 Turn the Chair Around (`I/My` -> `You/Your`) | `xguru rewrite chair "<draft>" --kind original --json` | `xguru_lint_post` (`chair`) |
 | Ch 12 1-to-5 Idea Multiplier | `xguru multiply <postIdOrText> --best-comment "<c>" --json` | `xguru_multiply_idea` |
 | Ch 12 Day +4..+7 Delayed Self-Quote Due | `xguru self-quote due --json` | `xguru_runway_status` (`selfQuoteDue`) |

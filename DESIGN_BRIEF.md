@@ -1,6 +1,6 @@
 # X-Guru — Design & Architecture Brief
 
-> **Mode:** Operate (Desktop-first Web App + Thin Electron macOS Wrapper + CLI + MCP + Agent Skills)  
+> **Mode:** Operate (Desktop-first Web App + Thin Electron macOS Wrapper + Embedded Pi Agent Server + CLI + Agent Skills)  
 > **Source Authority:** Complete 25-chapter X Article (*"How to grow on X when nobody knows you exist"*, `@MaximLevoshin`, Dec 19, 2026), all 10 recovered embedded tables/charts, and all 6 companion guides (`levoshin.com/en/`).  
 > **Product Truth:** [PRODUCT.md](file:///Users/victorchan/Developer/x-guru/PRODUCT.md)
 
@@ -17,7 +17,7 @@
 ## 2. Outcome, Proof & Product-Specific Truth
 
 - **Primary daily actions:** (1) Ship 1–2 stranger-legible original posts (passing the 5-Check Gate, with 5 candidate hooks), (2) Quote 1 `<2h` climbing post, (3) Engage replies during the 2-hour audition window + 5 standalone replies under bigger accounts (staying `<80/day`), (4) Log the 5-minute daily snapshot, and (5) Trigger same-day V2 escalation whenever any post crosses `>= 5x` median views.
-- **Uniquely true mechanism:** Combines **behavioral guardrails** (hard 10:00 intro timer, anti-drafts graveyard, auto link-to-reply splitter, 80/day shadowban governor, Batch-of-30 anti-vanity analytics, 1-variable 10-post repair lock) with an **embedded Pi Agent Harness & "Ask Agent" runtime** (`@earendil-works/pi-ai` server-side OAuth subscriptions, API keys, custom `models.json` endpoints, plus `xguru` CLI + `xguru-mcp` + 10-Robot `SKILL.md` pack) and **mandatory credit-safe read-only X API sync** (`xApiEnabled: true` by default, zero background polling, SQLite-cached, driving stage-focused progressive onboarding across `stage_0_foundation` -> `stage_3_scale`).
+- **Uniquely true mechanism:** Combines **behavioral guardrails** (hard 10:00 intro timer, anti-drafts graveyard, auto link-to-reply splitter, 80/day shadowban governor, Batch-of-30 anti-vanity analytics, 1-variable 10-post repair lock) with an **embedded Pi Agent Harness & "Ask Agent" runtime** (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core` server-side OAuth subscriptions, API keys, custom `models.json` endpoints, 34 typed `xguru_*` tools, plus `xguru` CLI + 10-Robot `SKILL.md` pack) and **mandatory credit-safe read-only X API sync** (`xApiEnabled: true` by default, zero background polling, SQLite-cached, driving stage-focused progressive onboarding across `stage_0_foundation` -> `stage_3_scale`).
 - **Non-native English superpower:** Replaces voice notes with **Text Life Interview** + **Bilingual / Rough-Note -> Plain Human English** sharpening (side-by-side word diff, zero AI-slop clichés, preserves natural bluntness).
 
 ---
@@ -26,7 +26,7 @@
 
 Every technique across all 25 chapters, all 10 recovered tables, and all 6 companion guides maps to an explicit workspace feature, core rule/data model, agent/CLI surface, and offline (`X API OFF`) fallback:
 
-| Source | Technique / Exact Rule / Recovered Data | Workspace & UX Mechanic | CLI / MCP / Skill Surface | Offline (`X API OFF`) Behavior |
+| Source | Technique / Exact Rule / Recovered Data | Workspace & UX Mechanic | CLI / Agent / Skill Surface | Offline (`X API OFF`) Behavior |
 |---|---|---|---|---|
 | **Intro & Ch 25** | Second-chance proof (`1,868` -> `176,602` same 4 lines 9d later); "Attempt #1 != failure"; 10-line operating manifesto | **Second-Chance Resurrection Queue** (Lab): flags 5-check-passed posts `<2K` views after 48h TTL for 7–14d verbatim or 1-var retry | `xguru queue resurrect`, `xguru-batch-coach` | Uses manually logged / CSV-imported post metrics |
 | **Ch 1** | Stranger vs. Friend (`S`/`F`) 2-min audit on last 10 posts; "Phone + Sandwich" cold-reader constraint; ban insider openers (`"Excited to share"`, `"Big news"`) | **S/F Auditor** (Day-Zero & Lab) + live **Insider Opener Linter** in Studio composer | `xguru audit sf`, `xguru lint <file>`, `xguru-stranger-auditor` | Paste last 10 posts or import X archive CSV |
@@ -44,7 +44,7 @@ Every technique across all 25 chapters, all 10 recovered tables, and all 6 compa
 | **Ch 13 + Companion** | **Format vs. Topic Fatigue**: wait 7d -> **change TOPIC first** (keep shape) -> only change SHAPE if **3 consecutive new topics die** (1 variable at a time); leading metric **Follows per 1M Impressions** decay | **Format × Topic Heatmap** (Lab) + **Controlled Stall Diagnosis State Machine** (locks shape across 3 fresh topic tests) + **Follows/1M (or /1K) Decay Alert** | `xguru diagnose stall`, `xguru experiment status`, `xguru-stall-doctor` | Runs on locally logged post metrics + manual follower log |
 | **Ch 14** | **Moving-Train Quote Posts** (weight `7`): all 6 criteria (`<2h` & climbing, topic with pulse, bring specific value, standalone readability, pick a side, stay for first 20 replies) + next-day self-quote with `"the thing you left out"` | **Moving-Train Radar** (Radar & Rooms, rejects >2h "stations" when synced) + **6-Point Quote Preflight Coach** + **First-20-Replies Live Counter** + **Next-Day Self-Quote Prompt** | `xguru quote coach`, `xguru radar trains`, `xguru-reply-radar` | Paste any X post URL/text + age/views to run 6-point coach & First-20 tracker |
 | **Ch 15** | **"Why?" Engagement Engine**: short questions (`"Why?"`, `"What happened then?"`, `"What are you building?"`) vs. Receptionist replies (`"Thanks!"`); **`4x` Mutual-Follower Reply Weight** (`20` vs `5`); **3-Cadence Rhythm** (first 2h answer all; daily 5 standalone replies under bigger accounts in 3 topics; weekly DM 3 recurring regulars wanting nothing) | **2-Hour Reply Sprint Queue** + **Receptionist-Reply Linter** + **`4x` Mutual Priority Badge** + **Daily 5-Reply Target List** + **Audience CRM ("Names, Not Views")** tracking recurring regulars & zero-pitch weekly check-ins | `xguru crm regulars`, `xguru crm log`, `xguru reply targets` | Manual handle/regular logging + copyable reply drafts |
-| **Ch 16** | **10 Single-Purpose Grok Bots** (Researcher, News Radar, Reply Radar, Hook Lab, Analytics Coach, Chart Bot, etc.); **Ironclad HITL Rule** (`"no robot posts, no robot replies"`); **All 4 Verbatim AI Prompts** (*Finding the argument*, *Finding your angle*, *Attacking your hook*, *Reading your numbers*); **~2% ("every 50th chart") numeric/fact QA warning** | **10-Robot Agent Pack** (`skills/` + `xguru-mcp` + optional BYOK panel); **Architectural HITL Enforcement** (zero auto-post/reply endpoints + AI-slop detector); **1-Click Context-Injected Prompt Templates**; **Pre-Publish Numeric & Visual QA Gate** highlighting every number/date/label | `xguru prompt <1..4>`, `xguru qa numbers`, `skills/xguru-*/SKILL.md` | 100% local via your agent or copy-prompt |
+| **Ch 16** | **10 Single-Purpose Grok Bots** (Researcher, News Radar, Reply Radar, Hook Lab, Analytics Coach, Chart Bot, etc.); **Ironclad HITL Rule** (`"no robot posts, no robot replies"`); **All 4 Verbatim AI Prompts** (*Finding the argument*, *Finding your angle*, *Attacking your hook*, *Reading your numbers*); **~2% ("every 50th chart") numeric/fact QA warning** | **10-Robot Agent Pack** (`skills/` + embedded Pi Agent Server); **Architectural HITL Enforcement** (zero auto-post/reply endpoints + AI-slop detector); **1-Click Context-Injected Prompt Templates**; **Pre-Publish Numeric & Visual QA Gate** highlighting every number/date/label | `xguru prompt <1..4>`, `xguru qa numbers`, `skills/xguru-*/SKILL.md` | 100% local via your agent or copy-prompt |
 | **Ch 17 + Tbl 8** | **Creator Studio Bar**: Active paid plan (**Premium or higher**), `500,000` verified Home Timeline impressions in 90d (excl. replies), `500` verified followers, 18+ eligible country, original posts only, 1 appeal then `42d` retry; **Qualified Impressions** (`>=50%` viewport, Home Timeline, Premium viewers, original posts only); Payout volatility (`-21%` while 2x size); Day-0 paperwork readiness; **1-sentence Bio/Product funnel**; Paid placement/off-platform capture | **Monetization Readiness Dashboard** (Lab, collapsed/secondary until 1K+ with Day-0 paperwork checklist always accessible); **Qualified-Impression Split & Volatility Disclaimer**; **Profile-to-Product Funnel Auditor**; **Off-Platform Link/UTM Log** | `xguru monetization status`, `xguru profile funnel` | Manual Creator Studio progress entry + local funnel checklist |
 | **Ch 18** | **7-Item Failure Museum** (premature essays `<1.2K` when `<5K`, quitting after Attempt #1, static moving-image videos vs. `1900->2026` change-over-time videos, V3 dead horse, missing carousel slide, vanity follower-begging, meta "how to grow on X" flops); **Impression Addiction Warning & Offline Grounding Anchor** | **Anti-Pattern Pre-Publish Linter** + **Video Change-Over-Time Prompt** + **Carousel Slide Completeness Preview** + **Weekly-Batch Default Analytics** + **60-Min Sprint Close Screen** showing user's personal offline anchor | `xguru lint antipatterns`, `xguru anchor set` | 100% local & offline |
 | **Ch 19 + Tbl 9** | **Exact 60-Min Daily Schedule**: `10m` read 3 topics & save 2 climbing posts, `15m` write 2 posts (5 hooks each), `5m` quote 1 climbing post, `20m` answer everyone + 5 real replies elsewhere, `5m` log followers/best post/1 strange thing, `5m` collect 3 lines for tomorrow; **Split `20 / 20 / 20`**; **3-hour scaling = MORE posts, not longer** | **Today 60-Min Sprint Cockpit** (Today): 3×20-min focused blocks, exact 6-slot timed checklist, 5-min daily log form, 3-lines-for-tomorrow scratchpad, volume-scaling allocator | `xguru today`, `xguru log daily`, `xguru tomorrow add` | 100% local & offline |
@@ -101,17 +101,17 @@ x-guru/
 │   │   │                           # link-to-reply splitter, 8-row repair, Batch-30 math,
 │   │   │                           # Stall state machine, 40 starters, 30-day quest catalog
 │   │   ├── xapi/                   # X API v2 client + mandatory credit-safe defaults + Credit Ledger + Cache
+│   │   ├── playbook/               # OSS-clean 27-chapter catalog + local verbatim overlay
 │   │   └── ai/                     # Pure deterministic offline cleaners, V2 comment miner & 4 verbatim prompts
 │   └── charts/                     # 2,000×2,000px SVG templates (quadrant, ranking, before/after,
 │                                   # price breakdown, table) + @resvg/resvg-js PNG exporter
 ├── apps/
-│   ├── server/                     # Hono API server + typed RPC + SSE timer/event bus + embedded Pi Provider/OAuth runtime (@earendil-works/pi-ai)
+│   ├── server/                     # Hono API server + typed RPC + SSE timer/event bus + embedded Pi Provider/OAuth & Agent runtime (@earendil-works/pi-ai + @earendil-works/pi-agent-core)
 │   ├── web/                        # Vite + React 19 + TanStack Router + TanStack Query +
 │   │                               # @ui-sdk/react + @ui-sdk/core + Tailwind CSS v4
 │   ├── desktop/                    # Thin Electron macOS wrapper (menu bar HUD, notifications, hotkey)
-│   ├── cli/                        # `xguru` Commander CLI (human + --json output)
-│   └── mcp/                        # `xguru-mcp` stdio/HTTP MCP server (@modelcontextprotocol/sdk)
-└── skills/                         # Shippable 10-Robot SKILL.md pack (Claude Code/Antigravity/Codex/Supersonic)
+│   └── cli/                        # `xguru` Commander CLI (human + --json output)
+└── skills/                         # Shippable 10-Robot SKILL.md pack loaded by embedded Pi agent
     ├── xguru-life-interviewer/
     ├── xguru-hook-lab/
     ├── xguru-human-editor/
@@ -143,18 +143,18 @@ x-guru/
 9. **`reply_log` & `audience_crm`** — daily reply counter + timestamps (enforcing `<80/day` and anti-burst pace), target account/post, scaffold used (`number|exception|question|joke|story`), mutual flag (`4x` weight), critic triage bucket (`funny|precise|mute`), and recurring regulars CRM (`handle`, `interactions_count`, `last_zero_pitch_dm_at`, `building_what_notes`).
 10. **`daily_sprints` & `quest_progress`** — Day 1–30 completion state, 60-min `20/20/20` block logs, daily 5-min snapshot (`followers`, `best_post_id`, `one_strange_thing`), `tomorrow_three_lines`.
 11. **`experiments`, `health_audits` & `off_platform_conversions`** — Active 1-Variable 10-Post Experiment (`repair_row_key`, `hypothesis`, `locked_shape`, `topic_tests_json`, `posts_counted 0..10`, `before_median`, `after_median`); Weekly 5-Number Health Check (ordered stop-at-first-No columns), 6-Step Shadowban Audit state, Creator Studio Day-0 paperwork + 42-day retry date + payout log; Off-Platform UTM/Conversion Log (`source_post_id`, `destination_url`, `clicks`, `signups`, `notes`).
-12. **`x_api_ledger`** — Every X API call logged (`endpoint`, `estimated_units`, `cache_hit`, `triggered_by` [`manual_ui|cli|mcp`], `timestamp`) so credit usage is 100% transparent and bounded.
+12. **`x_api_ledger`** — Every X API call logged (`endpoint`, `estimated_units`, `cache_hit`, `triggered_by` [`manual_ui|cli|agent`], `timestamp`) so credit usage is 100% transparent and bounded.
 
 ### HITL Execution Boundary (Spaced Queue, Link Split & Seeded First Comment)
 - **Zero unattended replies to other users & zero AI-authored auto-posts.**
 - **Main Post + Reply #1 (Split Link or Seeded First Comment):** Human authors and explicitly confirms BOTH at the 60-second 5-Check Publish Gate.
 - **Opt-In `spaced_queue`:** Only accepts human-written posts that passed the 5-Check Gate (`gate_passed: true`) to prevent `100% -> 63% -> 44% -> 25%` self-competition decay. When X API is `OFF`, triggers a local macOS/in-app reminder with 1-click Copy + `x.com/intent`; when X API is `ON`, publishes only with explicit opt-in human confirmation.
 
-### Canonical `xguru` CLI & `xguru-mcp` Tool Contract
+### Canonical `xguru` CLI & Embedded Pi Agent Tool Contract
 - **Read / Audit / Status:** `xguru status`, `xguru today`, `xguru audit sf`, `xguru profile audit`, `xguru profile funnel`, `xguru health check`, `xguru shadowban audit`, `xguru monetization status`, `xguru batch status`, `xguru batch retro`, `xguru matrix status`, `xguru diagnose stall`, `xguru audition status`, `xguru runway`, `xguru crm regulars`, `xguru reply targets`
 - **Create / Refine (Human-in-the-Loop):** `xguru interview`, `xguru stories add/list`, `xguru topics set`, `xguru intro create/history`, `xguru starters list/pick`, `xguru hooks lab/attack`, `xguru rewrite chair`, `xguru polish human`, `xguru list check`, `xguru links split`, `xguru quote coach`, `xguru radar trains`, `xguru v2 check/mine`, `xguru multiply`, `xguru self-quote due`, `xguru queue resurrect`, `xguru series start`, `xguru chart render`, `xguru prompt <1..4>`, `xguru qa numbers`, `xguru lint <file>`
 - **Guardrails / Tracking / Sync:** `xguru post gate`, `xguru schedule spread`, `xguru reply log/cap/lint`, `xguru triage`, `xguru crm log`, `xguru quest current/complete`, `xguru log daily`, `xguru tomorrow add`, `xguru anchor set`, `xguru repair diagnose`, `xguru experiment start/status/log`, `xguru sync --dry-run` (previews exact API call count; blocked unless X API Master Toggle is ON)
-- **Strict Omission:** Zero CLI or MCP tools exist for unattended auto-posting or auto-replying; `publish` requires a `gate_passed: true` token + explicit human confirmation.
+- **Strict Omission:** Zero CLI or embedded Agent tools exist for unattended auto-posting or auto-replying; `publish` requires a `gate_passed: true` token + explicit human confirmation.
 
 ---
 
@@ -167,7 +167,7 @@ x-guru/
   - **Breakout (`>=5x` median) Interrupt State:** Banner clearly elevates V2 Same-Day protocol across Today & Studio without hijacking unsaved edits.
   - **Reply Cap Warning (`65/80`) & Friction Lock (`80/80`):** Clear visual brake explaining X's anti-shadowban line (no silent failure).
   - **24-Hour Scratchpad Expiry:** Calm "Ship or Trash" prompt preventing drafts accumulation, never silently deleting text.
-  - **Multi-Process SQLite Lock:** WAL mode + `busy_timeout = 5000ms` + Hono SSE refresh so edits made by an AI agent via `xguru` CLI/MCP appear live in the open Electron/Web window within <500ms.
+  - **Multi-Process SQLite Lock:** WAL mode + `busy_timeout = 5000ms` + Hono SSE refresh so edits made by the embedded Pi agent or `xguru` CLI appear live in the open Electron/Web window within <500ms.
 
 ---
 

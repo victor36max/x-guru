@@ -46,7 +46,7 @@ function readDesktopManifest(filePath) {
   };
 }
 
-function stageNativeDeps() {
+function stageBetterSqliteDeps() {
   const betterSqliteRoot = resolvePackageRoot("better-sqlite3", [
     desktopDir,
     join(repoRoot, "packages", "core"),
@@ -75,15 +75,52 @@ function stageNativeDeps() {
   }
 }
 
+function stageResvgDeps() {
+  try {
+    const resvgRoot = resolvePackageRoot("@resvg/resvg-js", [
+      desktopDir,
+      join(repoRoot, "packages", "charts"),
+      join(repoRoot, "apps", "server"),
+      repoRoot,
+    ]);
+    cpSync(resvgRoot, join(stageDir, "node_modules", "@resvg", "resvg-js"), {
+      recursive: true,
+      dereference: true,
+    });
+    const platformPkg = `@resvg/resvg-js-${process.platform}-${process.arch}`;
+    try {
+      const resvgPlatformRoot = resolvePackageRoot(platformPkg, [
+        resvgRoot,
+        join(repoRoot, "packages", "charts"),
+        repoRoot,
+      ]);
+      cpSync(resvgPlatformRoot, join(stageDir, "node_modules", ...platformPkg.split("/")), {
+        recursive: true,
+        dereference: true,
+      });
+    } catch {
+      // Optional platform package if prebuild is co-located.
+    }
+  } catch {
+    // Skip if @resvg/resvg-js is unavailable.
+  }
+}
+
+function stageNativeDeps() {
+  stageBetterSqliteDeps();
+  stageResvgDeps();
+}
+
 /**
  * @param {string} releaseVersion
  */
 function stageDesktopBundle(releaseVersion) {
   const webDistSrc = join(repoRoot, "apps", "web", "dist");
   const migrationsSrc = join(repoRoot, "packages", "core", "src", "db", "migrations");
+  const skillsSrc = join(repoRoot, "skills");
   const desktopDistSrc = join(desktopDir, "dist");
 
-  for (const requiredDir of [webDistSrc, migrationsSrc, desktopDistSrc]) {
+  for (const requiredDir of [webDistSrc, migrationsSrc, skillsSrc, desktopDistSrc]) {
     if (!existsSync(requiredDir)) {
       throw new Error(
         `Missing required build artifact: ${requiredDir}. Run workspace build first.`,
@@ -103,6 +140,7 @@ function stageDesktopBundle(releaseVersion) {
   stageNativeDeps();
   cpSync(webDistSrc, join(resourcesDir, "web-dist"), { recursive: true, dereference: true });
   cpSync(migrationsSrc, join(resourcesDir, "migrations"), { recursive: true, dereference: true });
+  cpSync(skillsSrc, join(resourcesDir, "skills"), { recursive: true, dereference: true });
 
   const manifest = readDesktopManifest(join(desktopDir, "package.json"));
   writeJson(join(stageDir, "package.json"), {

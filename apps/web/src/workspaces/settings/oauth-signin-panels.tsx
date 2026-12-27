@@ -1,7 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import { type MouseEvent, type SyntheticEvent, useCallback, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
@@ -34,6 +34,18 @@ function DeviceCodeHeader({ secondsRemaining }: { readonly secondsRemaining: num
   );
 }
 
+function useDesktopDirectLinkClick(onOpenUrl: () => void) {
+  return useCallback(
+    (event: MouseEvent<HTMLAnchorElement>) => {
+      if (typeof window.xguruDesktop?.openExternalAuthUrl === "function") {
+        event.preventDefault();
+        onOpenUrl();
+      }
+    },
+    [onOpenUrl],
+  );
+}
+
 export function DeviceCodePanel({
   deviceCode,
   secondsRemaining,
@@ -48,6 +60,7 @@ export function DeviceCodePanel({
   readonly onOpenUrl: () => void;
 }) {
   const targetUrl = deviceCode.verificationUriComplete ?? deviceCode.verificationUri;
+  const onDirectLinkClick = useDesktopDirectLinkClick(onOpenUrl);
   return (
     <div className="space-y-3 rounded-[8px] border border-[#24345e] bg-[#080e24] p-4 text-[#f8fafc]">
       <DeviceCodeHeader secondsRemaining={secondsRemaining} />
@@ -67,6 +80,7 @@ export function DeviceCodePanel({
         <a
           className="truncate text-[13px] font-semibold text-[#93c5fd] underline underline-offset-2 hover:text-white"
           href={targetUrl}
+          onClick={onDirectLinkClick}
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -88,6 +102,7 @@ export function AuthUrlPanel({
   readonly authUrl: OAuthAuthUrlState;
   readonly onOpenUrl: () => void;
 }) {
+  const onDirectLinkClick = useDesktopDirectLinkClick(onOpenUrl);
   return (
     <div className="space-y-2.5 rounded-[6px] border border-[#cbd5e1] bg-white p-4">
       <p className="text-[13px] font-semibold text-[#0f172a]">
@@ -101,6 +116,7 @@ export function AuthUrlPanel({
         <a
           className="truncate text-[12px] font-medium text-[#1548cc] underline underline-offset-2 hover:text-[#103194]"
           href={authUrl.url}
+          onClick={onDirectLinkClick}
           rel="noopener noreferrer"
           target="_blank"
         >

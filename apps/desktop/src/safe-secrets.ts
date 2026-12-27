@@ -2,6 +2,14 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { isPlainRecord } from "./types.js";
 
+export {
+  DESKTOP_AUTH_ENC_FILENAME,
+  type SafeStorageBackend,
+  SafeStorageCredentialStore,
+  type SyncSafeStorageAdapter,
+  createSafeStorageCredentialStore,
+} from "./safe-storage-credential-store.js";
+
 export const DESKTOP_SECRETS_FILENAME = "desktop-secrets.enc.json";
 
 export interface AsyncSafeStorageAdapter {

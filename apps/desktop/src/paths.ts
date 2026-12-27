@@ -1,5 +1,5 @@
 import { resolveDataDir } from "@x-guru/core/node";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export interface ResolveDesktopPathsOptions {
@@ -13,6 +13,7 @@ export interface DesktopResolvedPaths {
   readonly dataDir: string;
   readonly webDistDir: string;
   readonly migrationsFolder: string | undefined;
+  readonly skillsDir: string | undefined;
   readonly preloadPath: string;
   readonly appDir: string;
 }
@@ -77,6 +78,46 @@ function resolveMigrationsDir(
   );
 }
 
+function hasRobotSkills(dir: string): boolean {
+  if (!existsSync(dir)) {
+    return false;
+  }
+  try {
+    return readdirSync(dir, { withFileTypes: true }).some(
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name.startsWith("xguru-") &&
+        existsSync(join(dir, entry.name, "SKILL.md")),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function resolveSkillsDir(
+  env: Record<string, string | undefined>,
+  currentDir: string,
+  appDir: string,
+  isPackaged: boolean,
+  resourcesPath: string | undefined,
+): string | undefined {
+  const candidates: string[] = [];
+  const envSkills = resolveEnvPath(env, "XGURU_SKILLS_DIR");
+  if (envSkills !== undefined) {
+    candidates.push(envSkills);
+  }
+  if (isPackaged && resourcesPath !== undefined && resourcesPath.length > 0) {
+    candidates.push(join(resourcesPath, "skills"));
+  }
+  candidates.push(
+    resolve(appDir, "../../skills"),
+    resolve(dirname(appDir), "../skills"),
+    resolve(currentDir, "../../../skills"),
+    resolve(appDir, "skills"),
+  );
+  return firstExistingPath(candidates.filter((dir) => hasRobotSkills(dir)));
+}
+
 export function resolveDesktopPaths(
   options: ResolveDesktopPathsOptions = {},
 ): DesktopResolvedPaths {
@@ -92,6 +133,7 @@ export function resolveDesktopPaths(
     dataDir: resolveDataDir(env),
     webDistDir: resolveWebDistDir(env, currentDir, appDir, isPackaged, options.resourcesPath),
     migrationsFolder: resolveMigrationsDir(env, appDir, isPackaged, options.resourcesPath),
+    skillsDir: resolveSkillsDir(env, currentDir, appDir, isPackaged, options.resourcesPath),
     preloadPath,
     appDir,
   };

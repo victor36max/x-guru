@@ -1,3 +1,15 @@
+export type {
+  AuthOperationOptions,
+  Credential,
+  CredentialInfo,
+  CredentialStore,
+} from "@earendil-works/pi-ai";
+export {
+  ensurePrivateFileExists,
+  withPrivateFileLock,
+  withPrivateFileLockSync,
+  writePrivateFileAtomicSync,
+} from "./atomic-file.js";
 export {
   DEFAULT_AUTH_FILENAME,
   FileCredentialStore,

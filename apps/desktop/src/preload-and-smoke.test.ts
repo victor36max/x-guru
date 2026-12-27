@@ -67,6 +67,7 @@ function createFakeSmokeController(): DesktopController {
     start: vi.fn<DesktopController["start"]>(),
     navigate: vi.fn<DesktopController["navigate"]>(() => Promise.resolve()),
     focusMainWindow: vi.fn<DesktopController["focusMainWindow"]>(),
+    openAskAgent: vi.fn<DesktopController["openAskAgent"]>(() => Promise.resolve()),
     toggleQuickCapture: vi.fn<DesktopController["toggleQuickCapture"]>(() => Promise.resolve()),
     verifyQuickCapturePreload: vi.fn<DesktopController["verifyQuickCapturePreload"]>(() =>
       Promise.resolve(true),
@@ -92,14 +93,28 @@ function createFakeSmokeController(): DesktopController {
   };
 }
 
+function createSmokeFetchMock(): typeof fetch {
+  return vi.fn<typeof fetch>((input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/ai/providers")) {
+      return Promise.resolve(Response.json({ providers: [{ id: "xai" }] }, { status: 200 }));
+    }
+    if (url.endsWith("/api/agent/skills")) {
+      const skills = Array.from({ length: 10 }, (_, idx) => ({
+        id: `xguru-skill-${String(idx)}`,
+      }));
+      return Promise.resolve(Response.json({ skills }, { status: 200 }));
+    }
+    return Promise.resolve(new Response("ok", { status: 200 }));
+  });
+}
+
 describe("Electron smoke runner", () => {
   it("writes a JSON smoke report and gates report.ok on darwin shortcut registration", async () => {
     const tempDir = mkdtempSync(join(tmpdir(), "xguru-smoke-unit-"));
     const reportPath = join(tempDir, "smoke.json");
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn<typeof fetch>(() =>
-      Promise.resolve(new Response("ok", { status: 200 })),
-    );
+    globalThis.fetch = createSmokeFetchMock();
     vi.stubEnv("XGURU_DESKTOP_SMOKE_REPORT", reportPath);
     try {
       const exitApp = vi.fn<(code: number) => void>();
@@ -110,8 +125,14 @@ describe("Electron smoke runner", () => {
         exitApp,
         "darwin",
       );
-      expect(report.ok).toBe(true);
-      expect(report.quickCapturePreloadVerified).toBe(true);
+      expect(report).toMatchObject({
+        ok: true,
+        aiProvidersStatus: 200,
+        aiProvidersCount: 1,
+        agentSkillsStatus: 200,
+        agentSkillsCount: 10,
+        quickCapturePreloadVerified: true,
+      });
       expect(exitApp).toHaveBeenCalledWith(0);
       expect(readFileSync(reportPath, "utf8")).toContain('"hudTitle": "0/80"');
 

@@ -4,17 +4,18 @@ import {
   focusOrCreateMainWindow,
   handleLiveStateUpdate,
   navigateWindow,
+  openAskAgentInMainWindow,
   persistSprintBlockCompletion,
   readQuickCaptureContext,
   refreshTrayHud,
-  registerIpcHandlers,
-  removeIpcHandlers,
   submitQuickCapture,
   toggleQuickCaptureWindow,
   verifyQuickCapturePreload,
 } from "./desktop-controller-runtime.js";
 import {
   DESKTOP_NAVIGATE_CHANNEL,
+  DESKTOP_OPEN_ASK_AGENT_CHANNEL,
+  DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
   DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
@@ -23,17 +24,22 @@ import {
   type DesktopPlatformAdapter,
   type ManagedTray,
   type ManagedWindow,
+  isAllowedExternalAuthUrl,
   isAllowedExternalUrl,
   isLocalAppOrigin,
   isWorkspaceRoute,
 } from "./desktop-controller-types.js";
+import { registerDesktopIpcHandlers, removeDesktopIpcHandlers } from "./desktop-ipc.js";
 import { createDesktopNotificationEngine } from "./notifications.js";
-import { createDesktopSafeSecretsStore } from "./safe-secrets.js";
+import { renderQuickCaptureHtml } from "./quick-capture-html.js";
+import { createDesktopSafeSecretsStore, createSafeStorageCredentialStore } from "./safe-secrets.js";
 import { createSprintTimer } from "./sprint-timer.js";
 import { createLocalServerMonitor } from "./sse-monitor.js";
 
 export {
   DESKTOP_NAVIGATE_CHANNEL,
+  DESKTOP_OPEN_ASK_AGENT_CHANNEL,
+  DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
   DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
@@ -42,10 +48,26 @@ export {
   type DesktopPlatformAdapter,
   type ManagedTray,
   type ManagedWindow,
+  isAllowedExternalAuthUrl,
   isAllowedExternalUrl,
   isLocalAppOrigin,
   isWorkspaceRoute,
 };
+
+function bindDesktopIpc(rt: ControllerRuntime): void {
+  registerDesktopIpcHandlers({
+    adapter: rt.adapter,
+    submitQuickCapture: (arg) => submitQuickCapture(rt, arg),
+    readQuickCaptureContext: () => readQuickCaptureContext(rt),
+    closeQuickCapture: () => {
+      if (rt.quickCaptureWindow !== null && !rt.quickCaptureWindow.isDestroyed()) {
+        rt.quickCaptureWindow.hide();
+      }
+    },
+    navigate: (route) => navigateWindow(rt, route),
+    getSafeSecretsStatus: () => rt.safeSecrets.getStatus(),
+  });
+}
 
 async function startRuntime(rt: ControllerRuntime) {
   rt.stopped = false;
@@ -53,9 +75,11 @@ async function startRuntime(rt: ControllerRuntime) {
     dataDir: rt.adapter.dataDir,
     webDistDir: rt.adapter.webDistDir,
     migrationsFolder: rt.adapter.migrationsFolder,
+    skillsDir: rt.adapter.skillsDir,
+    credentialStore: rt.credentialStore,
   });
   rt.serverUrl = `http://127.0.0.1:${String(rt.server.port)}`;
-  registerIpcHandlers(rt);
+  bindDesktopIpc(rt);
   rt.tray = rt.adapter.createTray();
   const shortcutRegistered = rt.adapter.registerGlobalShortcut(
     rt.adapter.quickCaptureAccelerator,
@@ -97,7 +121,7 @@ async function stopRuntime(rt: ControllerRuntime): Promise<void> {
     rt.tickTimer = null;
   }
   rt.adapter.unregisterAllShortcuts();
-  removeIpcHandlers(rt.adapter);
+  removeDesktopIpcHandlers(rt.adapter);
   rt.monitor?.stop();
   rt.monitor = null;
   rt.tray?.destroy();
@@ -117,6 +141,31 @@ async function stopRuntime(rt: ControllerRuntime): Promise<void> {
   }
 }
 
+function attachSprintTimer(
+  adapter: DesktopPlatformAdapter,
+  nowFn: () => number,
+  getRuntime: () => ControllerRuntime,
+) {
+  return createSprintTimer({
+    blockDurationMs: adapter.sprintBlockDurationMs,
+    now: nowFn,
+    onBlockComplete: ({ blockNumber, completedBlocks, allSixtyMinutesDone }) => {
+      const rt = getRuntime();
+      const sprintDate =
+        rt.liveState?.sprint?.sprintDate ?? new Date(nowFn()).toISOString().slice(0, 10);
+      rt.notifications.notifySprintBlockComplete({
+        sprintDate,
+        blockNumber,
+        completedBlocks,
+        allSixtyMinutesDone,
+        offlineAnchor: rt.liveState?.offlineAnchor ?? "",
+      });
+      void persistSprintBlockCompletion(rt, blockNumber);
+      refreshTrayHud(rt);
+    },
+  });
+}
+
 function buildControllerRuntime(adapter: DesktopPlatformAdapter): ControllerRuntime {
   const nowFn = adapter.now ?? (() => Date.now());
   const rt: ControllerRuntime = {
@@ -128,28 +177,17 @@ function buildControllerRuntime(adapter: DesktopPlatformAdapter): ControllerRunt
       dataDir: adapter.dataDir,
       safeStorage: adapter.safeStorage,
     }),
+    credentialStore: createSafeStorageCredentialStore({
+      dataDir: adapter.dataDir,
+      safeStorage: adapter.safeStorage,
+    }),
+    renderQuickCaptureHtml,
     notifications: createDesktopNotificationEngine((payload) => {
       adapter.showNotification(payload, (route) => {
         void navigateWindow(rt, route);
       });
     }),
-    sprintTimer: createSprintTimer({
-      blockDurationMs: adapter.sprintBlockDurationMs,
-      now: nowFn,
-      onBlockComplete: ({ blockNumber, completedBlocks, allSixtyMinutesDone }) => {
-        const sprintDate =
-          rt.liveState?.sprint?.sprintDate ?? new Date(nowFn()).toISOString().slice(0, 10);
-        rt.notifications.notifySprintBlockComplete({
-          sprintDate,
-          blockNumber,
-          completedBlocks,
-          allSixtyMinutesDone,
-          offlineAnchor: rt.liveState?.offlineAnchor ?? "",
-        });
-        void persistSprintBlockCompletion(rt, blockNumber);
-        refreshTrayHud(rt);
-      },
-    }),
+    sprintTimer: attachSprintTimer(adapter, nowFn, () => rt),
     server: null,
     serverUrl: "",
     mainWindow: null,
@@ -174,6 +212,7 @@ export function createDesktopController(adapter: DesktopPlatformAdapter): Deskto
     focusMainWindow: () => {
       focusOrCreateMainWindow(rt);
     },
+    openAskAgent: () => openAskAgentInMainWindow(rt),
     toggleQuickCapture: () => toggleQuickCaptureWindow(rt),
     verifyQuickCapturePreload: () => verifyQuickCapturePreload(rt),
     closeQuickCapture: () => {

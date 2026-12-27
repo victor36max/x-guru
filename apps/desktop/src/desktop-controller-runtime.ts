@@ -1,15 +1,11 @@
+import type { CredentialStore } from "@x-guru/server/ai";
 import type { StartedServer } from "@x-guru/server/server";
 import {
-  DESKTOP_NAVIGATE_CHANNEL,
-  DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
-  DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
-  DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
-  DESKTOP_SAFE_SECRETS_STATUS_CHANNEL,
+  DESKTOP_OPEN_ASK_AGENT_CHANNEL,
   type DesktopPlatformAdapter,
   type ManagedTray,
   type ManagedWindow,
   isAllowedExternalUrl,
-  isWorkspaceRoute,
 } from "./desktop-controller-types.js";
 import {
   type TrayMenuAction,
@@ -19,7 +15,6 @@ import {
   isEligibleAuditionItem,
 } from "./hud-format.js";
 import type { DesktopNotificationEngine } from "./notifications.js";
-import { renderQuickCaptureHtml } from "./quick-capture-html.js";
 import { isQuickCapturePayload, submitQuickCaptureToServer } from "./quick-capture-service.js";
 import type { DesktopSafeSecretsStore } from "./safe-secrets.js";
 import type { SprintTimerController } from "./sprint-timer.js";
@@ -37,6 +32,8 @@ export interface ControllerRuntime {
   readonly nowFn: () => number;
   readonly tickIntervalMs: number;
   readonly safeSecrets: DesktopSafeSecretsStore;
+  readonly credentialStore: CredentialStore;
+  readonly renderQuickCaptureHtml: () => string;
   readonly notifications: DesktopNotificationEngine;
   readonly sprintTimer: SprintTimerController;
   server: StartedServer | null;
@@ -126,8 +123,19 @@ export function focusOrCreateMainWindow(rt: ControllerRuntime): void {
   win.focus();
 }
 
+export async function openAskAgentInMainWindow(rt: ControllerRuntime): Promise<void> {
+  if (rt.serverUrl.length === 0) {
+    return;
+  }
+  const win = ensureMainWindow(rt, "/");
+  win.show();
+  win.focus();
+  await win.waitForLoad?.();
+  win.send?.(DESKTOP_OPEN_ASK_AGENT_CHANNEL);
+}
+
 const QUICK_CAPTURE_PRELOAD_PROBE_SCRIPT =
-  '(() => !window.xguruDesktop || window.xguruDesktop.isDesktop !== true ? Promise.resolve(false) : window.xguruDesktop.getQuickCaptureContext().then((ctx) => typeof ctx?.dailyReplyCount === "number" && typeof ctx?.tomorrowLinesCount === "number", () => false))()';
+  '(() => !window.xguruDesktop || window.xguruDesktop.isDesktop !== true || typeof window.xguruDesktop.openExternalAuthUrl !== "function" || typeof window.xguruDesktop.onOpenAskAgent !== "function" ? Promise.resolve(false) : window.xguruDesktop.getQuickCaptureContext().then((ctx) => typeof ctx?.dailyReplyCount === "number" && typeof ctx?.tomorrowLinesCount === "number", () => false))()';
 
 export async function verifyQuickCapturePreload(rt: ControllerRuntime): Promise<boolean> {
   const win = rt.quickCaptureWindow;
@@ -154,7 +162,7 @@ export function toggleQuickCaptureWindow(rt: ControllerRuntime): Promise<void> {
   if (rt.quickCaptureWindow === null || rt.quickCaptureWindow.isDestroyed()) {
     rt.quickCaptureWindow = rt.adapter.createQuickCaptureWindow({
       preloadPath: rt.adapter.preloadPath,
-      htmlContent: renderQuickCaptureHtml(),
+      htmlContent: rt.renderQuickCaptureHtml(),
       onClosed: () => {
         rt.quickCaptureWindow = null;
       },
@@ -194,6 +202,10 @@ export function refreshTrayHud(rt: ControllerRuntime): void {
 }
 
 function handleTrayAction(rt: ControllerRuntime, item: TrayMenuAction): void {
+  if (item.id === "ask-agent") {
+    void openAskAgentInMainWindow(rt);
+    return;
+  }
   if (item.id === "quick-capture") {
     void toggleQuickCaptureWindow(rt);
     return;
@@ -259,37 +271,4 @@ export async function submitQuickCapture(
     await rt.monitor.refreshNow();
   }
   return result;
-}
-
-export function registerIpcHandlers(rt: ControllerRuntime): void {
-  rt.adapter.registerIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT, (arg) =>
-    submitQuickCapture(rt, arg),
-  );
-  rt.adapter.registerIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT, () =>
-    readQuickCaptureContext(rt),
-  );
-  rt.adapter.registerIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE, () => {
-    if (rt.quickCaptureWindow !== null && !rt.quickCaptureWindow.isDestroyed()) {
-      rt.quickCaptureWindow.hide();
-    }
-    return { ok: true };
-  });
-  rt.adapter.registerIpcHandler(DESKTOP_NAVIGATE_CHANNEL, async (arg) => {
-    if (isWorkspaceRoute(arg)) {
-      await navigateWindow(rt, arg);
-      return { ok: true, route: arg };
-    }
-    return { ok: false };
-  });
-  rt.adapter.registerIpcHandler(DESKTOP_SAFE_SECRETS_STATUS_CHANNEL, () =>
-    rt.safeSecrets.getStatus(),
-  );
-}
-
-export function removeIpcHandlers(adapter: DesktopPlatformAdapter): void {
-  adapter.removeIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT);
-  adapter.removeIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT);
-  adapter.removeIpcHandler(DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE);
-  adapter.removeIpcHandler(DESKTOP_NAVIGATE_CHANNEL);
-  adapter.removeIpcHandler(DESKTOP_SAFE_SECRETS_STATUS_CHANNEL);
 }

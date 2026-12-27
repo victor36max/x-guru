@@ -28,6 +28,8 @@ export default defineConfig([
       "@x-guru/core",
       "@x-guru/charts",
       "@x-guru/server",
+      "@x-guru/server/ai",
+      "@x-guru/server/server",
       "hono",
       "@hono/node-server",
       "drizzle-orm",

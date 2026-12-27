@@ -10,7 +10,7 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     platform: "node",
-    external: ["electron", "better-sqlite3", "@resvg/resvg-js"],
+    external: ["electron", "better-sqlite3", "@resvg/resvg-js", /^@earendil-works\/pi-/u],
   },
   {
     entry: {
@@ -34,7 +34,7 @@ export default defineConfig([
       "@hono/node-server",
       "drizzle-orm",
     ],
-    external: ["electron", "better-sqlite3", "@resvg/resvg-js"],
+    external: ["electron", "better-sqlite3", "@resvg/resvg-js", /^@earendil-works\/pi-/u],
   },
   {
     entry: {

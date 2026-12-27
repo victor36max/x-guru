@@ -16,6 +16,7 @@ export interface SmokeReport {
   readonly aiProvidersCount: number;
   readonly agentSkillsStatus: number;
   readonly agentSkillsCount: number;
+  readonly oauthLazyLoadOk: boolean;
   readonly tomorrowResult: Awaited<ReturnType<DesktopController["submitQuickCapture"]>>;
   readonly storyResult: Awaited<ReturnType<DesktopController["submitQuickCapture"]>>;
   readonly safeSecretsAvailable: boolean;
@@ -66,15 +67,69 @@ async function readArrayCount(response: Response, field: string): Promise<number
   }
 }
 
+async function pollOAuthStream(
+  serverUrl: string,
+  attemptId: string,
+  checksRemaining: number,
+): Promise<boolean> {
+  if (checksRemaining <= 0) {
+    return false;
+  }
+  const streamRes = await fetch(`${serverUrl}/api/ai/auth/stream/${attemptId}?once=1`);
+  if (!streamRes.ok) {
+    return false;
+  }
+  const text = await streamRes.text();
+  if (text.includes("event: error") || text.includes("Cannot find module")) {
+    return false;
+  }
+  if (text.includes("event: prompt") || text.includes("event: auth_url")) {
+    return true;
+  }
+  await new Promise<void>((resolveDelay) => {
+    setTimeout(resolveDelay, 40);
+  });
+  return pollOAuthStream(serverUrl, attemptId, checksRemaining - 1);
+}
+
+async function verifyOAuthLazyLoader(serverUrl: string): Promise<boolean> {
+  const startRes = await fetch(`${serverUrl}/api/ai/auth/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ providerId: "openai-codex", authType: "oauth" }),
+  });
+  if (startRes.status !== 201) {
+    return false;
+  }
+  const parsed: unknown = await startRes.json();
+  const attempt =
+    isPlainRecord(parsed) && isPlainRecord(parsed["attempt"]) ? parsed["attempt"] : null;
+  const attemptId =
+    attempt !== null && typeof attempt["attemptId"] === "string" ? attempt["attemptId"] : null;
+  if (attemptId === null) {
+    return false;
+  }
+
+  try {
+    return await pollOAuthStream(serverUrl, attemptId, 10);
+  } finally {
+    await fetch(`${serverUrl}/api/ai/auth/cancel/${attemptId}`, { method: "POST" }).catch(() => {
+      // Best-effort cleanup of smoke OAuth attempt.
+    });
+  }
+}
+
 async function verifyPiAgentEndpoints(serverUrl: string): Promise<{
   readonly aiProvidersStatus: number;
   readonly aiProvidersCount: number;
   readonly agentSkillsStatus: number;
   readonly agentSkillsCount: number;
+  readonly oauthLazyLoadOk: boolean;
 }> {
-  const [providersRes, skillsRes] = await Promise.all([
+  const [providersRes, skillsRes, oauthLazyLoadOk] = await Promise.all([
     fetch(`${serverUrl}/api/ai/providers`),
     fetch(`${serverUrl}/api/agent/skills`),
+    verifyOAuthLazyLoader(serverUrl),
   ]);
   const [aiProvidersCount, agentSkillsCount] = await Promise.all([
     readArrayCount(providersRes, "providers"),
@@ -85,6 +140,7 @@ async function verifyPiAgentEndpoints(serverUrl: string): Promise<{
     aiProvidersCount,
     agentSkillsStatus: skillsRes.status,
     agentSkillsCount,
+    oauthLazyLoadOk,
   };
 }
 
@@ -135,6 +191,7 @@ function buildSmokeReport(params: {
       params.piEndpoints.aiProvidersCount > 0 &&
       params.piEndpoints.agentSkillsStatus === 200 &&
       params.piEndpoints.agentSkillsCount >= EXPECTED_MIN_SKILLS_COUNT &&
+      params.piEndpoints.oauthLazyLoadOk &&
       shortcutOk &&
       params.quickCapture.quickCapturePreloadVerified &&
       params.quickCapture.tomorrowResult.ok &&
@@ -152,6 +209,7 @@ function buildSmokeReport(params: {
     aiProvidersCount: params.piEndpoints.aiProvidersCount,
     agentSkillsStatus: params.piEndpoints.agentSkillsStatus,
     agentSkillsCount: params.piEndpoints.agentSkillsCount,
+    oauthLazyLoadOk: params.piEndpoints.oauthLazyLoadOk,
     tomorrowResult: params.quickCapture.tomorrowResult,
     storyResult: params.quickCapture.storyResult,
     safeSecretsAvailable: params.safeSecretsAvailable,

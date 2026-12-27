@@ -38,6 +38,9 @@
       "name": "@x-guru/desktop",
       "version": "0.0.1",
       "dependencies": {
+        "@earendil-works/pi-agent-core": "1.12.0",
+        "@earendil-works/pi-ai": "1.12.0",
+        "@earendil-works/pi-schema": "1.12.0",
         "@resvg/resvg-js": "^2.6.2",
         "@x-guru/core": "workspace:*",
         "@x-guru/server": "workspace:*",

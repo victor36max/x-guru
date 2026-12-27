@@ -93,7 +93,9 @@ function createFakeSmokeController(): DesktopController {
   };
 }
 
-function createSmokeFetchMock(): typeof fetch {
+function createSmokeFetchMock(
+  oauthStreamBody = 'event: prompt\ndata: {"type":"prompt"}\n\n',
+): typeof fetch {
   return vi.fn<typeof fetch>((input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.endsWith("/api/ai/providers")) {
@@ -105,18 +107,47 @@ function createSmokeFetchMock(): typeof fetch {
       }));
       return Promise.resolve(Response.json({ skills }, { status: 200 }));
     }
+    if (url.endsWith("/api/ai/auth/start")) {
+      return Promise.resolve(
+        Response.json({ attempt: { attemptId: "smoke-attempt-1" } }, { status: 201 }),
+      );
+    }
+    if (url.includes("/api/ai/auth/stream/smoke-attempt-1")) {
+      return Promise.resolve(new Response(oauthStreamBody, { status: 200 }));
+    }
+    if (url.includes("/api/ai/auth/cancel/smoke-attempt-1")) {
+      return Promise.resolve(
+        Response.json(
+          { attempt: { attemptId: "smoke-attempt-1", status: "cancelled" } },
+          { status: 200 },
+        ),
+      );
+    }
     return Promise.resolve(new Response("ok", { status: 200 }));
   });
 }
 
+async function withSmokeEnv<T>(
+  oauthStreamBody: string | undefined,
+  run: (reportPath: string) => Promise<T>,
+): Promise<T> {
+  const tempDir = mkdtempSync(join(tmpdir(), "xguru-smoke-unit-"));
+  const reportPath = join(tempDir, "smoke.json");
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = createSmokeFetchMock(oauthStreamBody);
+  vi.stubEnv("XGURU_DESKTOP_SMOKE_REPORT", reportPath);
+  try {
+    return await run(reportPath);
+  } finally {
+    globalThis.fetch = originalFetch;
+    vi.unstubAllEnvs();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 describe("Electron smoke runner", () => {
   it("writes a JSON smoke report and gates report.ok on darwin shortcut registration", async () => {
-    const tempDir = mkdtempSync(join(tmpdir(), "xguru-smoke-unit-"));
-    const reportPath = join(tempDir, "smoke.json");
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = createSmokeFetchMock();
-    vi.stubEnv("XGURU_DESKTOP_SMOKE_REPORT", reportPath);
-    try {
+    await withSmokeEnv(undefined, async (reportPath) => {
       const exitApp = vi.fn<(code: number) => void>();
       const fakeController = createFakeSmokeController();
       const report = await runSmokeVerification(
@@ -131,6 +162,7 @@ describe("Electron smoke runner", () => {
         aiProvidersCount: 1,
         agentSkillsStatus: 200,
         agentSkillsCount: 10,
+        oauthLazyLoadOk: true,
         quickCapturePreloadVerified: true,
       });
       expect(exitApp).toHaveBeenCalledWith(0);
@@ -145,10 +177,26 @@ describe("Electron smoke runner", () => {
       );
       expect(failedReport.ok).toBe(false);
       expect(failedShortcutExit).toHaveBeenCalledWith(1);
-    } finally {
-      globalThis.fetch = originalFetch;
-      vi.unstubAllEnvs();
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    });
+  });
+});
+
+describe("Electron smoke runner OAuth check", () => {
+  it("fails report.ok when pi-ai OAuth lazy module loading emits an error", async () => {
+    await withSmokeEnv(
+      'event: error\ndata: {"type":"error","message":"Cannot find module openai-codex.js"}\n\n',
+      async () => {
+        const failedOAuthExit = vi.fn<(code: number) => void>();
+        const failedOAuthReport = await runSmokeVerification(
+          createFakeSmokeController(),
+          { serverUrl: "http://127.0.0.1:4444", port: 4444, shortcutRegistered: true },
+          failedOAuthExit,
+          "darwin",
+        );
+        expect(failedOAuthReport.oauthLazyLoadOk).toBe(false);
+        expect(failedOAuthReport.ok).toBe(false);
+        expect(failedOAuthExit).toHaveBeenCalledWith(1);
+      },
+    );
   });
 });

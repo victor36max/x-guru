@@ -26,6 +26,39 @@ const explicitAppPath =
     : null;
 
 /**
+ * @param {string} appPath
+ * @param {string} tempDataDir
+ * @param {string} reportPath
+ * @returns {{ executable: string; args: string[]; env: NodeJS.ProcessEnv }}
+ */
+function resolvePackagedTarget(appPath, tempDataDir, reportPath) {
+  let targetAppPath = appPath;
+  if (appPath.endsWith(".app")) {
+    // Isolate the .app bundle outside the workspace tree so Node cannot accidentally
+    // resolve missing dependencies from parent repo node_modules directories.
+    const isolatedAppPath = join(tempDataDir, "isolated-X-Guru.app");
+    execFileSync("ditto", [appPath, isolatedAppPath], { stdio: "inherit" });
+    targetAppPath = isolatedAppPath;
+  }
+  const appBinary = targetAppPath.endsWith(".app")
+    ? join(targetAppPath, "Contents", "MacOS", "X-Guru")
+    : targetAppPath;
+  if (!existsSync(appBinary)) {
+    throw new Error(`Packaged macOS app binary not found: ${appBinary}`);
+  }
+  return {
+    executable: appBinary,
+    args: [],
+    env: {
+      ...process.env,
+      XGURU_DATA_DIR: tempDataDir,
+      XGURU_DESKTOP_SMOKE: "1",
+      XGURU_DESKTOP_SMOKE_REPORT: reportPath,
+    },
+  };
+}
+
+/**
  * Resolve either the packaged `X-Guru.app` binary (when `--app` is passed)
  * or the dev Electron binary + `dist/main.js`.
  *
@@ -35,22 +68,7 @@ const explicitAppPath =
  */
 function resolveLaunchTarget(tempDataDir, reportPath) {
   if (explicitAppPath !== null) {
-    const appBinary = explicitAppPath.endsWith(".app")
-      ? join(explicitAppPath, "Contents", "MacOS", "X-Guru")
-      : explicitAppPath;
-    if (!existsSync(appBinary)) {
-      throw new Error(`Packaged macOS app binary not found: ${appBinary}`);
-    }
-    return {
-      executable: appBinary,
-      args: [],
-      env: {
-        ...process.env,
-        XGURU_DATA_DIR: tempDataDir,
-        XGURU_DESKTOP_SMOKE: "1",
-        XGURU_DESKTOP_SMOKE_REPORT: reportPath,
-      },
-    };
+    return resolvePackagedTarget(explicitAppPath, tempDataDir, reportPath);
   }
 
   const mainEntry = join(desktopDir, "dist", "main.js");
@@ -101,7 +119,8 @@ function isValidSmokeReport(report) {
     "agentSkillsCount" in report &&
     typeof report.agentSkillsCount === "number" &&
     report.agentSkillsCount >= 10;
-  return hasOk && hasProviders && hasSkills;
+  const hasOAuthLazyLoad = "oauthLazyLoadOk" in report && report.oauthLazyLoadOk === true;
+  return hasOk && hasProviders && hasSkills && hasOAuthLazyLoad;
 }
 
 const tempDataDir = mkdtempSync(join(tmpdir(), "xguru-electron-smoke-"));

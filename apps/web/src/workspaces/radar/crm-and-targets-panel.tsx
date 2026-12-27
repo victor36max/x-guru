@@ -1,7 +1,9 @@
+import { type MutualCircleEvaluation, evaluateMutualCircle } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, useMemo, useState } from "react";
-import { BTN_PORCELAIN_SECONDARY, BTN_PRIMARY, PORCELAIN_CARD } from "../../components/ui";
+import { CircleOfFiftyCard } from "../../components/algorithm-guardrail-cards";
+import { BTN_PORCELAIN_SECONDARY, PORCELAIN_CARD } from "../../components/ui";
 import {
   type AudienceCrmContactDto,
   type ReplyLogEntryDto,
@@ -10,99 +12,19 @@ import {
   queryKeys,
   recordZeroPitchDm,
 } from "../../lib";
+import { RegularRow, SEVEN_DAYS_MS, countWeeklyZeroPitchDms } from "./crm-regular-row";
 import { AddCrmContactForm, DailyTargetsCard } from "./daily-targets-card";
+
+export { countWeeklyZeroPitchDms };
 
 export interface CrmAndTargetsPanelProps {
   readonly dailyTargets: readonly AudienceCrmContactDto[];
   readonly regulars: readonly AudienceCrmContactDto[];
   readonly allContacts: readonly AudienceCrmContactDto[];
+  readonly mutualCircle?: MutualCircleEvaluation;
   readonly repliesToday: readonly ReplyLogEntryDto[];
   readonly nowMs: number;
   readonly onReplyToHandle: (handle: string, isMutual: boolean) => void;
-}
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-
-export function countWeeklyZeroPitchDms(
-  contacts: readonly AudienceCrmContactDto[],
-  nowMs: number,
-): number {
-  let count = 0;
-  for (const contact of contacts) {
-    if (contact.interactionsCount >= 2 && contact.lastZeroPitchDmAt !== null) {
-      const dmMs = Date.parse(contact.lastZeroPitchDmAt);
-      if (!Number.isNaN(dmMs) && nowMs - dmMs <= SEVEN_DAYS_MS) {
-        count += 1;
-      }
-    }
-  }
-  return count;
-}
-
-function RegularRowHeader({
-  contact,
-  checkedInThisWeek,
-}: {
-  readonly contact: AudienceCrmContactDto;
-  readonly checkedInThisWeek: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-[13px] font-bold text-[#0f172a]">@{contact.handle}</span>
-        {contact.isMutual ? (
-          <span className="rounded-full border border-[#1e5bff] bg-[#eff6ff] px-2 py-0.5 text-[10px] font-bold text-[#1548cc]">
-            4x Mutual (20 vs 5)
-          </span>
-        ) : null}
-        {checkedInThisWeek ? (
-          <span className="rounded-full border border-[#22b14c] bg-[#f0fdf4] px-2 py-0.5 text-[10px] font-bold text-[#14532d]">
-            Checked in this week
-          </span>
-        ) : null}
-      </div>
-      <span className="tnum text-[11px] font-semibold text-[#475569]">
-        {String(contact.interactionsCount)} replies
-      </span>
-    </div>
-  );
-}
-
-function RegularRow(p: {
-  readonly contact: AudienceCrmContactDto;
-  readonly checkedInThisWeek: boolean;
-  readonly isPending: boolean;
-  readonly onCopyDm: (handle: string) => void;
-  readonly onRecordDm: (handle: string) => void;
-}) {
-  const { onCopyDm, onRecordDm, contact } = p;
-  const handleCopy = useCallback(() => {
-    onCopyDm(contact.handle);
-  }, [contact.handle, onCopyDm]);
-  const handleRecord = useCallback(() => {
-    onRecordDm(contact.handle);
-  }, [contact.handle, onRecordDm]);
-  return (
-    <li
-      className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3"
-      data-agent-item={`crm_contact:${p.contact.id}`}
-    >
-      <RegularRowHeader checkedInThisWeek={p.checkedInThisWeek} contact={p.contact} />
-      <p className="text-[12px] text-[#475569]">
-        {p.contact.buildingWhatNotes.length > 0
-          ? `Building: ${p.contact.buildingWhatNotes}`
-          : "Ask what they are working on — want nothing."}
-      </p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleCopy}>
-          Copy Zero-Pitch DM
-        </Button>
-        <Button className={BTN_PRIMARY} disabled={p.isPending} onClick={handleRecord}>
-          Log Zero-Pitch Check-In
-        </Button>
-      </div>
-    </li>
-  );
 }
 
 function AudienceCrmList(p: {
@@ -272,18 +194,24 @@ function AudienceCrmSection({ regulars, allContacts, nowMs }: AudienceCrmSection
 }
 
 export function CrmAndTargetsPanel(p: CrmAndTargetsPanelProps) {
-  const repliedHandleSet = useMemo(() => {
-    const handles = new Set<string>();
-    for (const reply of p.repliesToday) {
-      if (isSentHumanReply(reply)) {
-        handles.add(reply.targetHandle.toLowerCase());
-      }
-    }
-    return handles;
-  }, [p.repliesToday]);
-
+  const repliedHandleSet = useMemo(
+    () =>
+      new Set(
+        p.repliesToday
+          .filter((reply) => isSentHumanReply(reply))
+          .map((reply) => reply.targetHandle.toLowerCase()),
+      ),
+    [p.repliesToday],
+  );
+  const effectiveMutualCircle = useMemo(
+    () =>
+      p.mutualCircle ??
+      evaluateMutualCircle({ mutualCount: p.allContacts.filter((c) => c.isMutual).length }),
+    [p.allContacts, p.mutualCircle],
+  );
   return (
     <div className="space-y-5">
+      <CircleOfFiftyCard mutualCircle={effectiveMutualCircle} surface="porcelain" />
       <DailyTargetsCard
         dailyTargets={p.dailyTargets}
         onReplyToHandle={p.onReplyToHandle}

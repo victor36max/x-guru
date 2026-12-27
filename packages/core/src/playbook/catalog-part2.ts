@@ -24,8 +24,17 @@ export const PLAYBOOK_CHAPTERS_PART_2: readonly PlaybookChapterReference[] = [
     formulasAndRules: [
       "Stall state machine: wait >=7d -> lock shape & test 3 new topics -> change shape only if all 3 consecutive new topics fail.",
       "One-variable rule: never change topic and shape simultaneously.",
+      'Anti-Engagement-Pod rule (Dec 2026): likes from opening a post via direct link (group chats / like-for-like pods) have "no ranking impact" — only Home-feed likes count. Use peer chats only to pre-test 3 hooks before posting.',
     ],
-    tags: ["stall", "fatigue", "diagnosis", "follows-per-million", "experiment"],
+    tags: [
+      "stall",
+      "fatigue",
+      "diagnosis",
+      "follows-per-million",
+      "experiment",
+      "engagement-pods",
+      "direct-link-likes",
+    ],
   },
   {
     chapter: "14",
@@ -42,8 +51,18 @@ export const PLAYBOOK_CHAPTERS_PART_2: readonly PlaybookChapterReference[] = [
     ],
     formulasAndRules: [
       "6-Point Quote Preflight: <2h and climbing, topic has pulse, specific value added, standalone readable, picks a side, creator available for first 20 replies.",
+      "Source Deduplication rule (Dec 2026): X keeps only 1 post per feed sharing the same quoted post, image file, or video file. On crowded viral posts (>=50 quotes), borrow the format and bring your own story + original media instead of quoting.",
+      "Winning-shapes discovery: search `<topic> min_faves:1000` to find proven niche formats to remix with your own lived story.",
     ],
-    tags: ["moving-trains", "quote-posts", "first-20", "radar", "velocity"],
+    tags: [
+      "moving-trains",
+      "quote-posts",
+      "first-20",
+      "radar",
+      "velocity",
+      "deduplication",
+      "min_faves",
+    ],
   },
   {
     chapter: "15",
@@ -60,8 +79,18 @@ export const PLAYBOOK_CHAPTERS_PART_2: readonly PlaybookChapterReference[] = [
     ],
     formulasAndRules: [
       "3-Cadence Engagement Rhythm: (1) answer all replies in first 2h, (2) 5 standalone replies daily under bigger accounts in your 3 topics, (3) 3 zero-pitch DMs weekly to recurring regulars.",
+      "Circle of 50 Mutuals (Stage 0/1): build 50 weekly-active peer mutuals instead of following famous accounts who never follow back (mutual replies score 4x: 20 vs 5).",
+      "Posts-Before-Replies rule: X removes stranger replies from For You and scores follower replies at 75% — write your original posts before opening replies, and promote your best reply of the day into a standalone post.",
     ],
-    tags: ["engagement", "why-question", "mutuals", "crm", "regulars", "receptionist-linter"],
+    tags: [
+      "engagement",
+      "why-question",
+      "mutuals",
+      "circle-of-50",
+      "crm",
+      "regulars",
+      "receptionist-linter",
+    ],
   },
   {
     chapter: "16",
@@ -190,8 +219,9 @@ export const PLAYBOOK_CHAPTERS_PART_2: readonly PlaybookChapterReference[] = [
     formulasAndRules: [
       "8 Repair Rows: under_200_views, views_fine_no_follows, saved_low_views, likes_no_replies, same_ten_people, one_hit_then_nothing, sudden_drop_near_zero, hate_opening_app.",
       "Single-variable experiment lock: max 1 active experiment, 10-post minimum cohort.",
+      'Anti-Engagement-Pod diagnostic: rapid early likes from direct links followed by a flatline happen because direct-link likes carry "no ranking impact" in X\'s algorithm; use peer chats only to pre-test 3 hooks before posting.',
     ],
-    tags: ["repair", "diagnostics", "experiments", "troubleshooting", "metrics"],
+    tags: ["repair", "diagnostics", "experiments", "troubleshooting", "metrics", "engagement-pods"],
   },
   {
     chapter: "23",
@@ -230,52 +260,5 @@ export const PLAYBOOK_CHAPTERS_PART_2: readonly PlaybookChapterReference[] = [
       "90-Day Durable Asset Runway: build 100 atomic stories, recurring peers, and sharp cold-reader ear regardless of viral timing.",
     ],
     tags: ["links-in-replies", "critic-triage", "timing", "premium", "runway", "faq"],
-  },
-  {
-    chapter: "25",
-    number: 25,
-    slug: "four-lines-again-persistence",
-    title: "25. Second-Chance Proof Revisited & Long-Horizon Persistence",
-    stageRelevance: ALL_STAGES,
-    summary:
-      "Closes the core arc by reinforcing why great ideas fail on try #1 and how calm repetition compounds across 90 days and beyond.",
-    keyPrinciples: [
-      "Distribution variance hides good ideas on their first run; keep a resurrection queue.",
-      "Consistency across 90 days builds permanent skills and peer relationships even before outliers hit.",
-      "Pair the core playbook with weekly companion diagnostics to catch account issues early.",
-    ],
-    formulasAndRules: [
-      "Resurrection loop: retry proven-quality posts (<2K views after 48h TTL) 7–14 days later verbatim or with a single Line-1 tweak.",
-    ],
-    tags: ["persistence", "resurrection", "second-chance", "90-day", "closing"],
-  },
-  {
-    chapter: "26",
-    number: 26,
-    slug: "companion-guides-health-shadowban-rates",
-    title:
-      "26. Companion Guides — 5-Number Health Check, Shadowban Audit, 19-Step Checklist & Rate Specs",
-    stageRelevance: ["stage_2_winners", "stage_3_scale"],
-    summary:
-      "Consolidates weekly account diagnostics: ordered 5-Number Health Check, 6-Step Shadowban Self-Audit, 6 core funnel ratios, 19-step checklist, mobile chart specs, and official X rate ceilings.",
-    keyPrinciples: [
-      "Run the 5-Number Health Check in strict order and stop at the first failing step: Status -> Reach -> Engagement -> Profile Visits -> Follows.",
-      "Diagnose visibility filtering manually in 6 steps without trusting third-party shadowban sites.",
-      "Calibrate view medians by plan tier (Free <100, Premium ~600, Premium+ >1,550) and respect official cadence ladders.",
-    ],
-    formulasAndRules: [
-      "5-Number stop-at-first-No sequence: Status -> Reach -> Engagement -> Profile Visits -> Follows.",
-      "6-Step Shadowban Self-Audit: post labels, login notices, non-follower Latest search, search suggestions, busy-thread reply visibility, non-follower vs follower impression split.",
-      "Critical recovery rule: if X offers phone/email verification at login, complete it immediately rather than waiting out a limited state.",
-      "Official rate ceilings & cadence ladder: 1/day -> 3/day -> 10/day -> 25/day + V2 on >=5x; keep human reply cap <80/day.",
-    ],
-    tags: [
-      "companion-guides",
-      "health-check",
-      "shadowban",
-      "funnel-ratios",
-      "19-step-checklist",
-      "rate-ceilings",
-    ],
   },
 ] as const;

@@ -3,8 +3,10 @@ import {
   type BinomialCurvePoint,
   calibrateHitRate,
   generateBinomialHitCurve,
+  selectWeeklyTopBookmarkedPosts,
 } from "@x-guru/core";
 import { useMemo } from "react";
+import { WeeklyTopBookmarksCard } from "../../components/algorithm-guardrail-cards";
 import { ENAMEL_CARD, PORCELAIN_CARD, ProgressBarField } from "../../components/ui";
 import type { BatchesResponseDto, VaultLabPostDto } from "../../lib";
 import { LabBatchRetroDialog } from "./lab-batch-retro-dialog";
@@ -203,12 +205,19 @@ function BatchCard({ batch }: { readonly batch: BatchOfThirtyCohort }) {
 export function LabBatchesSection({
   batchesData,
   posts,
+  nowMs,
 }: {
   readonly batchesData: BatchesResponseDto;
   readonly posts: readonly VaultLabPostDto[];
+  readonly nowMs: number;
 }) {
+  const topBookmarks = useMemo(
+    () => batchesData.topBookmarks ?? selectWeeklyTopBookmarkedPosts(posts, nowMs),
+    [batchesData.topBookmarks, nowMs, posts],
+  );
   return (
     <div className="space-y-5">
+      <WeeklyTopBookmarksCard topBookmarks={topBookmarks} workspace="lab" />
       <BinomialHitCurveCard fallbackCurve={batchesData.hitCurve} posts={posts} />
       <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
         <div className="border-b border-[#cbd5e1] pb-3.5">

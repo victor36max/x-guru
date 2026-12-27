@@ -1,6 +1,7 @@
 import type {
   DailySprintSlots,
   MonthFocusGuardResult,
+  MutualCircleEvaluation,
   QuestDayDefinition,
   QuestDayStatus,
   QuestPhaseId,
@@ -10,6 +11,7 @@ import type {
   ReplyScaffoldId,
   SmallAccountAuditionStatus,
   V2BreakoutEvaluation,
+  WeeklyTopBookmarksResult,
 } from "@x-guru/core";
 
 export interface ImportedPostDto {
@@ -90,6 +92,8 @@ export interface TodayResponseDto {
   readonly live: LiveSnapshotDto;
   readonly expiredScratch: readonly ImportedPostDto[];
   readonly selfQuoteDue: readonly ImportedPostDto[];
+  readonly mutualCircle?: MutualCircleEvaluation;
+  readonly topBookmarks?: WeeklyTopBookmarksResult;
   readonly replyPace?: TodayReplyPaceDto;
   readonly recentPosts?: readonly TodayRecentPostDto[];
   readonly monthFocus?: TodayMonthFocusDto;

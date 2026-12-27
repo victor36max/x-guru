@@ -19,6 +19,7 @@ import type {
   StallDiagnosisResult,
   TopicPillarCategory,
   TopicShapeMatrixResult,
+  WeeklyTopBookmarksResult,
   WinningShapeResult,
 } from "@x-guru/core";
 
@@ -92,7 +93,22 @@ export interface VaultLabPostDto {
   readonly bookmarks: number;
   readonly followsAttributed: number;
   readonly isResurrectionCandidate: boolean;
+  readonly retryCount?: number;
+  readonly nextRetryAt?: string | null;
   readonly createdAt: string;
+}
+
+export interface ResurrectPostPayload {
+  readonly mode?: "verbatim" | "new_hook";
+  readonly customFirstLine?: string;
+}
+
+export interface ResurrectPostResponseDto {
+  readonly sourcePost: VaultLabPostDto;
+  readonly retryPost: VaultLabPostDto;
+  readonly attemptNumber: 1 | 2 | 3;
+  readonly maxAttempts: 3;
+  readonly nextRetryAt: string;
 }
 
 export interface PostsResponseDto {
@@ -123,6 +139,7 @@ export interface BatchesResponseDto {
   readonly batches: readonly BatchOfThirtyCohort[];
   readonly hitCurve: readonly BinomialCurvePoint[];
   readonly dualEngine: DualEngineFunnelReport;
+  readonly topBookmarks?: WeeklyTopBookmarksResult;
 }
 
 export interface RepairRowsResponseDto {
@@ -139,6 +156,7 @@ export interface RepairDiagnosePayload {
   readonly uniqueRepliersLast10Posts?: number;
   readonly hasSingleHitWithoutRepeatFormat?: boolean;
   readonly hatesOpeningApp?: boolean;
+  readonly rapidDirectLinkLikesFlatline?: boolean;
 }
 
 export type RepairDiagnoseResponseDto = RepairDiagnosisResult;

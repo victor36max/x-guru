@@ -5,10 +5,12 @@ import {
   SHADOWBAN_TRIGGERS,
   type ShadowbanAuditState,
   type ShadowbanTriggerId,
+  X_UNDER_THE_HOOD_URL,
   evaluateFiveNumberHealth,
   evaluateShadowbanAudit,
+  scanBioAndPinnedLinks,
 } from "@x-guru/core";
-import type { ServerContext } from "../context.js";
+import { type ServerContext, resolvePinnedPostText } from "../context.js";
 import {
   asNullableString,
   asOptBoolean,
@@ -178,6 +180,10 @@ export function evaluateAndSaveHealth(ctx: ServerContext, input: SaveHealthAudit
   });
   const shadowban = buildShadowbanInput(input, latestAudit?.shadowbanStepsJson);
   const monetization = buildMonetizationState(ctx, input, latestAudit?.creatorStudioJson);
+  const linkScan = scanBioAndPinnedLinks({
+    bioText: profile.bio,
+    pinnedPostText: resolvePinnedPostText(db),
+  });
   const saved = db.repos.operations.createHealthAudit({
     planTier: profile.planTier,
     hasLabelsOrNotices: m.hasLabels,
@@ -199,5 +205,7 @@ export function evaluateAndSaveHealth(ctx: ServerContext, input: SaveHealthAudit
     healthReport,
     shadowbanReport: shadowban.report,
     monetization: monetization.report,
+    linkScan,
+    underTheHoodUrl: X_UNDER_THE_HOOD_URL,
   };
 }

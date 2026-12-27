@@ -1,8 +1,4 @@
-import {
-  LIFE_INTERVIEW_PROMPT,
-  LIFE_INTERVIEW_STARTER_QUESTIONS,
-  evaluateProfileMatch,
-} from "@x-guru/core";
+import { LIFE_INTERVIEW_PROMPT, LIFE_INTERVIEW_STARTER_QUESTIONS } from "@x-guru/core";
 import { vi } from "vitest";
 import type {
   AccountProfileDto,
@@ -41,6 +37,7 @@ import {
   makeSamplePost,
   makeSampleStory,
 } from "./vault-lab-fixtures";
+import { handleProfileAndPostMutations } from "./vault-lab-post-mocks";
 
 export interface VaultLabMockOptions {
   readonly profileOverrides?: Partial<AccountProfileDto>;
@@ -189,47 +186,6 @@ function handleStoryAndTopicMutations(
     state.topics = next;
     state.profileResp = { ...state.profileResp, topics: next };
     return jsonResponse({ topics: next });
-  }
-  return null;
-}
-
-function handleProfileAndPostMutations(
-  state: MockState,
-  url: string,
-  method: string,
-  body: Record<string, unknown>,
-): Response | null {
-  if (url.includes("/api/vault/profile-audit") && method === "POST") {
-    return jsonResponse(
-      evaluateProfileMatch({
-        faceBiggerThanBackground: body["faceBiggerThanBackground"] === true,
-        readerBenefitBio: body["readerBenefitBio"] === true,
-        pinnedFourLines: body["pinnedFourLines"] === true,
-        topFivePostsMatch: body["topFivePostsMatch"] === true,
-        bioText: typeof body["bioText"] === "string" ? body["bioText"] : "",
-      }),
-    );
-  }
-  if (url.includes("/api/profile") && method === "PATCH") {
-    state.profileResp = {
-      ...state.profileResp,
-      profile: {
-        ...state.profileResp.profile,
-        bio: typeof body["bio"] === "string" ? body["bio"] : state.profileResp.profile.bio,
-      },
-    };
-    return jsonResponse({ profile: state.profileResp.profile });
-  }
-  if (url.includes("/api/posts") && method === "POST") {
-    const created = makeSamplePost({
-      id: `post-${String(state.posts.length + 1)}`,
-      status: "scratch_24h",
-      seriesName: typeof body["seriesName"] === "string" ? body["seriesName"] : null,
-      seriesPart: typeof body["seriesPart"] === "number" ? body["seriesPart"] : null,
-      body: typeof body["body"] === "string" ? body["body"] : "Scratch",
-    });
-    state.posts = [created, ...state.posts];
-    return jsonResponse({ post: created }, 201);
   }
   return null;
 }

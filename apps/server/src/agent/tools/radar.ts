@@ -126,6 +126,8 @@ function makeQuoteCoachTool(): XguruAgentTool {
       topic: opt(str()),
       topicHasPulse: opt(bool()),
       canStayForFirst20Replies: opt(bool()),
+      sourceQuotesCount: opt(int({ minimum: 0 })),
+      sourceViews: opt(int({ minimum: 0 })),
       quotePostUrl: opt(str()),
     }),
     run: (args) => ({
@@ -136,6 +138,8 @@ function makeQuoteCoachTool(): XguruAgentTool {
         topic: args.topic ?? "building",
         topicHasPulse: args.topicHasPulse ?? true,
         canStayForFirst20Replies: args.canStayForFirst20Replies ?? true,
+        sourceQuotesCount: args.sourceQuotesCount,
+        sourceViews: args.sourceViews,
       }),
       intentUrl:
         args.quotePostUrl === undefined

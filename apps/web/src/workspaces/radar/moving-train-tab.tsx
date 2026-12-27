@@ -31,6 +31,7 @@ function createInitialQuoteForm(defaultTopic: string): QuoteCoachFormState {
     sourceText: "",
     sourceAgeMinutes: "35",
     sourceViews: "2400",
+    sourceQuotesCount: "",
     topic: defaultTopic.trim().length > 0 ? defaultTopic : "money, startups",
     sourceIsClimbing: true,
     canStayForFirst20: true,
@@ -94,6 +95,7 @@ function useMovingTrainForm(defaultTopic: string) {
       sourceText: item.text,
       sourceAgeMinutes: String(item.ageMinutes),
       sourceViews: String(item.impressions),
+      sourceQuotesCount: String(item.quotes),
       sourceIsClimbing: true,
     }));
     setErrorMessage(null);

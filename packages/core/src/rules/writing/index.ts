@@ -11,6 +11,7 @@ export * from "./intro-profile.js";
 export * from "./lists.js";
 export * from "./moving-train.js";
 export * from "./numeric-qa.js";
+export * from "./profile-links.js";
 export * from "./publish-gate.js";
 export * from "./replies-cap.js";
 export * from "./replies-lint.js";

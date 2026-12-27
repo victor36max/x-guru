@@ -16,6 +16,8 @@ import type {
   RepairDiagnosePayload,
   RepairDiagnoseResponseDto,
   RepairRowsResponseDto,
+  ResurrectPostPayload,
+  ResurrectPostResponseDto,
   SetTopicInputDto,
   StallDiagnosisPayload,
   StallDiagnosisResponseDto,
@@ -38,6 +40,8 @@ const isTopicsRes = (v: unknown): v is { readonly topics: readonly TopicPillarDt
   hasAllKeys(v, ["topics"]);
 const isPostsRes = (v: unknown): v is PostsResponseDto => hasAllKeys(v, ["posts"]);
 const isPostRes = (v: unknown): v is { readonly post: VaultLabPostDto } => hasAllKeys(v, ["post"]);
+const isResurrectRes = (v: unknown): v is ResurrectPostResponseDto =>
+  hasAllKeys(v, ["sourcePost", "retryPost", "attemptNumber", "maxAttempts", "nextRetryAt"]);
 const isMatrixRes = (v: unknown): v is MatrixResponseDto =>
   hasAllKeys(v, ["topics", "shapes", "matrix", "winner"]);
 const isBatchesRes = (v: unknown): v is BatchesResponseDto =>
@@ -123,6 +127,16 @@ export function createScratchPost(
   payload: CreateScratchPostPayload,
 ): Promise<{ readonly post: VaultLabPostDto }> {
   return requestJson("/api/posts", isPostRes, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function resurrectPost(
+  postId: string,
+  payload: ResurrectPostPayload = {},
+): Promise<ResurrectPostResponseDto> {
+  return requestJson(`/api/posts/${encodeURIComponent(postId)}/resurrect`, isResurrectRes, {
     method: "POST",
     body: JSON.stringify(payload),
   });

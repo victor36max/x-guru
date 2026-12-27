@@ -1,5 +1,8 @@
+import { scanBioAndPinnedLinks } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
+import { useMemo } from "react";
 import { STAGE_METADATA, type StageMetadata, formatHandle } from "../lib";
+import { UnderTheHoodLinkBanner } from "./algorithm-guardrail-cards";
 import {
   type SyncedOnboardingSnapshot,
   formatSfRatioLabel,
@@ -127,6 +130,7 @@ export function OnboardingSnapshotCard({
   onEditCredentials,
 }: OnboardingSnapshotCardProps) {
   const meta = STAGE_METADATA[snapshot.stageTier];
+  const linkScan = useMemo(() => scanBioAndPinnedLinks({ bioText: snapshot.bio }), [snapshot.bio]);
   return (
     <section
       aria-label="Live synced X profile diagnosis"
@@ -135,6 +139,7 @@ export function OnboardingSnapshotCard({
     >
       <SnapshotHeader meta={meta} onEditCredentials={onEditCredentials} snapshot={snapshot} />
       <SnapshotMetricsGrid meta={meta} snapshot={snapshot} />
+      <UnderTheHoodLinkBanner linkScan={linkScan} surface="enamel" />
       <div className="rounded-[6px] border border-[#1e5bff] bg-[#080e24] p-4">
         <p className="text-[12px] font-bold tracking-[0.04em] text-[#93c5fd] uppercase">
           Your Stage Diagnosis · {meta.badge}

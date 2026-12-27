@@ -22,6 +22,13 @@
       "when": 1798344000000,
       "tag": "0002_add_agent_x_api_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798400000000,
+      "tag": "0003_dec_2026_guardrails",
+      "breakpoints": true
     }
   ]
 }

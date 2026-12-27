@@ -1,5 +1,6 @@
 import { PLAYBOOK_CHAPTERS_PART_1 } from "./catalog-part1.js";
 import { PLAYBOOK_CHAPTERS_PART_2 } from "./catalog-part2.js";
+import { PLAYBOOK_CHAPTERS_PART_3 } from "./catalog-part3.js";
 import type { PlaybookChapterReference } from "./types.js";
 
 /**
@@ -11,6 +12,7 @@ import type { PlaybookChapterReference } from "./types.js";
 export const PLAYBOOK_CHAPTER_CATALOG: readonly PlaybookChapterReference[] = [
   ...PLAYBOOK_CHAPTERS_PART_1,
   ...PLAYBOOK_CHAPTERS_PART_2,
+  ...PLAYBOOK_CHAPTERS_PART_3,
 ];
 
 export const PLAYBOOK_CHAPTER_MAP: ReadonlyMap<string, PlaybookChapterReference> = new Map(

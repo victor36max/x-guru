@@ -2,7 +2,12 @@ import type { XguruDatabaseHandle } from "../db/client.js";
 import { type StageTier, deriveStageTier } from "../db/types.js";
 import { createXApiCache } from "./cache.js";
 import {
+  type BuildNicheSearchQueryOptions,
+  type BuiltNicheSearchQuery,
   type EstimateOperationInput,
+  type NicheSearchMode,
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  buildNicheSearchQuery,
   clampMaxResults,
   createHumanPublishConfirmationToken,
   parsePostSnapshots,
@@ -35,7 +40,12 @@ import type {
 
 export {
   X_API_CACHE_TTL_SECONDS,
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  type BuildNicheSearchQueryOptions,
+  type BuiltNicheSearchQuery,
   type EstimateOperationInput,
+  type NicheSearchMode,
+  buildNicheSearchQuery,
   createHumanPublishConfirmationToken,
   verifyHumanPublishConfirmationToken,
 };
@@ -90,35 +100,79 @@ function filterFreshTrains(
   return trains.toSorted((left, right) => right.impressions - left.impressions);
 }
 
+function mapWinningShapes(
+  snapshots: readonly XApiPostSnapshot[],
+  nowMs: number,
+  minFaves: number,
+): readonly XApiMovingTrainItem[] {
+  const items: XApiMovingTrainItem[] = [];
+  for (const post of snapshots) {
+    if (post.likes < minFaves && post.likes > 0) {
+      continue;
+    }
+    const createdMs = Date.parse(post.createdAt);
+    const ageMinutes = Number.isNaN(createdMs)
+      ? 0
+      : Math.max(0, Math.round((nowMs - createdMs) / 60_000));
+    items.push({ ...post, ageMinutes, postUrl: `https://x.com/i/status/${post.id}` });
+  }
+  return items.toSorted(
+    (left, right) => right.bookmarks + right.likes - (left.bookmarks + left.likes),
+  );
+}
+
+export interface SearchMovingTrainsOptions extends XApiRequestOptions {
+  readonly maxResults?: number;
+  readonly mode?: NicheSearchMode;
+  readonly minFaves?: number;
+}
+
 function runMovingTrainsSearch(
   rt: HttpRuntime,
   query: string,
-  reqOptions: XApiRequestOptions & { readonly maxResults?: number },
+  reqOptions: SearchMovingTrainsOptions,
   nowMs: number,
 ): Promise<XApiResult<readonly XApiMovingTrainItem[]>> {
   const trimmed = query.trim();
   const maxResults = clampMaxResults(reqOptions.maxResults, 10, 100, 20);
+  const built = buildNicheSearchQuery(trimmed, {
+    mode: reqOptions.mode,
+    minFaves: reqOptions.minFaves,
+  });
   const estimate = buildXApiEstimate(rt, {
     operation: "search_moving_trains",
     query: trimmed,
+    mode: built.mode,
+    minFaves: built.minFaves ?? undefined,
     maxResults,
     forceRefresh: reqOptions.forceRefresh,
   });
-  const blocked = guardXApiOperation(estimate, reqOptions, buildSearchIntentUrl(trimmed, true));
+  const blocked = guardXApiOperation(
+    estimate,
+    reqOptions,
+    buildSearchIntentUrl(built.xQuery, built.mode === "moving_trains"),
+  );
   if (blocked !== null) {
     return Promise.resolve(blocked);
   }
-  const endpoint = `/tweets/search/recent?query=${encodeURIComponent(trimmed)}&max_results=${String(maxResults)}`;
-  const xQuery = `${trimmed} -is:retweet -is:reply`;
+  const cacheQuery =
+    built.mode === "moving_trains" && built.minFaves === null ? trimmed : built.xQuery;
+  const modeParam = built.mode === "winning_shapes" ? "&mode=winning_shapes" : "";
+  const endpoint = `/tweets/search/recent?query=${encodeURIComponent(cacheQuery)}&max_results=${String(maxResults)}${modeParam}`;
   return executeCachedGet<readonly XApiMovingTrainItem[]>(rt, {
     endpoint,
-    urlPath: `/tweets/search/recent?query=${encodeURIComponent(xQuery)}&max_results=${String(maxResults)}&tweet.fields=created_at,public_metrics,conversation_id,author_id`,
+    urlPath: `/tweets/search/recent?query=${encodeURIComponent(built.xQuery)}&max_results=${String(maxResults)}&tweet.fields=created_at,public_metrics,conversation_id,author_id`,
     cacheKey: `GET:${endpoint}`,
     ttlSeconds: X_API_CACHE_TTL_SECONDS.movingTrains,
     triggeredBy: reqOptions.triggeredBy ?? "manual_ui",
     forceRefresh: reqOptions.forceRefresh === true,
     estimate,
-    parse: (raw) => filterFreshTrains(parsePostSnapshots(raw, rt.currentIso()), nowMs),
+    parse: (raw) => {
+      const parsed = parsePostSnapshots(raw, rt.currentIso());
+      return built.mode === "winning_shapes"
+        ? mapWinningShapes(parsed, nowMs, built.minFaves ?? WINNING_SHAPES_DEFAULT_MIN_FAVES)
+        : filterFreshTrains(parsed, nowMs);
+    },
   });
 }
 
@@ -204,10 +258,8 @@ export function createXApiClient(options: CreateXApiClientOptions) {
       rawHandle: string,
       reqOptions: XApiRequestOptions & { readonly maxResults?: number } = {},
     ) => runProfileAndPostsSync(rt, rawHandle, reqOptions),
-    searchMovingTrains: (
-      query: string,
-      reqOptions: XApiRequestOptions & { readonly maxResults?: number } = {},
-    ) => runMovingTrainsSearch(rt, query, reqOptions, nowFn().getTime()),
+    searchMovingTrains: (query: string, reqOptions: SearchMovingTrainsOptions = {}) =>
+      runMovingTrainsSearch(rt, query, reqOptions, nowFn().getTime()),
     getPostReplies: (
       conversationId: string,
       reqOptions: XApiRequestOptions & { readonly maxResults?: number } = {},

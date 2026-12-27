@@ -87,10 +87,14 @@ async function runStallAndRepairStartFlow() {
   expect(await screen.findByTestId("active-experiment-lock")).toBeTruthy();
 
   expect(screen.getByTestId("resurrection-queue-list")).toBeTruthy();
+  expect(screen.getByTestId("resurrection-attempt-post-1").textContent).toContain("Attempt 1/3");
+  expect(screen.getByTestId("resurrection-ask-agent-post-1")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Queue verbatim retry for post-1/iu }));
-  expect(await screen.findByText(/Queued verbatim second-chance retry/iu)).toBeTruthy();
+  expect(await screen.findByText(/Attempt 1\/3 queued verbatim into Studio/iu)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Queue new hook retry for post-1/iu }));
-  expect(await screen.findByText(/Queued new-hook second-chance retry/iu)).toBeTruthy();
+  expect(
+    await screen.findByText(/Attempt 1\/3 queued with new-hook prompt into Studio/iu),
+  ).toBeTruthy();
 }
 
 async function runActiveExperimentLifecycleFlow() {

@@ -6,6 +6,8 @@ import {
   TOPIC_PILLAR_CATEGORIES,
   auditStrangerPosts,
   deriveStageTier,
+  evaluateMutualCircle,
+  scanBioAndPinnedLinks,
 } from "@x-guru/core";
 import type { TopicPillarInput, UpdateProfileInput } from "@x-guru/core/db";
 import {
@@ -15,7 +17,11 @@ import {
   saveLocalCredentials,
 } from "@x-guru/core/xapi";
 import { Hono } from "hono";
-import { type ServerContext, computeRollingMedianViews } from "../context.js";
+import {
+  type ServerContext,
+  computeRollingMedianViews,
+  resolvePinnedPostText,
+} from "../context.js";
 import {
   ValidationError,
   asNullableString,
@@ -105,6 +111,7 @@ function buildProfilePatch(body: Record<string, unknown>): UpdateProfileInput {
     handle: asOptString(body, "handle"),
     planTier: parseEnum(asOptString(body, "planTier"), PLAN_TIERS, "planTier"),
     followerCount: asOptNumber(body, "followerCount"),
+    followingCount: asOptNumber(body, "followingCount"),
     verifiedFollowerCount: asOptNumber(body, "verifiedFollowerCount"),
     bio: asOptString(body, "bio"),
     avatarPath: asNullableString(body, "avatarPath"),
@@ -160,6 +167,16 @@ function buildProfilePayload(ctx: ServerContext) {
   const published = db.repos.posts.listPosts({ status: "published" });
   const rollingMedianViews = computeRollingMedianViews(published);
   const sfAudit = auditStrangerPosts(published.slice(0, 10).map((post) => post.body));
+  const mutualStats = db.repos.engagement.getMutualCircleStats(ctx.now().toISOString());
+  const mutualCircle = evaluateMutualCircle({
+    mutualCount: mutualStats.mutualCount,
+    activeWeeklyMutuals: mutualStats.activeWeeklyMutuals,
+    followingCount: profile.followingCount,
+  });
+  const linkScan = scanBioAndPinnedLinks({
+    bioText: profile.bio,
+    pinnedPostText: resolvePinnedPostText(db),
+  });
   return {
     profile,
     topics: db.repos.profile.listTopicPillars({ activeOnly: true }),
@@ -168,6 +185,8 @@ function buildProfilePayload(ctx: ServerContext) {
     hasSyncedProfile: lastXSyncAt !== null,
     lastXSyncAt,
     stageTier: deriveStageTier(profile.followerCount),
+    mutualCircle,
+    linkScan,
     syncStats: {
       recentPostsCount: published.length,
       rollingMedianViews,

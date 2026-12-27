@@ -4,8 +4,10 @@ import {
   THIRTY_DAY_QUESTS,
   checkReplyPace,
   evaluateMonthFocusGuard,
+  evaluateMutualCircle,
   evaluateQuestProgress,
   evaluateReplyCap,
+  selectWeeklyTopBookmarkedPosts,
 } from "@x-guru/core";
 import type { PostRow, UpdateDailySprintInput } from "@x-guru/core/db";
 import { Hono } from "hono";
@@ -123,6 +125,20 @@ function computeMonthFocusSnapshot(
   };
 }
 
+function mapTodayRecentPosts(published: readonly PostRow[]) {
+  return published.slice(0, 15).map((post) => ({
+    id: post.id,
+    bodyPreview: post.body.slice(0, 120),
+    views: post.views,
+    likes: post.likes,
+    replies: post.replies,
+    bookmarks: post.bookmarks,
+    publishedAt: post.publishedAt,
+    shape: post.shape,
+    seriesName: post.seriesName,
+  }));
+}
+
 function buildTodayPayload(ctx: ServerContext) {
   const db = ctx.getDb();
   const nowDate = ctx.now();
@@ -130,38 +146,35 @@ function buildTodayPayload(ctx: ServerContext) {
   const nowMs = nowDate.getTime();
   const todayDate = nowIso.slice(0, 10);
   const sprint = db.repos.operations.getOrCreateDailySprint(todayDate);
-  const questRows = db.repos.operations.getQuestProgress();
-  const completedDays = questRows.filter((r) => r.status === "completed").map((r) => r.dayNumber);
+  const completedDays = db.repos.operations
+    .getQuestProgress()
+    .filter((r) => r.status === "completed")
+    .map((r) => r.dayNumber);
   const profile = db.repos.profile.getOrCreateProfile();
   const published = db.repos.posts.listPosts({ status: "published" });
-  const todayReplies = db.repos.engagement
+  const replyTimestamps = db.repos.engagement
     .listRepliesByDate(todayDate)
-    .filter((row) => row.criticTriageBucket !== "mute");
-  const replyTimestamps = todayReplies
+    .filter((row) => row.criticTriageBucket !== "mute")
     .map((row) => Date.parse(row.repliedAt))
     .filter((ms) => !Number.isNaN(ms));
   const live = ctx.computeLiveSnapshot();
+  const mutualStats = db.repos.engagement.getMutualCircleStats(nowIso);
   return {
     sprint,
     questSummary: evaluateQuestProgress(completedDays),
     live,
     expiredScratch: db.repos.posts.listExpiredScratchPosts(nowIso),
     selfQuoteDue: db.repos.posts.listSelfQuoteDuePosts(nowIso),
+    mutualCircle: evaluateMutualCircle({
+      ...mutualStats,
+      followingCount: profile.followingCount,
+    }),
+    topBookmarks: selectWeeklyTopBookmarkedPosts(published, nowMs),
     replyPace: {
       cap: evaluateReplyCap(live.dailyReplyCap.count),
       pace: checkReplyPace(replyTimestamps, nowMs),
     },
-    recentPosts: published.slice(0, 15).map((post) => ({
-      id: post.id,
-      bodyPreview: post.body.slice(0, 120),
-      views: post.views,
-      likes: post.likes,
-      replies: post.replies,
-      bookmarks: post.bookmarks,
-      publishedAt: post.publishedAt,
-      shape: post.shape,
-      seriesName: post.seriesName,
-    })),
+    recentPosts: mapTodayRecentPosts(published),
     monthFocus: computeMonthFocusSnapshot(
       profile.createdAt,
       completedDays.length,

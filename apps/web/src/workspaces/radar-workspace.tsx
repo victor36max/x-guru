@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import type { StageTier } from "@x-guru/core";
+import { type StageTier, evaluateMutualCircle } from "@x-guru/core";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { useCallback, useMemo, useState } from "react";
+import { PostsBeforeRepliesNudge } from "../components/algorithm-guardrail-cards";
 import { SKELETON_ENAMEL } from "../components/ui";
 import {
   type RadarStageTabId,
+  type ReplyLogEntryDto,
   countHiddenTabs,
   fetchCriticTriage,
   fetchProfile,
@@ -70,6 +72,16 @@ function useRadarQueries() {
   return { profileQuery, repliesQuery, crmQuery, triageQuery, postsQuery, handleRetry };
 }
 
+function countDailyTargetsDone(
+  dailyTargets: readonly { readonly handle: string }[],
+  repliesToday: readonly ReplyLogEntryDto[],
+): number {
+  const replied = new Set(
+    repliesToday.filter((e) => isSentHumanReply(e)).map((e) => e.targetHandle.toLowerCase()),
+  );
+  return dailyTargets.filter((t) => replied.has(t.handle.toLowerCase())).length;
+}
+
 function useRadarViewModel(
   q: ReturnType<typeof useRadarQueries>,
   snapshot: ReturnType<typeof useLiveEvents>["snapshot"],
@@ -77,26 +89,32 @@ function useRadarViewModel(
 ) {
   const profile = q.profileQuery.data?.profile;
   const topics = q.profileQuery.data?.topics ?? EMPTY_LIST;
-  const xApiEnabled = snapshot?.xApiEnabled ?? profile?.xApiEnabled ?? false;
   const repliesToday = q.repliesQuery.data?.replies ?? EMPTY_LIST;
   const dailyTargets = q.crmQuery.data?.dailyTargets ?? EMPTY_LIST;
   const regulars = q.crmQuery.data?.regulars ?? EMPTY_LIST;
   const allContacts = q.crmQuery.data?.allContacts ?? regulars;
-  const dailyTargetsDone = useMemo(() => {
-    const replied = new Set(
-      repliesToday.filter((e) => isSentHumanReply(e)).map((e) => e.targetHandle.toLowerCase()),
-    );
-    return dailyTargets.filter((t) => replied.has(t.handle.toLowerCase())).length;
-  }, [dailyTargets, repliesToday]);
+  const dailyTargetsDone = useMemo(
+    () => countDailyTargetsDone(dailyTargets, repliesToday),
+    [dailyTargets, repliesToday],
+  );
   const weeklyRegularsDone = useMemo(
     () => countWeeklyZeroPitchDms(regulars, nowMs),
     [nowMs, regulars],
+  );
+  const mutualCircle = useMemo(
+    () =>
+      q.crmQuery.data?.mutualCircle ??
+      evaluateMutualCircle({
+        mutualCount: allContacts.filter((c) => c.isMutual).length,
+        followingCount: profile?.followingCount,
+      }),
+    [allContacts, profile?.followingCount, q.crmQuery.data?.mutualCircle],
   );
   return {
     profile,
     stageTier: resolveStageTier(q.profileQuery.data),
     topics,
-    xApiEnabled,
+    xApiEnabled: snapshot?.xApiEnabled ?? profile?.xApiEnabled ?? false,
     repliesToday,
     dailyReplyCount: q.repliesQuery.data?.count ?? snapshot?.dailyReplyCap.count ?? 0,
     capStatus: q.repliesQuery.data?.capStatus ?? snapshot?.dailyReplyCap.capStatus ?? "ok",
@@ -104,6 +122,7 @@ function useRadarViewModel(
     dailyTargets,
     regulars,
     allContacts,
+    mutualCircle,
     triageItems: q.triageQuery.data?.items ?? EMPTY_LIST,
     publishedPosts: q.postsQuery.data?.posts ?? EMPTY_LIST,
     defaultTopic: topics.at(0)?.label ?? "startups, money",
@@ -147,6 +166,7 @@ function RadarWhyPanel(p: {
         capStatus={p.vm.capStatus}
         dailyReplyCount={p.vm.dailyReplyCount}
         dailyTargets={p.vm.dailyTargets}
+        mutualCircle={p.vm.mutualCircle}
         nowMs={p.nowMs}
         pace={p.vm.pace}
         publishedPosts={p.vm.publishedPosts}
@@ -250,6 +270,7 @@ export function RadarWorkspace() {
         pace={vm.pace}
         weeklyRegularsDone={vm.weeklyRegularsDone}
       />
+      <PostsBeforeRepliesNudge compact />
       {isInitialLoading ? (
         <div className="space-y-3 rounded-[8px] border border-[#24345e] bg-[#111b3e] p-5">
           <div className={`h-9 w-96 ${SKELETON_ENAMEL}`} />

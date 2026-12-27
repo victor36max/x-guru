@@ -1,6 +1,10 @@
-import { bool, int, obj, opt, str } from "@earendil-works/pi-schema";
+import { bool, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { auditStrangerPosts, deriveStageTier } from "@x-guru/core";
-import type { XApiFailureResult } from "@x-guru/core/xapi";
+import {
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  type XApiFailureResult,
+  buildNicheSearchQuery,
+} from "@x-guru/core/xapi";
 import { type ServerContext, computeRollingMedianViews } from "../../context.js";
 import {
   type AgentToolDeps,
@@ -131,16 +135,24 @@ function makeGetProfileTool(ctx: ServerContext): XguruAgentTool {
 function makeSearchMovingTrainsTool(ctx: ServerContext): XguruAgentTool {
   return defineXguruTool({
     name: "xguru_x_search_moving_trains",
-    label: "Search Live Moving Trains (<2h)",
+    label: "Search Moving Trains or Winning Shapes",
     description:
-      "Read-only live X API search: finds <2h climbing moving-train posts in your topics for Ch 14 quote posts & First-20 replies.",
+      'Read-only live X API search: mode="moving_trains" (default) finds <2h climbing posts for Ch 14 quote posts; mode="winning_shapes" runs `<topic> min_faves:1000` (default minFaves=1000) to find proven niche formats to borrow and remix with your own story.',
     parameters: obj({
       query: str({ minLength: 1, description: "Search query for your topic/niche." }),
+      mode: opt(oneOf(["moving_trains", "winning_shapes"] as const)),
+      minFaves: opt(int({ minimum: 1, maximum: 1_000_000 })),
       maxResults: opt(int({ minimum: 10, maximum: 100 })),
       forceRefresh: opt(bool()),
     }),
     run: async (args) => {
+      const mode = args.mode ?? "moving_trains";
+      const minFaves =
+        args.minFaves ?? (mode === "winning_shapes" ? WINNING_SHAPES_DEFAULT_MIN_FAVES : undefined);
+      const built = buildNicheSearchQuery(args.query, { mode, minFaves });
       const res = await ctx.getXApi().searchMovingTrains(args.query, {
+        mode,
+        minFaves,
         maxResults: args.maxResults,
         forceRefresh: args.forceRefresh,
         triggeredBy: "agent",
@@ -151,9 +163,16 @@ function makeSearchMovingTrainsTool(ctx: ServerContext): XguruAgentTool {
       return {
         ok: true,
         mode: res.mode,
+        searchMode: built.mode,
+        minFaves: built.minFaves,
         query: args.query,
+        builtQuery: built.xQuery,
         count: res.data.length,
         trains: res.data,
+        remixGuidance:
+          built.mode === "winning_shapes"
+            ? "Borrow the format, bring your own story and original media (never repost someone else's image/video file — X deduplicates identical media/quotes to 1 per feed)."
+            : undefined,
         ledgerEntries: res.ledgerEntries,
         estimate: res.estimate,
       };

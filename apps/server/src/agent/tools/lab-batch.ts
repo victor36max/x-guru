@@ -10,12 +10,13 @@ import {
   diagnoseRepairRows,
   evaluateStallDiagnosis,
   generateBinomialHitCurve,
+  selectWeeklyTopBookmarkedPosts,
 } from "@x-guru/core";
 import type { XguruDatabaseHandle } from "@x-guru/core/db";
 import type { ServerContext } from "../../context.js";
 import { type AgentToolDeps, type XguruAgentTool, defineXguruTool } from "./helpers.js";
 
-function computeBatchPayload(db: XguruDatabaseHandle, batchNumber?: number) {
+function computeBatchPayload(db: XguruDatabaseHandle, nowMs: number, batchNumber?: number) {
   const published = db.repos.posts.listPosts({ status: "published" });
   const batches = bucketPostsIntoBatches(
     published.map((p, index) => ({
@@ -58,6 +59,7 @@ function computeBatchPayload(db: XguruDatabaseHandle, batchNumber?: number) {
     batches,
     hitCurve: generateBinomialHitCurve(),
     dualEngine,
+    topBookmarks: selectWeeklyTopBookmarkedPosts(published, nowMs),
     retro: { batch: targetBatch, topOutliers },
   };
 }
@@ -94,6 +96,8 @@ function makeStallTool(): XguruAgentTool {
       currentTwoWeekImpressions: num({ minimum: 0 }),
       currentTwoWeekFollows: num({ minimum: 0 }),
       viewsStalled: opt(bool()),
+      directLinkLikesSuspected: opt(bool()),
+      earlyLikesFollowedByFlatline: opt(bool()),
       newTopicTests: opt(
         arr(
           obj({
@@ -124,6 +128,7 @@ function makeRepairTool(ctx: ServerContext): XguruAgentTool {
       uniqueRepliersLast10Posts: opt(num({ minimum: 0 })),
       hasSingleHitWithoutRepeatFormat: opt(bool()),
       hatesOpeningApp: opt(bool()),
+      rapidDirectLinkLikesFlatline: opt(bool()),
     }),
     run: (args) => {
       const published = ctx.getDb().repos.posts.listPosts({ status: "published" });
@@ -141,7 +146,7 @@ export function createLabBatchTools(deps: AgentToolDeps): XguruAgentTool[] {
     description:
       "Get Batch-of-30 containers, binomial curve, Dual Engine funnel, and outlier retro.",
     parameters: obj({ batchNumber: opt(int({ minimum: 1 })) }),
-    run: (args) => computeBatchPayload(ctx.getDb(), args.batchNumber),
+    run: (args) => computeBatchPayload(ctx.getDb(), ctx.now().getTime(), args.batchNumber),
   });
   const matrixStatusTool = defineXguruTool({
     name: "xguru_matrix_status",

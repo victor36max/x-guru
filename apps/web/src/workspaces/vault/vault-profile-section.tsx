@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useCallback } from "react";
+import { UnderTheHoodLinkBanner } from "../../components/algorithm-guardrail-cards";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
@@ -155,6 +156,27 @@ interface VaultProfileSectionProps {
   readonly recentPosts: readonly VaultLabPostDto[];
 }
 
+function ProfileGuardrailAlerts({
+  result,
+}: {
+  readonly result: ReturnType<typeof useVaultProfileState>["result"];
+}) {
+  return (
+    <>
+      <UnderTheHoodLinkBanner linkScan={result.linkScan} surface="porcelain" />
+      {result.mutualDensityWarning === null ? null : (
+        <p
+          className="rounded-[6px] border border-[#b45309] bg-[#fffbeb] px-3.5 py-2.5 text-[12px] font-medium text-[#92400e]"
+          data-testid="profile-mutual-density-warning"
+          role="alert"
+        >
+          {result.mutualDensityWarning}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function VaultProfileSection({
   profile,
   pinnedIntro,
@@ -182,6 +204,7 @@ export function VaultProfileSection({
         total={s.result.total}
       />
       <div className="mt-4 space-y-4">
+        <ProfileGuardrailAlerts result={s.result} />
         <AvatarFacePreview
           avatarPath={s.avatarPath}
           avatarPreviewUrl={s.avatarPreviewUrl}

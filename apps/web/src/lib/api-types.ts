@@ -1,6 +1,8 @@
 import type {
   AccountStage,
   AvailabilityWindow,
+  BioPinnedLinkScanResult,
+  MutualCircleEvaluation,
   PlanTier,
   PostStarter,
   ProfileMatchResult,
@@ -35,6 +37,7 @@ export interface AccountProfileDto {
   readonly handle: string;
   readonly planTier: PlanTier;
   readonly followerCount: number;
+  readonly followingCount?: number;
   readonly verifiedFollowerCount: number;
   readonly bio: string;
   readonly avatarPath: string | null;
@@ -84,6 +87,8 @@ export interface ProfileResponseDto {
   readonly hasSyncedProfile?: boolean;
   readonly lastXSyncAt?: string | null;
   readonly stageTier?: StageTier;
+  readonly mutualCircle?: MutualCircleEvaluation;
+  readonly linkScan?: BioPinnedLinkScanResult;
   readonly syncStats?: ProfileSyncStatsDto;
 }
 
@@ -225,6 +230,9 @@ export interface ProfileAuditPayload {
   readonly pinnedFourLines: boolean;
   readonly topFivePostsMatch: boolean;
   readonly bioText: string;
+  readonly pinnedPostText?: string;
+  readonly followingCount?: number;
+  readonly mutualCount?: number;
 }
 
 export type ProfileAuditResponseDto = ProfileMatchResult;

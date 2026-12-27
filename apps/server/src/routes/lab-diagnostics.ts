@@ -12,6 +12,7 @@ import {
   diagnoseRepairRows,
   evaluateStallDiagnosis,
   generateBinomialHitCurve,
+  selectWeeklyTopBookmarkedPosts,
 } from "@x-guru/core";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
@@ -61,6 +62,7 @@ function buildBatchesPayload(ctx: ServerContext) {
     batches,
     hitCurve: generateBinomialHitCurve(),
     dualEngine,
+    topBookmarks: selectWeeklyTopBookmarkedPosts(published, ctx.now().getTime()),
   };
 }
 
@@ -137,6 +139,8 @@ function parseStallDiagnosisBody(body: Record<string, unknown>): StallDiagnosisI
     currentTwoWeekFollows: asOptNumber(body, "currentTwoWeekFollows") ?? 0,
     newTopicTests: parseStallTopicTests(body["newTopicTests"]),
     viewsStalled: asOptBoolean(body, "viewsStalled"),
+    directLinkLikesSuspected: asOptBoolean(body, "directLinkLikesSuspected"),
+    earlyLikesFollowedByFlatline: asOptBoolean(body, "earlyLikesFollowedByFlatline"),
   };
 }
 
@@ -156,6 +160,7 @@ function createRepairAndStallRoutes(ctx: ServerContext) {
         uniqueRepliersLast10Posts: asOptNumber(body, "uniqueRepliersLast10Posts"),
         hasSingleHitWithoutRepeatFormat: asOptBoolean(body, "hasSingleHitWithoutRepeatFormat"),
         hatesOpeningApp: asOptBoolean(body, "hatesOpeningApp"),
+        rapidDirectLinkLikesFlatline: asOptBoolean(body, "rapidDirectLinkLikesFlatline"),
       })),
       (c) => c.json(diagnoseRepairRows(c.req.valid("json")), 200),
     )

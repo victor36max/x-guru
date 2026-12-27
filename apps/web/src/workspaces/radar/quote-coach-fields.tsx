@@ -1,11 +1,9 @@
-import type { MovingTrainQuoteValidation } from "@x-guru/core";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useCallback } from "react";
 import {
-  CheckIcon,
   CheckboxField,
   FIELD_DESC_PORCELAIN,
   FIELD_LABEL_PORCELAIN,
@@ -18,6 +16,7 @@ export interface QuoteCoachFormState {
   readonly sourceText: string;
   readonly sourceAgeMinutes: string;
   readonly sourceViews: string;
+  readonly sourceQuotesCount: string;
   readonly topic: string;
   readonly sourceIsClimbing: boolean;
   readonly canStayForFirst20: boolean;
@@ -30,23 +29,41 @@ export type UpdateQuoteField = <K extends keyof QuoteCoachFormState>(
   value: QuoteCoachFormState[K],
 ) => void;
 
-export function trainBadge(status: MovingTrainQuoteValidation["trainStatus"]) {
-  if (status === "moving_train") {
-    return {
-      label: "Moving Train (<2h climbing)",
-      className: "border-[#22b14c] bg-[#f0fdf4] text-[#14532d]",
-    };
-  }
-  if (status === "slowing") {
-    return {
-      label: "Slowing Train (2-6h)",
-      className: "border-[#b45309] bg-[#fffbeb] text-[#92400e]",
-    };
-  }
-  return {
-    label: "Station (>=6h or flat — skip)",
-    className: "border-[#e21d2d] bg-[#fef2f2] text-[#7f1d1d]",
-  };
+function QuoteViewsAndQuotesRow({
+  views,
+  quotes,
+  onViews,
+  onQuotes,
+}: {
+  readonly views: string;
+  readonly quotes: string;
+  readonly onViews: (v: string) => void;
+  readonly onQuotes: (v: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Field className="space-y-1">
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Current Views</FieldLabel>
+        <Input
+          className={`${PORCELAIN_INPUT} tnum`}
+          inputMode="numeric"
+          onValueChange={onViews}
+          placeholder="2400"
+          value={views}
+        />
+      </Field>
+      <Field className="space-y-1">
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Existing Quotes</FieldLabel>
+        <Input
+          className={`${PORCELAIN_INPUT} tnum`}
+          inputMode="numeric"
+          onValueChange={onQuotes}
+          placeholder="12"
+          value={quotes}
+        />
+      </Field>
+    </div>
+  );
 }
 
 function QuoteSourceMetaFields({
@@ -68,6 +85,12 @@ function QuoteSourceMetaFields({
     },
     [onUpdateField],
   );
+  const onQuotes = useCallback(
+    (v: string) => {
+      onUpdateField("sourceQuotesCount", v);
+    },
+    [onUpdateField],
+  );
   return (
     <>
       <Field className="space-y-1">
@@ -83,16 +106,12 @@ function QuoteSourceMetaFields({
           Prime moving-train window is strictly &lt;120 minutes.
         </FieldDescription>
       </Field>
-      <Field className="space-y-1">
-        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Current Views (optional)</FieldLabel>
-        <Input
-          className={`${PORCELAIN_INPUT} tnum`}
-          inputMode="numeric"
-          onValueChange={onViews}
-          placeholder="2400"
-          value={form.sourceViews}
-        />
-      </Field>
+      <QuoteViewsAndQuotesRow
+        onQuotes={onQuotes}
+        onViews={onViews}
+        quotes={form.sourceQuotesCount}
+        views={form.sourceViews}
+      />
     </>
   );
 }
@@ -234,52 +253,6 @@ export function QuoteDraftSection({ form, onUpdateField }: QuoteFieldsProps) {
           value={form.leftOutNote}
         />
       </Field>
-    </div>
-  );
-}
-
-export function PreflightChecklist({
-  validation,
-}: {
-  readonly validation: MovingTrainQuoteValidation;
-}) {
-  return (
-    <div
-      aria-label="6-point quote preflight checks"
-      className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3.5"
-      data-testid="quote-preflight-checklist"
-    >
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] font-bold tracking-[0.03em] text-[#0f172a] uppercase">
-          Preflight Score
-        </span>
-        <span
-          className={`tnum text-[14px] font-bold ${
-            validation.passed ? "text-[#14532d]" : "text-[#b45309]"
-          }`}
-          data-testid="quote-preflight-score"
-        >
-          {String(validation.score)} / {String(validation.total)}
-        </span>
-      </div>
-      <ul className="space-y-1.5">
-        {validation.checks.map((check) => (
-          <li key={check.key} className="flex items-start gap-2 text-[12px]">
-            <span
-              aria-hidden="true"
-              className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full ${
-                check.passed ? "bg-[#22b14c] text-white" : "bg-[#e2e8f0] text-[#475569]"
-              }`}
-            >
-              {check.passed ? <CheckIcon className="h-2.5 w-2.5" /> : "·"}
-            </span>
-            <div>
-              <span className="font-semibold text-[#0f172a]">{check.label}: </span>
-              <span className="text-[#475569]">{check.detail}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

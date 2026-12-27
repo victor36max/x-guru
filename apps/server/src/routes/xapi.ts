@@ -1,7 +1,7 @@
-import { X_API_TRIGGERS, type XApiTrigger } from "@x-guru/core";
+import type { XApiTrigger } from "@x-guru/core";
 import {
   type EstimateOperationInput,
-  type XApiOperationKind,
+  type NicheSearchMode,
   buildFollowIntentUrl,
   buildPostIntentUrl,
   buildQuoteIntentUrl,
@@ -23,18 +23,9 @@ import {
   handleRouteError,
   jsonValidator,
   parseEnum,
-  parseRequiredEnum,
   queryValidator,
 } from "../http-utils.js";
-
-const OPERATIONS: readonly XApiOperationKind[] = [
-  "get_profile",
-  "get_user_posts",
-  "search_moving_trains",
-  "get_post_replies",
-  "sync_profile_and_posts",
-  "publish_post",
-];
+import { NICHE_SEARCH_MODES, parseEstimateBody, parseSyncOpts } from "./xapi-parsers.js";
 
 export interface ImportCsvRequest {
   readonly csvText: string;
@@ -70,6 +61,8 @@ export interface SyncProfileRequest extends SyncBaseRequest {
 
 export interface SyncMovingTrainsRequest extends SyncBaseRequest {
   readonly query: string;
+  readonly mode?: NicheSearchMode;
+  readonly minFaves?: number;
 }
 
 export interface SyncRepliesRequest extends SyncBaseRequest {
@@ -110,33 +103,6 @@ function buildIntentUrlFromBody(body: Record<string, unknown>): string {
     );
   }
   throw new ValidationError(`Unsupported intent kind: ${kind}`);
-}
-
-function parseSyncOpts(body: Record<string, unknown>) {
-  return {
-    maxResults: asOptNumber(body, "maxResults"),
-    dryRun: asOptBoolean(body, "dryRun"),
-    forceRefresh: asOptBoolean(body, "forceRefresh"),
-    triggeredBy:
-      parseEnum(asOptString(body, "triggeredBy"), X_API_TRIGGERS, "triggeredBy") ?? "manual_ui",
-  };
-}
-
-function parseEstimateBody(body: Record<string, unknown>): EstimateOperationInput {
-  return {
-    operation: parseRequiredEnum(
-      asRequiredString(body, "operation"),
-      OPERATIONS,
-      "X API operation",
-    ),
-    handle: asOptString(body, "handle"),
-    userId: asOptString(body, "userId"),
-    query: asOptString(body, "query"),
-    conversationId: asOptString(body, "conversationId"),
-    maxResults: asOptNumber(body, "maxResults"),
-    hasReply: asOptBoolean(body, "hasReply"),
-    forceRefresh: asOptBoolean(body, "forceRefresh"),
-  };
 }
 
 function createOfflineImportAndIntentRoutes(ctx: ServerContext) {
@@ -207,9 +173,9 @@ function createManualSyncRoutes(ctx: ServerContext) {
   return new Hono()
     .post(
       "/sync/profile",
-      jsonValidator<SyncProfileRequest>((body) => ({
-        handle: asOptString(body, "handle"),
-        ...parseSyncOpts(body),
+      jsonValidator<SyncProfileRequest>((b) => ({
+        handle: asOptString(b, "handle"),
+        ...parseSyncOpts(b),
       })),
       async (c) => {
         try {
@@ -221,9 +187,11 @@ function createManualSyncRoutes(ctx: ServerContext) {
     )
     .post(
       "/sync/moving-trains",
-      jsonValidator<SyncMovingTrainsRequest>((body) => ({
-        query: asRequiredString(body, "query"),
-        ...parseSyncOpts(body),
+      jsonValidator<SyncMovingTrainsRequest>((b) => ({
+        query: asRequiredString(b, "query"),
+        mode: parseEnum(asOptString(b, "mode"), NICHE_SEARCH_MODES, "search mode"),
+        minFaves: asOptNumber(b, "minFaves"),
+        ...parseSyncOpts(b),
       })),
       async (c) => {
         try {
@@ -236,9 +204,9 @@ function createManualSyncRoutes(ctx: ServerContext) {
     )
     .post(
       "/sync/replies",
-      jsonValidator<SyncRepliesRequest>((body) => ({
-        conversationId: asRequiredString(body, "conversationId"),
-        ...parseSyncOpts(body),
+      jsonValidator<SyncRepliesRequest>((b) => ({
+        conversationId: asRequiredString(b, "conversationId"),
+        ...parseSyncOpts(b),
       })),
       async (c) => {
         try {

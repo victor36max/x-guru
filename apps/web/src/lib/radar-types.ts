@@ -2,6 +2,7 @@ import type {
   AiSlopDetectionResult,
   CriticTriageBucket,
   MovingTrainQuoteValidation,
+  MutualCircleEvaluation,
   PostKind,
   ReplyCapEvaluation,
   ReplyCapStatus,
@@ -57,6 +58,7 @@ export interface RadarCrmResponseDto {
   readonly regulars: readonly AudienceCrmContactDto[];
   readonly dailyTargets: readonly AudienceCrmContactDto[];
   readonly allContacts?: readonly AudienceCrmContactDto[];
+  readonly mutualCircle?: MutualCircleEvaluation;
 }
 
 export interface RadarTriageResponseDto {
@@ -108,6 +110,8 @@ export interface QuoteCoachPayload {
   readonly topic?: string;
   readonly topicHasPulse?: boolean;
   readonly canStayForFirst20Replies?: boolean;
+  readonly sourceQuotesCount?: number;
+  readonly sourceViews?: number;
 }
 
 export interface QuoteCoachResponseDto {

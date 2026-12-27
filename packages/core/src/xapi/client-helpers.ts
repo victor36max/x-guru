@@ -1,12 +1,28 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { normalizeHandle } from "../db/repositories/utils.js";
 import type { XApiResponseCache } from "./cache.js";
+import {
+  type BuildNicheSearchQueryOptions,
+  type BuiltNicheSearchQuery,
+  type NicheSearchMode,
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  buildMovingTrainsPlanEndpoint,
+  buildNicheSearchQuery,
+} from "./search-query.js";
 import type {
   XApiOperationKind,
   XApiPlannedEndpoint,
   XApiPostSnapshot,
   XApiProfileSnapshot,
 } from "./types.js";
+
+export {
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  buildNicheSearchQuery,
+  type BuildNicheSearchQueryOptions,
+  type BuiltNicheSearchQuery,
+  type NicheSearchMode,
+};
 
 const CONFIRMATION_SALT = "xguru-hitl-publish-v1";
 
@@ -15,6 +31,8 @@ export interface EstimateOperationInput {
   readonly handle?: string;
   readonly userId?: string;
   readonly query?: string;
+  readonly mode?: NicheSearchMode;
+  readonly minFaves?: number;
   readonly conversationId?: string;
   readonly maxResults?: number;
   readonly hasReply?: boolean;
@@ -237,32 +255,18 @@ function planSingleGetEndpoint(
   }
   if (input.operation === "get_user_posts") {
     const max = clampMaxResults(input.maxResults, 5, 100, 20);
-    const encodedUserId = encodeURIComponent((input.userId ?? "unknown").trim());
-    return makeGetPlan(
-      `/users/${encodedUserId}/tweets?max_results=${String(max)}`,
-      cache,
-      nowIso,
-      skipCache,
-    );
+    const id = encodeURIComponent((input.userId ?? "unknown").trim());
+    return makeGetPlan(`/users/${id}/tweets?max_results=${String(max)}`, cache, nowIso, skipCache);
   }
   if (input.operation === "search_moving_trains") {
     const max = clampMaxResults(input.maxResults, 10, 100, 20);
-    const q = encodeURIComponent((input.query ?? "").trim());
-    return makeGetPlan(
-      `/tweets/search/recent?query=${q}&max_results=${String(max)}`,
-      cache,
-      nowIso,
-      skipCache,
-    );
+    const ep = buildMovingTrainsPlanEndpoint(input.query ?? "", max, input);
+    return makeGetPlan(ep, cache, nowIso, skipCache);
   }
   const max = clampMaxResults(input.maxResults, 10, 100, 25);
   const cid = encodeURIComponent((input.conversationId ?? "").trim());
-  return makeGetPlan(
-    `/tweets/search/recent?conversation_id=${cid}&max_results=${String(max)}`,
-    cache,
-    nowIso,
-    skipCache,
-  );
+  const ep = `/tweets/search/recent?conversation_id=${cid}&max_results=${String(max)}`;
+  return makeGetPlan(ep, cache, nowIso, skipCache);
 }
 
 export function buildPlannedEndpoints(

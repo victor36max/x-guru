@@ -79,6 +79,21 @@ export function computeRollingMedianViews(published: readonly PostRow[]): number
   return calculateMedian(published.slice(0, 30).map((post) => post.views));
 }
 
+export function resolvePinnedPostText(db: XguruDatabaseHandle): string | null {
+  const pinnedId = db.repos.profile.getOrCreateProfile().pinnedPostId?.trim() ?? "";
+  if (pinnedId.length > 0) {
+    const matched = db.repos.posts
+      .listPosts()
+      .find((p) => p.xPostId === pinnedId || p.id === pinnedId);
+    if (matched !== undefined && matched.body.trim().length > 0) return matched.body;
+  }
+  const intro = db.repos.vault.getPinnedIntro();
+  if (intro === undefined) return null;
+  return [intro.line1Number, intro.line2Role, intro.line3Splinter, intro.line4Who]
+    .filter((line) => line.trim().length > 0)
+    .join("\n");
+}
+
 export function evaluatePostV2Breakout(
   post: PostRow,
   rollingMedianViews: number,

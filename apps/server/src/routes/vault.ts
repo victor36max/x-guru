@@ -1,4 +1,4 @@
-import { evaluateProfileMatch, validateFourLineIntro } from "@x-guru/core";
+import { validateFourLineIntro } from "@x-guru/core";
 import { LIFE_INTERVIEW_STARTER_QUESTIONS, LIFE_INTERVIEW_VERBATIM_PROMPT } from "@x-guru/core/ai";
 import type {
   CreateInterviewSessionInput,
@@ -21,6 +21,9 @@ import {
   parseRequiredEnum,
   queryValidator,
 } from "../http-utils.js";
+import { type ProfileAuditRequest, createProfileAuditRoutes } from "./vault-profile-audit.js";
+
+export type { ProfileAuditRequest };
 
 const INTERVIEW_ROLES = ["interviewer", "creator"] as const;
 
@@ -29,14 +32,6 @@ export interface AppendInterviewTurnRequest {
   readonly rawText: string;
   readonly sharpenedEnglish?: string;
   readonly languageHint?: string;
-}
-
-export interface ProfileAuditRequest {
-  readonly faceBiggerThanBackground?: boolean;
-  readonly readerBenefitBio?: boolean;
-  readonly pinnedFourLines?: boolean;
-  readonly topFivePostsMatch?: boolean;
-  readonly bioText?: string;
 }
 
 function parseCreateInterview(body: Record<string, unknown>): CreateInterviewSessionInput {
@@ -96,16 +91,6 @@ function parseIntroMetrics(body: Record<string, unknown>): UpdateIntroMetricsInp
     replies: asOptNumber(body, "replies"),
     bookmarks: asOptNumber(body, "bookmarks"),
     followsGained: asOptNumber(body, "followsGained"),
-  };
-}
-
-function parseProfileAudit(body: Record<string, unknown>): ProfileAuditRequest {
-  return {
-    faceBiggerThanBackground: asOptBoolean(body, "faceBiggerThanBackground"),
-    readerBenefitBio: asOptBoolean(body, "readerBenefitBio"),
-    pinnedFourLines: asOptBoolean(body, "pinnedFourLines"),
-    topFivePostsMatch: asOptBoolean(body, "topFivePostsMatch"),
-    bioText: asOptString(body, "bioText"),
   };
 }
 
@@ -256,30 +241,6 @@ function createIntroRoutes(ctx: ServerContext) {
         }
       },
     );
-}
-
-function createProfileAuditRoutes(ctx: ServerContext) {
-  return new Hono().post(
-    "/profile-audit",
-    jsonValidator<ProfileAuditRequest>(parseProfileAudit),
-    (c) => {
-      const input = c.req.valid("json");
-      const profile = ctx.getDb().repos.profile.getOrCreateProfile();
-      const pinned = ctx.getDb().repos.vault.getPinnedIntro();
-      const bioText = input.bioText ?? profile.bio;
-      return c.json(
-        evaluateProfileMatch({
-          faceBiggerThanBackground: input.faceBiggerThanBackground ?? profile.avatarPath !== null,
-          readerBenefitBio: input.readerBenefitBio ?? bioText.trim().length > 0,
-          pinnedFourLines:
-            input.pinnedFourLines ?? (pinned !== undefined || profile.pinnedPostId !== null),
-          topFivePostsMatch: input.topFivePostsMatch ?? true,
-          bioText,
-        }),
-        200,
-      );
-    },
-  );
 }
 
 export function createVaultRoutes(ctx: ServerContext) {

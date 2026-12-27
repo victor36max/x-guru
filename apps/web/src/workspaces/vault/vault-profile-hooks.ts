@@ -133,6 +133,50 @@ function useProfileScanActions(
   };
 }
 
+function resolvePinnedPostText(
+  profile: AccountProfileDto,
+  pinnedIntro: IntroVersionDto | null,
+  recentPosts: readonly VaultLabPostDto[],
+): string | null {
+  if (pinnedIntro !== null) {
+    return [
+      pinnedIntro.line1Number,
+      pinnedIntro.line2Role,
+      pinnedIntro.line3Splinter,
+      pinnedIntro.line4Who,
+    ].join("\n");
+  }
+  if (profile.pinnedPostId !== null) {
+    return recentPosts.find((p) => p.id === profile.pinnedPostId)?.body ?? null;
+  }
+  return null;
+}
+
+function useProfileAuditInput(
+  profile: AccountProfileDto,
+  pinnedIntro: IntroVersionDto | null,
+  recentPosts: readonly VaultLabPostDto[],
+  flags: ReturnType<typeof useProfileCheckFlags>,
+  bio: string,
+) {
+  const pinnedPostText = useMemo(
+    () => resolvePinnedPostText(profile, pinnedIntro, recentPosts) ?? undefined,
+    [pinnedIntro, profile, recentPosts],
+  );
+  return useMemo(
+    () => ({
+      faceBiggerThanBackground: flags.faceBigger,
+      readerBenefitBio: flags.readerBenefit,
+      pinnedFourLines: flags.pinnedFourLines,
+      topFivePostsMatch: flags.topFiveMatch,
+      bioText: bio,
+      pinnedPostText,
+      followingCount: profile.followingCount,
+    }),
+    [bio, flags, pinnedPostText, profile.followingCount],
+  );
+}
+
 export function useVaultProfileState(
   profile: AccountProfileDto,
   pinnedIntro: IntroVersionDto | null,
@@ -146,16 +190,7 @@ export function useVaultProfileState(
   }, []);
   const flags = useProfileCheckFlags(profile, pinnedIntro, recentPosts.length, clearServer);
   const media = useProfileBioAndAvatar(profile, flags.setFaceBigger);
-  const auditInput = useMemo(
-    () => ({
-      faceBiggerThanBackground: flags.faceBigger,
-      readerBenefitBio: flags.readerBenefit,
-      pinnedFourLines: flags.pinnedFourLines,
-      topFivePostsMatch: flags.topFiveMatch,
-      bioText: media.bio,
-    }),
-    [flags.faceBigger, flags.pinnedFourLines, flags.readerBenefit, flags.topFiveMatch, media.bio],
-  );
+  const auditInput = useProfileAuditInput(profile, pinnedIntro, recentPosts, flags, media.bio);
   const onScanned = useCallback((res: ProfileAuditResponseDto) => {
     setServerResult(res);
     setErrorMessage(null);
@@ -167,8 +202,8 @@ export function useVaultProfileState(
   }, []);
   const actions = useProfileScanActions(auditInput, media, onScanned, onSaved, setErrorMessage);
   const onBioChange = useCallback(
-    (value: string) => {
-      media.setBio(value);
+    (v: string) => {
+      media.setBio(v);
       clearServer();
     },
     [clearServer, media],

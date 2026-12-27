@@ -2,6 +2,10 @@ export const STALL_WAIT_DAYS = 7;
 export const STALL_REQUIRED_NEW_TOPIC_TESTS = 3;
 export const FOLLOWS_PER_1M_DECAY_THRESHOLD = 0.3;
 export const FOLLOWS_PER_1M_DECAY_WINDOW_DAYS = 14;
+export const ENGAGEMENT_POD_RULE =
+  'X\'s algorithm gives likes from opening a post via a direct link (group chats / engagement pods) "no ranking impact" — only likes from inside the Home feed count.';
+export const ENGAGEMENT_POD_RECOMMENDATION =
+  "Stop dropping live post links into engagement pods or group chats. Use peer chats only to pre-test 3 hooks before posting.";
 
 export interface StallTopicTest {
   readonly topic: string;
@@ -19,6 +23,8 @@ export interface StallDiagnosisInput {
   readonly currentTwoWeekFollows: number;
   readonly newTopicTests: readonly StallTopicTest[];
   readonly viewsStalled?: boolean;
+  readonly directLinkLikesSuspected?: boolean;
+  readonly earlyLikesFollowedByFlatline?: boolean;
 }
 
 export type StallDiagnosisState =
@@ -40,6 +46,7 @@ export interface StallDiagnosisResult {
   readonly remainingTopicTests: number;
   readonly canChangeShape: boolean;
   readonly nextAction: string;
+  readonly engagementPodWarning: string | null;
 }
 
 interface StallTransition {
@@ -118,32 +125,35 @@ function resolveStallTransition(params: StallTransitionParams): StallTransition 
   );
 }
 
+function computeFollowsPer1M(impressions: number, follows: number): number {
+  return impressions > 0 ? (follows / impressions) * 1_000_000 : 0;
+}
+
+function countConsecutiveFailedTopics(tests: readonly StallTopicTest[]): number {
+  let failed = 0;
+  for (const test of tests) {
+    failed = test.succeeded ? 0 : failed + 1;
+  }
+  return failed;
+}
+
 export function evaluateStallDiagnosis(input: StallDiagnosisInput): StallDiagnosisResult {
-  const previousFollowsPer1M =
-    input.previousTwoWeekImpressions > 0
-      ? (input.previousTwoWeekFollows / input.previousTwoWeekImpressions) * 1_000_000
-      : 0;
-  const currentFollowsPer1M =
-    input.currentTwoWeekImpressions > 0
-      ? (input.currentTwoWeekFollows / input.currentTwoWeekImpressions) * 1_000_000
-      : 0;
+  const previousFollowsPer1M = computeFollowsPer1M(
+    input.previousTwoWeekImpressions,
+    input.previousTwoWeekFollows,
+  );
+  const currentFollowsPer1M = computeFollowsPer1M(
+    input.currentTwoWeekImpressions,
+    input.currentTwoWeekFollows,
+  );
   const followsPer1MDecayRate =
     previousFollowsPer1M > 0
       ? (previousFollowsPer1M - currentFollowsPer1M) / previousFollowsPer1M
       : 0;
   const isFollowsPer1MDecaying =
     previousFollowsPer1M > 0 && followsPer1MDecayRate > FOLLOWS_PER_1M_DECAY_THRESHOLD;
-
-  let failedTopicTestsCount = 0;
-  for (const test of input.newTopicTests) {
-    if (test.succeeded) {
-      failedTopicTestsCount = 0;
-    } else {
-      failedTopicTestsCount += 1;
-    }
-  }
+  const failedTopicTestsCount = countConsecutiveFailedTopics(input.newTopicTests);
   const latestTopicSucceeded = input.newTopicTests.at(-1)?.succeeded === true;
-
   const transition = resolveStallTransition({
     lockedShape: input.lockedShape,
     hasStallSignal: isFollowsPer1MDecaying || input.viewsStalled === true,
@@ -152,6 +162,10 @@ export function evaluateStallDiagnosis(input: StallDiagnosisInput): StallDiagnos
     consecutiveFailures: failedTopicTestsCount,
     totalTopicTests: input.newTopicTests.length,
   });
+  const engagementPodWarning =
+    input.directLinkLikesSuspected === true || input.earlyLikesFollowedByFlatline === true
+      ? `${ENGAGEMENT_POD_RULE} ${ENGAGEMENT_POD_RECOMMENDATION}`
+      : null;
 
   return {
     ...transition,
@@ -161,5 +175,6 @@ export function evaluateStallDiagnosis(input: StallDiagnosisInput): StallDiagnos
     followsPer1MDecayRate,
     isFollowsPer1MDecaying,
     failedTopicTestsCount,
+    engagementPodWarning,
   };
 }

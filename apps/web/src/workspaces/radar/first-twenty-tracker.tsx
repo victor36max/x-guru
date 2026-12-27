@@ -14,6 +14,7 @@ import {
   buildClientReplyIntentUrl,
   copyWithCallback,
   logHumanReply,
+  promoteReplyToStudio,
   queryKeys,
 } from "../../lib";
 import { FirstTwentyHeader, FirstTwentyInputs } from "./first-twenty-header";
@@ -115,7 +116,15 @@ function useFirstTwentyHandlers(
       setSavedMessage(copied ? "Copied human reply to clipboard." : "Copy reply manually.");
     });
   }, [replyBody, setErrorMessage, setSavedMessage]);
-  return { onInsertQuestion, onMutualChange, onFrictionChange, onCopyReply };
+  const onPromoteToPost = useCallback(() => {
+    const body = replyBody.trim();
+    if (body.length === 0) {
+      setErrorMessage("Write your reply first before turning it into a post.");
+      return;
+    }
+    promoteReplyToStudio(body, "Promoted from First-20 Reply");
+  }, [replyBody, setErrorMessage]);
+  return { onInsertQuestion, onMutualChange, onFrictionChange, onCopyReply, onPromoteToPost };
 }
 
 function useFirstTwentyController(capStatus: ReplyCapStatus) {
@@ -170,16 +179,26 @@ function FirstTwentyActions({
   isPending,
   replyBody,
   onCopyReply,
+  onPromoteToPost,
 }: {
   readonly isPending: boolean;
   readonly replyBody: string;
   readonly onCopyReply: () => void;
+  readonly onPromoteToPost: () => void;
 }) {
   const replyIntentUrl = useMemo(() => buildClientReplyIntentUrl(replyBody), [replyBody]);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button className={BTN_PRIMARY} disabled={isPending} type="submit">
         {isPending ? "Logging…" : "Log Human Reply (+1/20)"}
+      </Button>
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="first-20-turn-into-post-btn"
+        disabled={replyBody.trim().length === 0}
+        onClick={onPromoteToPost}
+      >
+        Turn Into Post
       </Button>
       <Button className={BTN_PORCELAIN_SECONDARY} onClick={onCopyReply}>
         Copy Reply
@@ -227,6 +246,7 @@ export function FirstTwentyTracker(p: FirstTwentyTrackerProps) {
         <FirstTwentyActions
           isPending={s.isPending}
           onCopyReply={s.onCopyReply}
+          onPromoteToPost={s.onPromoteToPost}
           replyBody={s.state.replyBody}
         />
         <FormStatusLine

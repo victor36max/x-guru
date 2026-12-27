@@ -1,0 +1,317 @@
+# X-Guru Continuous Delivery (GitHub Release CD)
+#
+# Automatically validates all 6 quality gates, builds the Electron 45 macOS app
+# (.dmg + .zip) and portable Web/Server, CLI, MCP, and 10-Robot Skills tarballs
+# with SHA256SUMS.txt, and attaches them to the GitHub Release (or uploads them
+# as workflow artifacts on manual `workflow_dispatch` dry runs).
+
+name: Release CD
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Upload release assets as workflow artifacts without attaching to a GitHub Release"
+        type: boolean
+        required: false
+        default: true
+      version:
+        description: "Optional semver override for manual runs (e.g. 0.1.0); defaults to package.json version"
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: release-cd-${{ github.event_name }}-${{ github.event.release.tag_name || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    name: Release Quality Gate (6-Gate Harness)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.resolve_meta.outputs.version }}
+      tag_name: ${{ steps.resolve_meta.outputs.tag_name }}
+      is_dry_run: ${{ steps.resolve_meta.outputs.is_dry_run }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Resolve release version and mode
+        id: resolve_meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const eventName = process.env.EVENT_NAME || "";
+            const releaseTag = (process.env.RELEASE_TAG || "").trim();
+            const inputVersion = (process.env.INPUT_VERSION || "").trim();
+            const inputDryRun = (process.env.INPUT_DRY_RUN || "true").trim() !== "false";
+
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const fallback = typeof pkg.version === "string" ? pkg.version : "0.0.1";
+            const rawVersion = eventName === "release" ? releaseTag : (inputVersion || fallback);
+            const normalized = rawVersion.replace(/^[vV]/u, "");
+
+            if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(normalized)) {
+              throw new Error(`Invalid release version "${rawVersion}". Expected semver like "0.1.0" or "v0.1.0-rc.1".`);
+            }
+
+            const isDryRun = eventName === "workflow_dispatch" ? inputDryRun : false;
+            const tagName = eventName === "release" ? releaseTag : `v${normalized}`;
+            const outPath = process.env.GITHUB_OUTPUT;
+            if (!outPath) {
+              throw new Error("GITHUB_OUTPUT is not set.");
+            }
+            fs.appendFileSync(outPath, `version=${normalized}\n`);
+            fs.appendFileSync(outPath, `tag_name=${tagName}\n`);
+            fs.appendFileSync(outPath, `is_dry_run=${String(isDryRun)}\n`);
+          '
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Gate 1 — Format check (oxfmt)
+        run: bun run format:check
+
+      - name: Gate 2 — Strict type-aware lint (oxlint --deny-warnings)
+        run: bun run lint
+
+      - name: Gate 3 — Typecheck (workspace + root)
+        run: bun run typecheck
+
+      - name: Gate 4 — Per-package Vitest (>80% coverage)
+        run: bun run test:coverage
+
+      - name: Gate 5 — Workspace build
+        run: bun run build
+
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+
+      - name: Gate 6 — Ephemeral-port Playwright E2E
+        run: bun run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  package-bundles:
+    name: Package Web/Server, CLI, MCP & Skills Tarballs
+    needs:
+      - quality-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: bun run build
+
+      - name: Package versioned release tarballs + SHA256SUMS.txt
+        env:
+          XGURU_RELEASE_VERSION: ${{ needs.quality-gates.outputs.version }}
+        run: bun run release:bundles -- --version "$XGURU_RELEASE_VERSION"
+
+      - name: Smoke-verify extracted tarballs and checksums
+        run: bun run release:verify
+
+      - name: Upload bundle artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundles
+          path: |
+            out/release/bundles/*.tar.gz
+            out/release/bundles/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  package-macos:
+    name: Build Electron 45 macOS App (arm64 .dmg + .zip)
+    needs:
+      - quality-gates
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: bun run build
+
+      - name: Run native macOS Electron smoke test
+        run: bun run --filter @x-guru/desktop smoke
+
+      - name: Package macOS Electron .dmg, .zip, and SHA256SUMS.txt
+        env:
+          XGURU_RELEASE_VERSION: ${{ needs.quality-gates.outputs.version }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bun run release:desktop -- --version "$XGURU_RELEASE_VERSION"
+
+      - name: Smoke-verify packaged X-Guru.app binary
+        run: |
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          REPORT_PATH="$TEMP_DIR/packaged-smoke.json"
+          XGURU_DATA_DIR="$TEMP_DIR" \
+          XGURU_DESKTOP_SMOKE=1 \
+          XGURU_DESKTOP_SMOKE_REPORT="$REPORT_PATH" \
+            ./apps/desktop/out/release/mac-arm64/X-Guru.app/Contents/MacOS/X-Guru
+          cat "$REPORT_PATH"
+          node -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            if (!report || report.ok !== true) {
+              process.exit(1);
+            }
+          ' "$REPORT_PATH"
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            apps/desktop/out/release/*.dmg
+            apps/desktop/out/release/*.zip
+            apps/desktop/out/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Assemble SHA256SUMS & Publish Release Assets
+    needs:
+      - quality-gates
+      - package-bundles
+      - package-macos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download bundle artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-bundles
+          path: release-staging/bundles
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-macos
+          path: release-staging/macos
+
+      - name: Verify per-job checksums and generate unified SHA256SUMS.txt
+        env:
+          RELEASE_VERSION: ${{ needs.quality-gates.outputs.version }}
+          IS_DRY_RUN: ${{ needs.quality-gates.outputs.is_dry_run }}
+          RELEASE_TAG: ${{ needs.quality-gates.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          (cd release-staging/bundles && sha256sum -c SHA256SUMS.txt)
+          (cd release-staging/macos && sha256sum -c SHA256SUMS.txt)
+
+          mkdir -p release-assets
+          cp release-staging/bundles/*.tar.gz release-assets/
+          cp release-staging/macos/*.dmg release-assets/
+          cp release-staging/macos/*.zip release-assets/
+
+          (
+            cd release-assets
+            LC_ALL=C sha256sum -- *.dmg *.zip *.tar.gz | LC_ALL=C sort -k2,2 > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+          {
+            echo "## X-Guru Release Artifacts (${RELEASE_VERSION})"
+            echo ""
+            echo "- **Tag:** \`${RELEASE_TAG}\`"
+            echo "- **Dry Run:** \`${IS_DRY_RUN}\`"
+            echo ""
+            echo "| Artifact | Size | SHA-256 |"
+            echo "|---|---|---|"
+            while read -r hash filename; do
+              size="$(du -h "release-assets/${filename}" | cut -f1)"
+              echo "| \`${filename}\` | ${size} | \`${hash}\` |"
+            done < release-assets/SHA256SUMS.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload combined dry-run workflow artifact
+        if: needs.quality-gates.outputs.is_dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: x-guru-release-dry-run-${{ needs.quality-gates.outputs.version }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Attach assets to GitHub Release
+        if: needs.quality-gates.outputs.is_dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.quality-gates.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          gh release view "$RELEASE_TAG" >/dev/null
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber

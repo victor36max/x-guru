@@ -1,7 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import {
+  applyEnvOverrides,
+  formatSha256Sums,
+  normalizeReleaseVersion,
+  readCliFlagValue,
+  readJsonObject,
+  readStringDependencies,
+  resolveMacSigningPlan,
+  sha256File,
+  writeJson,
+} from "../../../scripts/release-utils.mjs";
 
 const require = createRequire(import.meta.url);
 const desktopDir = resolve(import.meta.dirname, "..");
@@ -9,6 +20,7 @@ const repoRoot = resolve(desktopDir, "../..");
 const outDir = join(desktopDir, "out");
 const stageDir = join(outDir, "stage");
 const resourcesDir = join(outDir, "resources");
+const releaseDir = join(outDir, "release");
 
 /**
  * @param {string} pkgName
@@ -25,24 +37,13 @@ function resolvePackageRoot(pkgName, searchPaths) {
  * @returns {{ readonly version: string; readonly betterSqliteVersion: string }}
  */
 function readDesktopManifest(filePath) {
-  /** @type {unknown} */
-  const parsed = JSON.parse(readFileSync(filePath, "utf8"));
-  if (typeof parsed !== "object" || parsed === null) {
-    throw new Error(`Invalid package.json at ${filePath}`);
-  }
-  const version =
-    "version" in parsed && typeof parsed.version === "string" ? parsed.version : "0.0.1";
-  const deps =
-    "dependencies" in parsed &&
-    typeof parsed.dependencies === "object" &&
-    parsed.dependencies !== null
-      ? parsed.dependencies
-      : null;
-  const betterSqliteVersion =
-    deps !== null && "better-sqlite3" in deps && typeof deps["better-sqlite3"] === "string"
-      ? deps["better-sqlite3"]
-      : "^13.2.0";
-  return { version, betterSqliteVersion };
+  const parsed = readJsonObject(filePath);
+  const version = typeof parsed["version"] === "string" ? parsed["version"] : "0.0.1";
+  const deps = readStringDependencies(parsed);
+  return {
+    version,
+    betterSqliteVersion: deps["better-sqlite3"] ?? "^13.2.0",
+  };
 }
 
 function stageNativeDeps() {
@@ -74,7 +75,10 @@ function stageNativeDeps() {
   }
 }
 
-function stageDesktopBundle() {
+/**
+ * @param {string} releaseVersion
+ */
+function stageDesktopBundle(releaseVersion) {
   const webDistSrc = join(repoRoot, "apps", "web", "dist");
   const migrationsSrc = join(repoRoot, "packages", "core", "src", "db", "migrations");
   const desktopDistSrc = join(desktopDir, "dist");
@@ -89,6 +93,7 @@ function stageDesktopBundle() {
 
   rmSync(stageDir, { recursive: true, force: true });
   rmSync(resourcesDir, { recursive: true, force: true });
+  rmSync(releaseDir, { recursive: true, force: true });
   mkdirSync(join(stageDir, "dist"), { recursive: true });
   mkdirSync(join(stageDir, "node_modules"), { recursive: true });
   mkdirSync(resourcesDir, { recursive: true });
@@ -100,34 +105,119 @@ function stageDesktopBundle() {
   cpSync(migrationsSrc, join(resourcesDir, "migrations"), { recursive: true, dereference: true });
 
   const manifest = readDesktopManifest(join(desktopDir, "package.json"));
-  const stagePkg = {
+  writeJson(join(stageDir, "package.json"), {
     name: "x-guru",
     productName: "X-Guru",
-    version: manifest.version,
+    version: releaseVersion,
     description: "Local-first, agent-native X writing and audience-growth operating system.",
     author: "X-Guru Contributors",
     type: "module",
     main: "dist/main.js",
     dependencies: { "better-sqlite3": manifest.betterSqliteVersion },
-  };
-  writeFileSync(join(stageDir, "package.json"), `${JSON.stringify(stagePkg, null, 2)}\n`, "utf8");
+  });
+}
+
+/**
+ * @param {string} dir
+ * @returns {string[]}
+ */
+function findNodeBinaries(dir) {
+  if (!existsSync(dir)) {
+    return [];
+  }
+  /** @type {string[]} */
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...findNodeBinaries(fullPath));
+    } else if (entry.isFile() && entry.name.endsWith(".node")) {
+      found.push(fullPath);
+    }
+  }
+  return found;
+}
+
+function verifyPackagedAppContents() {
+  const appResources = join(releaseDir, "mac-arm64", "X-Guru.app", "Contents", "Resources");
+  const webIndex = join(appResources, "web-dist", "index.html");
+  const migrationsJournal = join(appResources, "migrations", "meta", "_journal.json");
+  const unpackedSqlite = join(appResources, "app.asar.unpacked", "node_modules", "better-sqlite3");
+
+  for (const requiredFile of [webIndex, migrationsJournal]) {
+    if (!existsSync(requiredFile)) {
+      throw new Error(`Packaged X-Guru.app is missing required resource: ${requiredFile}`);
+    }
+  }
+
+  const nativeBinaries = findNodeBinaries(unpackedSqlite);
+  if (nativeBinaries.length === 0) {
+    throw new Error(
+      `Packaged X-Guru.app is missing unpacked better-sqlite3 .node prebuilds under ${unpackedSqlite}`,
+    );
+  }
+  console.log(
+    `Verified packaged X-Guru.app resources (${String(nativeBinaries.length)} unpacked better-sqlite3 .node prebuild(s)).`,
+  );
+}
+
+/**
+ * @param {string} releaseVersion
+ */
+function writeDesktopChecksums(releaseVersion) {
+  const expectedFiles = [
+    `X-Guru-${releaseVersion}-arm64.dmg`,
+    `X-Guru-${releaseVersion}-arm64.zip`,
+  ];
+  const entries = expectedFiles.map((filename) => {
+    const fullPath = join(releaseDir, filename);
+    if (!existsSync(fullPath)) {
+      throw new Error(`Expected macOS release artifact not found: ${fullPath}`);
+    }
+    return { filename, sha256: sha256File(fullPath) };
+  });
+  const checksumPath = join(releaseDir, "SHA256SUMS.txt");
+  writeFileSync(checksumPath, formatSha256Sums(entries), "utf8");
+  console.log(`Wrote macOS artifact checksums to ${checksumPath}`);
 }
 
 /**
  * @param {boolean} dirOnly
  */
 function runElectronBuilder(dirOnly) {
+  const signingPlan = resolveMacSigningPlan(process.env);
+  console.log(`macOS packaging mode: ${signingPlan.summary}`);
+
   const builderBin = join(desktopDir, "node_modules", ".bin", "electron-builder");
-  const args = ["--config", join(desktopDir, "electron-builder.yml"), "--mac", "--arm64"];
+  const args = [
+    "--config",
+    join(desktopDir, "electron-builder.yml"),
+    "--mac",
+    "--arm64",
+    ...signingPlan.extraBuilderArgs,
+  ];
   if (dirOnly) {
     args.push("--dir");
   }
+
   execFileSync(builderBin, args, {
     cwd: desktopDir,
     stdio: "inherit",
-    env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" },
+    env: applyEnvOverrides(process.env, signingPlan.envOverrides),
   });
 }
 
-stageDesktopBundle();
-runElectronBuilder(process.argv.includes("--dir"));
+const argv = process.argv.slice(2);
+const dirOnly = argv.includes("--dir");
+const manifest = readDesktopManifest(join(desktopDir, "package.json"));
+const releaseVersion = normalizeReleaseVersion(
+  readCliFlagValue(argv, "--version") ?? process.env["XGURU_RELEASE_VERSION"],
+  manifest.version,
+);
+
+stageDesktopBundle(releaseVersion);
+runElectronBuilder(dirOnly);
+verifyPackagedAppContents();
+if (!dirOnly) {
+  writeDesktopChecksums(releaseVersion);
+}

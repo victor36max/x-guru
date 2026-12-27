@@ -16,9 +16,9 @@ import {
 
 const agent = createAgent();
 
-function createSettingsState(failProfileOnce: boolean, failCacheClear: boolean) {
+function createSettingsState(failOnce: boolean, failCacheClear: boolean) {
   return {
-    failOnce: failProfileOnce,
+    failOnce,
     failCacheClear,
     profileResp: makeProfileResponse(),
     xapiStatus: makeXApiStatus(),
@@ -85,6 +85,20 @@ function handleSettingsMutation(
   return null;
 }
 
+function handleEmptyAiGet(url: string): Response | null {
+  const defaults = { providerId: null, modelId: null, thinkingLevel: "off" };
+  if (url.includes("/api/ai/providers")) {
+    return jsonResponse({ providers: [], defaults });
+  }
+  if (url.includes("/api/ai/models")) {
+    return jsonResponse({ models: [], defaults });
+  }
+  if (url.includes("/api/ai/import-pi/preview")) {
+    return jsonResponse({ available: false, credentials: [], customProviders: [] });
+  }
+  return null;
+}
+
 function setupSettingsFetch(options?: { failProfileOnce?: boolean; failCacheClear?: boolean }) {
   const state = createSettingsState(
     options?.failProfileOnce === true,
@@ -107,7 +121,7 @@ function setupSettingsFetch(options?: { failProfileOnce?: boolean; failCacheClea
     if (url.includes("/api/xapi/status")) {
       return Promise.resolve(jsonResponse(state.xapiStatus));
     }
-    return Promise.resolve(jsonResponse(makeLiveSnapshot()));
+    return Promise.resolve(handleEmptyAiGet(url) ?? jsonResponse(makeLiveSnapshot()));
   });
   return { spy, state };
 }
@@ -169,28 +183,12 @@ async function runXApiTabFlow() {
   expect(await screen.findByText(/credentials saved locally with 0600/iu)).toBeTruthy();
 }
 
-async function runByokAndWindowsFlow() {
-  const { spy: fetchSpy } = setupSettingsFetch();
+async function runAiProvidersAndWindowsFlow() {
+  setupSettingsFetch();
   renderAppAtRoute("/settings");
 
-  fireEvent.click(await screen.findByRole("tab", { name: /BYOK LLM/iu }));
-  fireEvent.click(screen.getByRole("button", { name: /Save BYOK Settings/iu }));
-  expect(await screen.findByText(/BYOK LLM configuration saved/iu)).toBeTruthy();
-
-  const byokStep = await agent.act({
-    steps: [{ ref: "BYOK Provider", action: "setValue", args: ["Grok (xAI)"] }],
-  });
-  expect(byokStep.ok).toBe(true);
-  setFieldValue(await screen.findByLabelText("Model Identifier"), "grok-4");
-  setFieldValue(screen.getByLabelText(/Custom Base URL/iu), "https://api.x.ai/v1");
-  setFieldValue(screen.getByLabelText(/Provider API Key/iu), "xai-test-secret");
-  fireEvent.click(screen.getByRole("button", { name: /Save BYOK Settings/iu }));
-  await waitFor(() => {
-    expect(fetchSpy).toHaveBeenCalledWith(
-      "/api/profile/credentials",
-      expect.objectContaining({ method: "PUT" }),
-    );
-  });
+  fireEvent.click(await screen.findByRole("tab", { name: /AI Providers & Subscriptions/iu }));
+  expect(await screen.findByTestId("settings-ai-providers")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("tab", { name: /2h Availability Windows/iu }));
   fireEvent.click(screen.getByRole("button", { name: /Lunch Block/iu }));
@@ -247,8 +245,8 @@ describe("SettingsWorkspace tabs", () => {
     expect(screen.getByText(/credentials saved locally with 0600/iu)).toBeTruthy();
   });
 
-  it("manages BYOK LLM configuration and 2-Hour Availability Windows", async () => {
-    await runByokAndWindowsFlow();
+  it("renders AI Providers & Subscriptions and manages 2-Hour Availability Windows", async () => {
+    await runAiProvidersAndWindowsFlow();
     expect(screen.getByText(/2-Hour Availability Windows saved/iu)).toBeTruthy();
   });
 

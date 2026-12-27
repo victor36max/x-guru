@@ -6,7 +6,7 @@ import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
 import { fetchProfile, fetchXApiStatus, queryKeys } from "../lib/api-client";
 import type { ProfileResponseDto, XApiStatusDto } from "../lib/api-types";
 import {
-  SettingsByokSection,
+  SettingsAiProvidersSection,
   SettingsProfileSection,
   SettingsWindowsSection,
   SettingsXApiSection,
@@ -20,9 +20,20 @@ interface SettingsTabsProps {
   readonly xapiStatus: XApiStatusDto | undefined;
 }
 
+const SETTINGS_TAB_VALUES = ["account", "xapi", "ai-providers", "windows"] as const;
+
+function resolveInitialSettingsTab(): (typeof SETTINGS_TAB_VALUES)[number] {
+  if (typeof window === "undefined") {
+    return "account";
+  }
+  const param = new URLSearchParams(window.location.search).get("tab");
+  const matched = SETTINGS_TAB_VALUES.find((v) => v === param);
+  return matched ?? "account";
+}
+
 function SettingsTabs({ data, xapiStatus }: SettingsTabsProps) {
   return (
-    <Tabs className="space-y-4" defaultValue="account">
+    <Tabs className="space-y-4" defaultValue={resolveInitialSettingsTab()}>
       <TabsList
         aria-label="Settings sections"
         className="flex flex-wrap gap-1.5 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5"
@@ -33,8 +44,8 @@ function SettingsTabs({ data, xapiStatus }: SettingsTabsProps) {
         <TabsTab className={TAB_CLASS} value="xapi">
           X API &amp; Budget
         </TabsTab>
-        <TabsTab className={TAB_CLASS} value="byok">
-          BYOK LLM
+        <TabsTab className={TAB_CLASS} value="ai-providers">
+          AI Providers &amp; Subscriptions
         </TabsTab>
         <TabsTab className={TAB_CLASS} value="windows">
           2h Availability Windows
@@ -50,8 +61,8 @@ function SettingsTabs({ data, xapiStatus }: SettingsTabsProps) {
           xapiStatus={xapiStatus}
         />
       </TabsPanel>
-      <TabsPanel value="byok">
-        <SettingsByokSection credentials={data.credentials} profile={data.profile} />
+      <TabsPanel value="ai-providers">
+        <SettingsAiProvidersSection />
       </TabsPanel>
       <TabsPanel value="windows">
         <SettingsWindowsSection profile={data.profile} />
@@ -83,8 +94,8 @@ export function SettingsWorkspace() {
           Settings
         </h1>
         <p className="mt-1 text-[14px] text-[#94a3b8]">
-          Configure BYO X API v2 credentials, daily credit budget, optional BYOK LLM, 2-hour reply
-          availability windows, and your offline grounding anchor.
+          Configure BYO X API v2 credentials, daily credit budget, AI providers and OAuth
+          subscriptions, 2-hour reply availability windows, and your offline grounding anchor.
         </p>
       </div>
       {profileQuery.isError ? (

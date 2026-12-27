@@ -28,7 +28,7 @@ import { BTN_SECONDARY, SearchIcon } from "./ui";
 import { PRIMARY_WORKSPACES } from "./workspace-nav-config";
 
 const CALIBRATION_KEYWORDS = ["onboarding", "day-zero", "audit", "setup", "import"];
-const SETTINGS_KEYWORDS = ["preferences", "xapi", "byok", "credentials", "anchor", "windows"];
+const SETTINGS_KEYWORDS = ["preferences", "xapi", "providers", "oauth", "ollama", "models"];
 const TOGGLE_XAPI_KEYWORDS = ["xapi", "sync", "local", "offline", "credits"];
 const ITEM_CLASS =
   "flex cursor-pointer items-center justify-between gap-3 rounded-[4px] px-2.5 py-2 text-[13px] text-[#f8fafc] outline-none data-highlighted:bg-[#1e5bff] data-highlighted:text-white";
@@ -84,7 +84,7 @@ function SetupCommandGroup({
         <CommandItem className={ITEM_CLASS} keywords={SETTINGS_KEYWORDS} value="route:/settings">
           <span className="font-semibold">Settings</span>
           <span className="text-[12px] text-[#94a3b8] in-data-highlighted:text-[#dbe4f5]">
-            X API, BYOK, 2h Windows
+            X API, AI Providers, 2h Windows
           </span>
         </CommandItem>
         <CommandItem

@@ -127,20 +127,37 @@ function createSessionCrudRoutes(ctx: ServerContext) {
     });
 }
 
+function precheckTurnRequest(
+  ctx: ServerContext,
+  c: Context,
+  sessionId: string,
+  input: RunAgentTurnInput,
+): Response | null {
+  const agent = ctx.getAgent();
+  try {
+    if (agent.getSession(sessionId) === null) {
+      return c.json({ error: `Agent session "${sessionId}" not found.` }, 404);
+    }
+    if (input.modelOverride !== undefined) {
+      agent.assertModelSelection(input.modelOverride);
+    }
+    return null;
+  } catch (error) {
+    return handleAgentError(c, error);
+  }
+}
+
 function streamAgentTurnResponse(
   ctx: ServerContext,
   c: Context,
   sessionId: string,
   input: RunAgentTurnInput,
 ): Response {
-  const agent = ctx.getAgent();
-  try {
-    if (agent.getSession(sessionId) === null) {
-      return c.json({ error: `Agent session "${sessionId}" not found.` }, 404);
-    }
-  } catch (error) {
-    return handleAgentError(c, error);
+  const precheckError = precheckTurnRequest(ctx, c, sessionId, input);
+  if (precheckError !== null) {
+    return precheckError;
   }
+  const agent = ctx.getAgent();
   return streamSSE(c, async (stream) => {
     let seq = 0;
     const abortController = new AbortController();

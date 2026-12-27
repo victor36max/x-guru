@@ -22,82 +22,60 @@ const stageDir = join(outDir, "stage");
 const resourcesDir = join(outDir, "resources");
 const releaseDir = join(outDir, "release");
 
-/**
- * @param {string} pkgName
- * @param {readonly string[]} searchPaths
- * @returns {string}
- */
+/** @param {string} pkgName @param {readonly string[]} searchPaths @returns {string} */
 function resolvePackageRoot(pkgName, searchPaths) {
-  const pkgJsonPath = require.resolve(`${pkgName}/package.json`, { paths: [...searchPaths] });
-  return dirname(pkgJsonPath);
+  return dirname(require.resolve(`${pkgName}/package.json`, { paths: [...searchPaths] }));
 }
 
-/**
- * @param {string} filePath
- * @returns {{ readonly version: string; readonly betterSqliteVersion: string }}
- */
+/** @param {string} filePath */
 function readDesktopManifest(filePath) {
   const parsed = readJsonObject(filePath);
-  const version = typeof parsed["version"] === "string" ? parsed["version"] : "0.0.1";
   const deps = readStringDependencies(parsed);
   return {
-    version,
+    version: typeof parsed["version"] === "string" ? parsed["version"] : "0.0.1",
     betterSqliteVersion: deps["better-sqlite3"] ?? "^13.2.0",
+    resvgVersion: deps["@resvg/resvg-js"] ?? "^2.6.2",
   };
 }
 
-function stageBetterSqliteDeps() {
-  const betterSqliteRoot = resolvePackageRoot("better-sqlite3", [
-    desktopDir,
-    join(repoRoot, "packages", "core"),
-    repoRoot,
-  ]);
-  cpSync(betterSqliteRoot, join(stageDir, "node_modules", "better-sqlite3"), {
-    recursive: true,
-    dereference: true,
-  });
-
-  // electron-builder's Bun collector validates better-sqlite3's declared `node-addon-api`
-  // production dependency inside `out/stage` before applying the `files` allowlist.
-  try {
-    const nodeAddonApiRoot = resolvePackageRoot("node-addon-api", [
-      betterSqliteRoot,
-      desktopDir,
-      join(repoRoot, "packages", "core"),
-      repoRoot,
-    ]);
-    cpSync(nodeAddonApiRoot, join(stageDir, "node_modules", "node-addon-api"), {
-      recursive: true,
-      dereference: true,
-    });
-  } catch {
-    // Optional header-only package; safe to skip if absent.
-  }
+/** @param {string} pkgName @param {readonly string[]} searchPaths @param {string} dest */
+function copyResolvedPkg(pkgName, searchPaths, dest) {
+  const root = resolvePackageRoot(pkgName, searchPaths);
+  cpSync(root, dest, { recursive: true, dereference: true });
+  return root;
 }
 
-function stageResvgDeps() {
+function stageNativeDeps() {
+  const coreDir = join(repoRoot, "packages", "core");
+  const chartsDir = join(repoRoot, "packages", "charts");
+  const sqliteRoot = copyResolvedPkg(
+    "better-sqlite3",
+    [desktopDir, coreDir, repoRoot],
+    join(stageDir, "node_modules", "better-sqlite3"),
+  );
+  // electron-builder's Bun collector validates better-sqlite3's node-addon-api dep.
   try {
-    const resvgRoot = resolvePackageRoot("@resvg/resvg-js", [
-      desktopDir,
-      join(repoRoot, "packages", "charts"),
-      join(repoRoot, "apps", "server"),
-      repoRoot,
-    ]);
-    cpSync(resvgRoot, join(stageDir, "node_modules", "@resvg", "resvg-js"), {
-      recursive: true,
-      dereference: true,
-    });
+    copyResolvedPkg(
+      "node-addon-api",
+      [sqliteRoot, desktopDir, coreDir, repoRoot],
+      join(stageDir, "node_modules", "node-addon-api"),
+    );
+  } catch {
+    // Optional header-only package.
+  }
+  try {
+    const resvgRoot = copyResolvedPkg(
+      "@resvg/resvg-js",
+      [desktopDir, chartsDir, join(repoRoot, "apps", "server"), repoRoot],
+      join(stageDir, "node_modules", "@resvg", "resvg-js"),
+    );
     const platformPkg = `@resvg/resvg-js-${process.platform}-${process.arch}`;
     try {
-      const resvgPlatformRoot = resolvePackageRoot(platformPkg, [
-        resvgRoot,
-        join(repoRoot, "packages", "charts"),
-        repoRoot,
-      ]);
-      cpSync(resvgPlatformRoot, join(stageDir, "node_modules", ...platformPkg.split("/")), {
-        recursive: true,
-        dereference: true,
-      });
+      copyResolvedPkg(
+        platformPkg,
+        [resvgRoot, chartsDir, repoRoot],
+        join(stageDir, "node_modules", ...platformPkg.split("/")),
+      );
     } catch {
       // Optional platform package if prebuild is co-located.
     }
@@ -106,9 +84,35 @@ function stageResvgDeps() {
   }
 }
 
-function stageNativeDeps() {
-  stageBetterSqliteDeps();
-  stageResvgDeps();
+/**
+ * Copy runtime main/preload entrypoints and all sibling tsup ESM/CJS chunks
+ * into the staged app bundle (excluding library entrypoint `index.js`, sourcemaps, and `.d.ts`).
+ *
+ * @param {string} srcDir
+ * @param {string} destDir
+ */
+function stageDesktopDist(srcDir, destDir) {
+  let copiedCount = 0;
+  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const { name } = entry;
+    if (name === "index.js" || name.endsWith(".map") || name.endsWith(".d.ts")) {
+      continue;
+    }
+    if (!name.endsWith(".js") && !name.endsWith(".cjs")) {
+      continue;
+    }
+    cpSync(join(srcDir, name), join(destDir, name));
+    copiedCount += 1;
+  }
+  for (const requiredEntry of ["main.js", "preload.cjs"]) {
+    if (!existsSync(join(destDir, requiredEntry))) {
+      throw new Error(`Missing required staged desktop entry: ${join(destDir, requiredEntry)}`);
+    }
+  }
+  console.log(`Staged ${String(copiedCount)} desktop runtime bundle file(s) into ${destDir}.`);
 }
 
 /**
@@ -135,8 +139,7 @@ function stageDesktopBundle(releaseVersion) {
   mkdirSync(join(stageDir, "node_modules"), { recursive: true });
   mkdirSync(resourcesDir, { recursive: true });
 
-  cpSync(join(desktopDistSrc, "main.js"), join(stageDir, "dist", "main.js"));
-  cpSync(join(desktopDistSrc, "preload.cjs"), join(stageDir, "dist", "preload.cjs"));
+  stageDesktopDist(desktopDistSrc, join(stageDir, "dist"));
   stageNativeDeps();
   cpSync(webDistSrc, join(resourcesDir, "web-dist"), { recursive: true, dereference: true });
   cpSync(migrationsSrc, join(resourcesDir, "migrations"), { recursive: true, dereference: true });
@@ -151,7 +154,10 @@ function stageDesktopBundle(releaseVersion) {
     author: "X-Guru Contributors",
     type: "module",
     main: "dist/main.js",
-    dependencies: { "better-sqlite3": manifest.betterSqliteVersion },
+    dependencies: {
+      "@resvg/resvg-js": manifest.resvgVersion,
+      "better-sqlite3": manifest.betterSqliteVersion,
+    },
   });
 }
 
@@ -180,12 +186,26 @@ function verifyPackagedAppContents() {
   const appResources = join(releaseDir, "mac-arm64", "X-Guru.app", "Contents", "Resources");
   const webIndex = join(appResources, "web-dist", "index.html");
   const migrationsJournal = join(appResources, "migrations", "meta", "_journal.json");
+  const skillsDir = join(appResources, "skills");
   const unpackedSqlite = join(appResources, "app.asar.unpacked", "node_modules", "better-sqlite3");
+  const unpackedResvg = join(appResources, "app.asar.unpacked", "node_modules", "@resvg");
 
-  for (const requiredFile of [webIndex, migrationsJournal]) {
+  for (const requiredFile of [webIndex, migrationsJournal, skillsDir]) {
     if (!existsSync(requiredFile)) {
       throw new Error(`Packaged X-Guru.app is missing required resource: ${requiredFile}`);
     }
+  }
+
+  const skillDirs = readdirSync(skillsDir, { withFileTypes: true }).filter(
+    (entry) =>
+      entry.isDirectory() &&
+      entry.name.startsWith("xguru-") &&
+      existsSync(join(skillsDir, entry.name, "SKILL.md")),
+  );
+  if (skillDirs.length < 10) {
+    throw new Error(
+      `Packaged X-Guru.app is missing Robot skills under ${skillsDir} (found ${String(skillDirs.length)}, expected at least 10).`,
+    );
   }
 
   const nativeBinaries = findNodeBinaries(unpackedSqlite);
@@ -194,8 +214,14 @@ function verifyPackagedAppContents() {
       `Packaged X-Guru.app is missing unpacked better-sqlite3 .node prebuilds under ${unpackedSqlite}`,
     );
   }
+  const resvgBinaries = findNodeBinaries(unpackedResvg);
+  if (resvgBinaries.length === 0) {
+    throw new Error(
+      `Packaged X-Guru.app is missing unpacked @resvg/resvg-js .node prebuilds under ${unpackedResvg}`,
+    );
+  }
   console.log(
-    `Verified packaged X-Guru.app resources (${String(nativeBinaries.length)} unpacked better-sqlite3 .node prebuild(s)).`,
+    `Verified packaged X-Guru.app resources (${String(skillDirs.length)} Robot skills, ${String(nativeBinaries.length)} better-sqlite3 + ${String(resvgBinaries.length)} @resvg .node prebuild(s)).`,
   );
 }
 

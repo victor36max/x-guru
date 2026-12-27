@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { bool, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
 import { renderChartPng, validateChartSpec } from "@x-guru/charts";
@@ -163,7 +163,9 @@ function executeChartRender(
   if (args.outPath !== undefined && args.outPath.trim().length > 0) {
     writtenPath = resolveConfinedChartOutPath(deps.getDataDir(), args.outPath);
     mkdirSync(dirname(writtenPath), { recursive: true });
-    writeFileSync(writtenPath, rendered.png);
+    const tempPath = `${writtenPath}.${crypto.randomUUID()}.tmp`;
+    writeFileSync(tempPath, rendered.png);
+    renameSync(tempPath, writtenPath);
   }
   const savedAsset =
     args.saveAsset === true || args.postId !== undefined

@@ -21,6 +21,9 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     platform: "node",
+    banner: {
+      js: 'import { createRequire as __xguruCreateRequire } from "node:module"; const require = __xguruCreateRequire(import.meta.url);',
+    },
     noExternal: [
       "@x-guru/core",
       "@x-guru/charts",

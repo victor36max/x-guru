@@ -9,7 +9,7 @@ import {
   saveAgentSession,
 } from "./session-store.js";
 import { CH16_QUICK_ACTIONS, loadRobotSkills, toSkillSummaryDto } from "./skills.js";
-import { toSessionSummary } from "./sse-mapper.js";
+import { resolveExplicitModelSelection, toSessionSummary } from "./sse-mapper.js";
 import { type XguruAgentTool, createAllXguruAgentTools } from "./tools/index.js";
 import {
   type AgentServiceState,
@@ -17,6 +17,7 @@ import {
   executeSessionTurn,
 } from "./turn-runner.js";
 import type {
+  AgentModelSelection,
   AgentServiceOptions,
   AgentSessionRecord,
   AgentSessionSummaryDto,
@@ -43,6 +44,7 @@ export interface AgentSessionService {
     sessionId: string,
     patch: UpdateAgentSessionModelInput,
   ) => Promise<AgentSessionRecord>;
+  readonly assertModelSelection: (selection: AgentModelSelection) => void;
   readonly abortSession: (sessionId: string) => {
     readonly sessionId: string;
     readonly aborted: boolean;
@@ -136,6 +138,9 @@ export function createAgentSessionService(
       return deleted;
     },
     updateSessionModel: (sessionId, patch) => applySessionModelPatch(state, sessionId, patch),
+    assertModelSelection: (selection) => {
+      resolveExplicitModelSelection(ctx, selection, state.hasInjectedStreamFn);
+    },
     abortSession,
     runTurn: (sessionId, input, onEvent, signal) =>
       executeSessionTurn(state, sessionId, input, onEvent, signal),

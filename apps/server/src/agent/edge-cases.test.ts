@@ -56,6 +56,64 @@ async function assertInvalidPayloadResponses(
   expect(badExtra.status).toBe(400);
 }
 
+async function assertInvalidModelResponses(
+  app: ReturnType<typeof createServerRuntime>["app"],
+  sessionId: string,
+) {
+  const [partialProviderPatch, unknownModelPatch, unknownModelTurn] = await Promise.all([
+    app.request(`/api/agent/sessions/${sessionId}/model`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ providerId: "anthropic" }),
+    }),
+    app.request(`/api/agent/sessions/${sessionId}/model`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ providerId: "unknown-provider", modelId: "no-such-model" }),
+    }),
+    app.request(`/api/agent/sessions/${sessionId}/turns`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "hi",
+        modelOverride: { providerId: "unknown-provider", modelId: "no-such-model" },
+      }),
+    }),
+  ]);
+  expect(partialProviderPatch.status).toBe(400);
+  expect(await readJsonRecord(partialProviderPatch)).toMatchObject({ code: "invalid_model_patch" });
+  expect(unknownModelPatch.status).toBe(400);
+  expect(await readJsonRecord(unknownModelPatch)).toMatchObject({ code: "invalid_model" });
+  expect(unknownModelTurn.status).toBe(400);
+  expect(await readJsonRecord(unknownModelTurn)).toMatchObject({ code: "invalid_model" });
+}
+
+async function assertMalformedSessionIdResponses(
+  app: ReturnType<typeof createServerRuntime>["app"],
+) {
+  const malformedCases = [
+    ["/api/agent/sessions/..%2Fbad", "GET", undefined],
+    ["/api/agent/sessions/..%2Fbad", "DELETE", undefined],
+    ["/api/agent/sessions/..%2Fbad/abort", "POST", undefined],
+    ["/api/agent/sessions/..%2Fbad/model", "PATCH", JSON.stringify({ thinkingLevel: "low" })],
+    ["/api/agent/sessions/..%2Fbad/turns", "POST", JSON.stringify({ message: "hi" })],
+  ] as const;
+  const malformedResults = await Promise.all(
+    malformedCases.map(async ([path, method, body]) => {
+      const res = await app.request(path, {
+        method,
+        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        body,
+      });
+      return { status: res.status, json: await readJsonRecord(res) };
+    }),
+  );
+  for (const result of malformedResults) {
+    expect(result.status).toBe(400);
+    expect(result.json).toMatchObject({ code: "invalid_session_id" });
+  }
+}
+
 describe("Agent routes validation & 404 handling", () => {
   it("returns 400 on invalid payloads and 404 on missing sessions", async () => {
     const runtime = createServerRuntime({ dataDir: tempDirs.make(), env: {}, now: FIXED_NOW });
@@ -67,6 +125,8 @@ describe("Agent routes validation & 404 handling", () => {
       });
       const sessionId = getNestedId(await readJsonRecord(createRes), "session");
       await assertInvalidPayloadResponses(runtime.app, sessionId);
+      await assertInvalidModelResponses(runtime.app, sessionId);
+      await assertMalformedSessionIdResponses(runtime.app);
 
       const missingId = "ag_nonexistent_999";
       expect(
@@ -165,6 +225,16 @@ describe("Session store & skills loader edge cases", () => {
     expect(resolveInvokedSkill(skills, undefined, "/hook-lab").cleanedMessage).toContain(
       "xguru-hook-lab",
     );
+    expect(
+      resolveInvokedSkill(skills, undefined, "/life-interviewer ask me", "xguru-hook-lab"),
+    ).toMatchObject({
+      skill: { id: "xguru-life-interviewer" },
+      cleanedMessage: "ask me",
+    });
+    expect(resolveInvokedSkill(skills, undefined, "follow up", "xguru-hook-lab")).toMatchObject({
+      skill: { id: "xguru-hook-lab" },
+      cleanedMessage: "follow up",
+    });
     expect(resolveInvokedSkill(skills, undefined, "/unknown-cmd hello").skill).toBeNull();
   });
 });

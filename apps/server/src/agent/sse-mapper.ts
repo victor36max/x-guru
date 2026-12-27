@@ -1,7 +1,7 @@
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { Api, AssistantMessageEvent, Model } from "@earendil-works/pi-ai";
 import type { ServerContext } from "../context.js";
-import { createAgentProviderNotConfiguredError } from "./errors.js";
+import { createAgentBadRequestError, createAgentProviderNotConfiguredError } from "./errors.js";
 import type {
   AgentModelSelection,
   AgentSessionRecord,
@@ -53,31 +53,41 @@ export function deriveAutoSessionTitle(existingTitle: string, message: string): 
   return singleLine.length > 64 ? `${singleLine.slice(0, 61)}...` : singleLine;
 }
 
+export function resolveExplicitModelSelection(
+  ctx: ServerContext,
+  override: AgentModelSelection,
+  hasInjectedStreamFn: boolean,
+): Model<Api> {
+  const ai = ctx.getAi();
+  const found = ai.models.getModel(ai.resolveProviderId(override.providerId), override.modelId);
+  if (found !== undefined) {
+    return found;
+  }
+  if (hasInjectedStreamFn) {
+    return buildFallbackSyntheticModel(override.providerId, override.modelId);
+  }
+  throw createAgentBadRequestError(
+    `Model "${override.providerId}/${override.modelId}" is not available in configured providers.`,
+    "invalid_model",
+  );
+}
+
 export async function resolveTargetModel(
   ctx: ServerContext,
   override: AgentModelSelection | undefined,
   session: AgentSessionRecord,
   hasInjectedStreamFn: boolean,
 ): Promise<Model<Api>> {
+  if (override !== undefined) {
+    return resolveExplicitModelSelection(ctx, override, hasInjectedStreamFn);
+  }
+
   const ai = ctx.getAi();
   const defaults = ai.getDefaults();
   const lookup = (providerId: string | null, modelId: string | null): Model<Api> | undefined =>
     providerId === null || modelId === null
       ? undefined
       : ai.models.getModel(ai.resolveProviderId(providerId), modelId);
-
-  if (override !== undefined) {
-    const found = lookup(override.providerId, override.modelId);
-    if (found !== undefined) {
-      return found;
-    }
-    if (hasInjectedStreamFn) {
-      return buildFallbackSyntheticModel(override.providerId, override.modelId);
-    }
-    throw new Error(
-      `Model "${override.providerId}/${override.modelId}" is not available in configured providers.`,
-    );
-  }
 
   const resolved =
     lookup(session.providerId, session.modelId) ??

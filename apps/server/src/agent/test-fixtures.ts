@@ -191,6 +191,46 @@ export function createTextAndToolFakeStreamFn(capturedSystemPrompts: string[]): 
   };
 }
 
+export interface CapturedTurnCall {
+  readonly prompt: string;
+  readonly lastUserText: string;
+}
+
+function extractUserMessageText(content: unknown): string {
+  if (typeof content === "string") {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return "";
+  }
+  return content
+    .map((part: unknown) => {
+      if (typeof part !== "object" || part === null) {
+        return "";
+      }
+      const rec = asRecord(part);
+      return rec["type"] === "text" && typeof rec["text"] === "string" ? rec["text"] : "";
+    })
+    .join("");
+}
+
+export function createCaptureTurnStreamFn(captured: CapturedTurnCall[]): StreamFn {
+  return (model, context) => {
+    const firstMsg = context.messages[0];
+    const prompt =
+      firstMsg !== undefined && firstMsg.role === "system" ? getSystemMessageText(firstMsg) : "";
+    const userMsgs = context.messages.filter((m) => m.role === "user");
+    const lastUser = userMsgs.at(-1);
+    const lastUserText = lastUser === undefined ? "" : extractUserMessageText(lastUser.content);
+    captured.push({ prompt, lastUserText });
+    const stream = createAssistantMessageEventStream();
+    queueMicrotask(() => {
+      pushFinalTextTurn(stream, model, "Acknowledged.");
+    });
+    return stream;
+  };
+}
+
 export function createSlowAbortStreamFn(): {
   readonly streamFn: StreamFn;
   readonly streamStarted: Promise<void>;

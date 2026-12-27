@@ -4,6 +4,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { writePrivateFileAtomicSync } from "../ai/atomic-file.js";
 import { isThinkingLevel } from "../ai/settings-store.js";
+import { createAgentBadRequestError } from "./errors.js";
 import type { AgentSessionRecord } from "./types.js";
 
 const SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/u;
@@ -43,7 +44,10 @@ function isPersistedAgentMessage(value: unknown): value is AgentMessage {
 export function assertValidSessionId(sessionId: string): string {
   const trimmed = sessionId.trim();
   if (!SESSION_ID_PATTERN.test(trimmed)) {
-    throw new Error(`Invalid agent session ID "${sessionId}".`);
+    throw createAgentBadRequestError(
+      `Invalid agent session ID "${sessionId}".`,
+      "invalid_session_id",
+    );
   }
   return trimmed;
 }

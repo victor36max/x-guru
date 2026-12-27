@@ -1,6 +1,10 @@
 import { Agent, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { ServerContext } from "../context.js";
-import { createAgentConflictError, createAgentNotFoundError } from "./errors.js";
+import {
+  createAgentBadRequestError,
+  createAgentConflictError,
+  createAgentNotFoundError,
+} from "./errors.js";
 import { evaluateAgentBeforeToolCall } from "./policy.js";
 import { buildStageAwareSystemPrompt } from "./prompt.js";
 import { loadAgentSession, saveAgentSession } from "./session-store.js";
@@ -25,6 +29,25 @@ export interface AgentServiceState {
   readonly getSkills: () => readonly RobotSkillDescriptor[];
 }
 
+function assertCompleteModelPatch(
+  patch: UpdateAgentSessionModelInput,
+  existing: AgentSessionRecord,
+  nextProviderId: string | null,
+  nextModelId: string | null,
+): { readonly providerId: string; readonly modelId: string } {
+  const switchedProviderWithoutModel =
+    patch.providerId !== undefined &&
+    patch.modelId === undefined &&
+    patch.providerId !== existing.providerId;
+  if (nextProviderId === null || nextModelId === null || switchedProviderWithoutModel) {
+    throw createAgentBadRequestError(
+      "Both providerId and modelId are required when changing the model.",
+      "invalid_model_patch",
+    );
+  }
+  return { providerId: nextProviderId, modelId: nextModelId };
+}
+
 export async function applySessionModelPatch(
   state: AgentServiceState,
   sessionId: string,
@@ -39,22 +62,19 @@ export async function applySessionModelPatch(
   const nextThinking: AgentSessionRecord["thinkingLevel"] =
     patch.thinkingLevel ?? existing.thinkingLevel;
 
+  const running = state.activeAgents.get(sessionId);
   if (patch.providerId !== undefined || patch.modelId !== undefined) {
-    if (nextProviderId === null || nextModelId === null) {
-      throw new Error("Both providerId and modelId are required when changing the model.");
-    }
+    const target = assertCompleteModelPatch(patch, existing, nextProviderId, nextModelId);
     const resolvedModel = await resolveTargetModel(
       state.ctx,
-      { providerId: nextProviderId, modelId: nextModelId },
+      target,
       existing,
       state.hasInjectedStreamFn,
     );
-    const running = state.activeAgents.get(sessionId);
     if (running !== undefined) {
       running.state.model = resolvedModel;
     }
   }
-  const running = state.activeAgents.get(sessionId);
   if (running !== undefined && patch.thinkingLevel !== undefined) {
     running.state.thinkingLevel = nextThinking;
   }
@@ -176,8 +196,9 @@ export async function executeSessionTurn(
   const skills = state.getSkills();
   const { skill: invokedSkill, cleanedMessage } = resolveInvokedSkill(
     skills,
-    input.skillId ?? existing.activeSkillId ?? undefined,
+    input.skillId,
     input.message,
+    existing.activeSkillId,
   );
   const model = await resolveTargetModel(
     state.ctx,

@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createServerRuntime } from "../app.js";
 import { evaluateAgentBeforeToolCall } from "./policy.js";
 import {
+  type CapturedTurnCall,
   FIXED_NOW,
+  createCaptureTurnStreamFn,
   createSlowAbortStreamFn,
   createTempDirTracker,
   createTextAndToolFakeStreamFn,
@@ -204,6 +206,66 @@ describe("HITL beforeToolCall policy", () => {
     expect(
       evaluateAgentBeforeToolCall(makeFakeBeforeToolCtx("xguru_status", {}), () => dataDir),
     ).toBeUndefined();
+  });
+});
+
+async function runSkillSwitchTurns(
+  app: ReturnType<typeof createServerRuntime>["app"],
+  sessionId: string,
+) {
+  const postTurn = async (payload: Record<string, unknown>) => {
+    const res = await app.request(`/api/agent/sessions/${sessionId}/turns`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+  };
+  await postTurn({ message: "/hook-lab Attack my first line." });
+  await postTurn({ message: "/life-interviewer Ask me about local-first software." });
+  await postTurn({ message: "Follow-up answer without slash command." });
+  await postTurn({
+    skillId: "xguru-v2-miner",
+    message: "/hook-lab Explicit skillId should override slash.",
+  });
+}
+
+describe("Mid-session slash-command skill switching", () => {
+  it("resolves precedence as explicit skillId > slash command > existing activeSkillId", async () => {
+    const captured: CapturedTurnCall[] = [];
+    const runtime = createServerRuntime({
+      dataDir: tempDirs.make(),
+      env: {},
+      now: FIXED_NOW,
+      agentStreamFn: createCaptureTurnStreamFn(captured),
+    });
+    try {
+      const createRes = await runtime.app.request("/api/agent/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Skill Switch Test" }),
+      });
+      const sessionId = getNestedId(await readJsonRecord(createRes), "session");
+      await runSkillSwitchTurns(runtime.app, sessionId);
+
+      expect(captured).toHaveLength(4);
+      expect(captured[0]).toMatchObject({ lastUserText: "Attack my first line." });
+      expect(captured[0]?.prompt).toContain("xguru-hook-lab (/hook-lab)");
+      expect(captured[1]).toMatchObject({ lastUserText: "Ask me about local-first software." });
+      expect(captured[1]?.prompt).toContain("xguru-life-interviewer (/life-interviewer)");
+      expect(captured[1]?.prompt).not.toContain(
+        "Active Robot Skill Instructions: xguru-hook-lab (/hook-lab)",
+      );
+      expect(captured[2]?.prompt).toContain("xguru-life-interviewer (/life-interviewer)");
+      expect(captured[3]?.prompt).toContain("xguru-v2-miner (/v2-miner)");
+      const sessionRes = await runtime.app.request(`/api/agent/sessions/${sessionId}`);
+      expect(await readJsonRecord(sessionRes)).toMatchObject({
+        session: { activeSkillId: "xguru-v2-miner" },
+      });
+    } finally {
+      runtime.close();
+    }
   });
 });
 

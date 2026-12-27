@@ -1,4 +1,8 @@
-export type AgentServiceErrorKind = "not_found" | "conflict" | "provider_not_configured";
+export type AgentServiceErrorKind =
+  | "bad_request"
+  | "not_found"
+  | "conflict"
+  | "provider_not_configured";
 
 export class AgentServiceError extends Error {
   readonly kind: AgentServiceErrorKind;
@@ -10,6 +14,13 @@ export class AgentServiceError extends Error {
     this.kind = kind;
     this.code = code ?? kind;
   }
+}
+
+export function createAgentBadRequestError(
+  message: string,
+  code = "bad_request",
+): AgentServiceError {
+  return new AgentServiceError("bad_request", message, code);
 }
 
 export function createAgentNotFoundError(sessionId: string): AgentServiceError {

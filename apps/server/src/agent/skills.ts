@@ -178,6 +178,7 @@ export function resolveInvokedSkill(
   skills: readonly RobotSkillDescriptor[],
   explicitSkillId: string | undefined,
   message: string,
+  fallbackSkillId?: string | null,
 ): { readonly skill: RobotSkillDescriptor | null; readonly cleanedMessage: string } {
   const findByIdOrAlias = (rawId: string): RobotSkillDescriptor | null => {
     const normalized = rawId.trim().toLowerCase().replace(/^\/+/u, "");
@@ -207,6 +208,14 @@ export function resolveInvokedSkill(
           rest.length > 0 ? rest : `Run the ${matched.id} workflow for my current X-Guru account.`,
       };
     }
+  }
+
+  if (
+    fallbackSkillId !== undefined &&
+    fallbackSkillId !== null &&
+    fallbackSkillId.trim().length > 0
+  ) {
+    return { skill: findByIdOrAlias(fallbackSkillId), cleanedMessage: message };
   }
 
   return { skill: null, cleanedMessage: message };

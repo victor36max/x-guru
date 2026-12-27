@@ -139,6 +139,7 @@ export interface XApiFailureResult {
     | "missing_credentials"
     | "gate_rejected"
     | "http_error";
+  readonly reason?: string;
   readonly error: string;
   readonly fallback?: XApiOfflineFallback;
   readonly estimate?: XApiCallEstimate;

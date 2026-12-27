@@ -91,26 +91,20 @@ describe("Profile & posts validation branches", () => {
   });
 });
 
-describe("Studio BYOK fallback & lab dual-engine batches", () => {
-  it("handles bad provider, unconfigured BYOK prompt, growth flags, and dual-engine batches", async () => {
+describe("Studio deterministic offline prompts & lab dual-engine batches", () => {
+  it("runs deterministic offline cleaner/prompts, growth flags, and dual-engine batches", async () => {
     const rt = createLazyRuntime();
-    expect(
+    await expect(
       (
         await rt.app.request(
           jsonReq("/api/studio/bilingual/clean", "POST", {
-            rawText: "hi",
-            useByok: true,
-            provider: "bad",
+            rawText: "hi #growth",
           }),
         )
-      ).status,
-    ).toBe(400);
+      ).json(),
+    ).resolves.toMatchObject({ mode: "deterministic_offline" });
     expect(
-      (
-        await rt.app.request(
-          jsonReq("/api/studio/prompts/finding_argument", "POST", { executeWithByok: true }),
-        )
-      ).status,
+      (await rt.app.request(jsonReq("/api/studio/prompts/finding_argument", "POST", {}))).status,
     ).toBe(200);
 
     const healthBody = {
@@ -131,8 +125,8 @@ describe("Studio BYOK fallback & lab dual-engine batches", () => {
   });
 });
 
-describe("Studio tools & profile BYOK baseUrl validation", () => {
-  it("covers hooks/sendability/multiply defaults and valid/invalid profile BYOK config", async () => {
+describe("Studio tools & profile JSON validation", () => {
+  it("covers hooks/sendability/multiply defaults and profile JSON config validation", async () => {
     const rt = createLazyRuntime();
     const okCfg = {
       provider: "openai",
@@ -146,7 +140,7 @@ describe("Studio tools & profile BYOK baseUrl validation", () => {
       (
         await rt.app.request(
           jsonReq("/api/profile", "PATCH", {
-            byokLlmConfigJson: { provider: "unknown", model: "x" },
+            byokLlmConfigJson: { provider: "openai" },
           }),
         )
       ).status,

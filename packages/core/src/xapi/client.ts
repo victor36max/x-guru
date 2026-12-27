@@ -1,4 +1,5 @@
 import type { XguruDatabaseHandle } from "../db/client.js";
+import { type StageTier, deriveStageTier } from "../db/types.js";
 import { createXApiCache } from "./cache.js";
 import {
   type EstimateOperationInput,
@@ -51,6 +52,10 @@ export interface CreateXApiClientOptions extends CredentialsStoreOptions {
 
 export interface XApiClientStatus {
   readonly xApiEnabled: boolean;
+  readonly xApiConfigured: boolean;
+  readonly hasSyncedProfile: boolean;
+  readonly lastXSyncAt: string | null;
+  readonly stageTier: StageTier;
   readonly dailyCreditBudget: number;
   readonly usageToday: {
     readonly ledgerDate: string;
@@ -157,13 +162,19 @@ function fetchPostReplies(
 function buildStatus(rt: HttpRuntime): XApiClientStatus {
   const profile = rt.handle.repos.profile.getOrCreateProfile();
   const usageToday = rt.handle.repos.operations.getDailyXApiUsage(rt.currentIso().slice(0, 10));
+  const credentials = getCredentialsStatus(rt.credOpts);
+  const lastXSyncAt = profile.lastXSyncAt;
   return {
     xApiEnabled: profile.xApiEnabled,
+    xApiConfigured: credentials.hasXApiBearerToken || credentials.hasXApiUserToken,
+    hasSyncedProfile: lastXSyncAt !== null,
+    lastXSyncAt,
+    stageTier: deriveStageTier(profile.followerCount),
     dailyCreditBudget: profile.dailyCreditBudget,
     usageToday,
     remainingBudget: Math.max(0, profile.dailyCreditBudget - usageToday.billedUnits),
     cacheStats: rt.cache.stats(rt.currentIso()),
-    credentials: getCredentialsStatus(rt.credOpts),
+    credentials,
   };
 }
 

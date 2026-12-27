@@ -49,7 +49,7 @@ function usePromptFields(activeFirstLine: string) {
 
 function usePromptBuildMutation(f: ReturnType<typeof usePromptFields>, activeFirstLine: string) {
   return useMutation({
-    mutationFn: (executeWithByok: boolean) =>
+    mutationFn: () =>
       buildContextPrompt(f.selectedKind, {
         popularPostsAndReplies:
           f.selectedKind === "finding_argument" ? splitLines(f.popularPostsText) : undefined,
@@ -62,7 +62,6 @@ function usePromptBuildMutation(f: ReturnType<typeof usePromptFields>, activeFir
               : activeFirstLine.trim()
             : undefined,
         maxPosts: f.selectedKind === "reading_numbers" ? 100 : undefined,
-        executeWithByok,
       }),
     onSuccess: (res) => {
       f.setResult(res);
@@ -119,11 +118,7 @@ function useFourPromptsState(activeFirstLine: string) {
   );
   const handleBuildPrompt = useCallback(() => {
     f.setCopiedNotice(null);
-    mut.mutate(false);
-  }, [f, mut]);
-  const handleRunByok = useCallback(() => {
-    f.setCopiedNotice(null);
-    mut.mutate(true);
+    mut.mutate();
   }, [f, mut]);
   const extras = usePromptCopyAndSync(f, selectedTemplate.verbatimPrompt, activeFirstLine);
   return {
@@ -132,18 +127,11 @@ function useFourPromptsState(activeFirstLine: string) {
     pending: mut.isPending,
     handleSelectKind,
     handleBuildPrompt,
-    handleRunByok,
     ...extras,
   };
 }
 
-function PromptActionButtons({
-  s,
-  hasByokConfigured,
-}: {
-  readonly s: ReturnType<typeof useFourPromptsState>;
-  readonly hasByokConfigured: boolean;
-}) {
+function PromptActionButtons({ s }: { readonly s: ReturnType<typeof useFourPromptsState> }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -152,9 +140,6 @@ function PromptActionButtons({
         </Button>
         <Button className={BTN_PORCELAIN_SECONDARY} onClick={s.handleCopyPrompt}>
           Copy Prompt ($0 Local)
-        </Button>
-        <Button className={BTN_PORCELAIN_SECONDARY} disabled={s.pending} onClick={s.handleRunByok}>
-          {hasByokConfigured ? "Run via BYOK LLM" : "Run via BYOK (Unconfigured)"}
         </Button>
       </div>
       {s.copiedNotice === null ? null : (
@@ -180,11 +165,9 @@ function PromptActionButtons({
 function PromptPorcelainCard({
   s,
   activeFirstLine,
-  hasByokConfigured,
 }: {
   readonly s: ReturnType<typeof useFourPromptsState>;
   readonly activeFirstLine: string;
-  readonly hasByokConfigured: boolean;
 }) {
   return (
     <div className="space-y-3 rounded-[8px] border border-[#24345e] bg-[#f8fafc] p-4 text-[#0f172a]">
@@ -207,7 +190,7 @@ function PromptPorcelainCard({
         setPopularOpinionsText={s.setPopularOpinionsText}
         setPopularPostsText={s.setPopularPostsText}
       />
-      <PromptActionButtons hasByokConfigured={hasByokConfigured} s={s} />
+      <PromptActionButtons s={s} />
     </div>
   );
 }
@@ -220,7 +203,7 @@ function PromptDrawerHeader() {
           Ch 16 · 1-Click 4-Prompt Drawer
         </DrawerTitle>
         <DrawerDescription className="text-[12px] text-[#94a3b8]">
-          Context-injected analysis prompts from local SQLite. Copy for $0 or run via BYOK.
+          Context-injected analysis prompts from local SQLite. Copy for $0.
         </DrawerDescription>
       </div>
       <DrawerClose aria-label="Close 4-Prompt Drawer" className={BTN_SECONDARY}>
@@ -234,14 +217,13 @@ interface StudioFourPromptsDrawerProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly activeFirstLine: string;
-  readonly hasByokConfigured: boolean;
+  readonly hasByokConfigured?: boolean;
 }
 
 export function StudioFourPromptsDrawer({
   open,
   onOpenChange,
   activeFirstLine,
-  hasByokConfigured,
 }: StudioFourPromptsDrawerProps) {
   const s = useFourPromptsState(activeFirstLine);
   return (
@@ -266,11 +248,7 @@ export function StudioFourPromptsDrawer({
             </p>
           </div>
           <PromptPickerGroup onSelectKind={s.handleSelectKind} selectedKind={s.selectedKind} />
-          <PromptPorcelainCard
-            activeFirstLine={activeFirstLine}
-            hasByokConfigured={hasByokConfigured}
-            s={s}
-          />
+          <PromptPorcelainCard activeFirstLine={activeFirstLine} s={s} />
           {s.result === null ? null : <PromptResultCard result={s.result} />}
         </div>
       </DrawerContent>

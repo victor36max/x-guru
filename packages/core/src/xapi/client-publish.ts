@@ -1,7 +1,8 @@
 import type { PostRow, XApiLedgerRow } from "../db/schema.js";
 import type { XApiTrigger } from "../db/types.js";
 import { verifyHumanPublishConfirmationToken } from "./client-helpers.js";
-import { type HttpRuntime, executePostTweet } from "./client-http.js";
+import type { HttpRuntime } from "./client-http.js";
+import { executePostTweet } from "./client-post.js";
 import { buildOfflinePublishPack, buildReplyIntentUrl } from "./intents.js";
 import type {
   OfflinePublishPack,
@@ -142,6 +143,7 @@ function buildMainFailure(
   return {
     ok: false,
     mode: mainRes.mode,
+    reason: mainRes.reason,
     error: mainRes.error,
     statusCode: mainRes.statusCode,
     estimate,

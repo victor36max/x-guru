@@ -153,18 +153,48 @@ afterEach(() => {
   }
 });
 
-describe("X API client offline mode (Master Toggle OFF)", () => {
-  it("makes ZERO outbound requests when toggle is OFF and returns offline fallbacks", async () => {
+describe("X API client default ON & missing credentials", () => {
+  it("defaults to xApiEnabled=true and reports x_api_credentials_missing when unconfigured", async () => {
+    const handle = dbHarness.createTestDb();
+    const fetchSpy = vi.fn<typeof fetch>(() => {
+      throw new Error("Outbound fetch MUST NOT be called without credentials");
+    });
+    const client = createXApiClient({ handle, dataDir: makeTempDir(), env: {}, fetchFn: fetchSpy });
+
+    expect(client.getStatus()).toMatchObject({
+      xApiEnabled: true,
+      xApiConfigured: false,
+      hasSyncedProfile: false,
+      lastXSyncAt: null,
+      stageTier: "stage_0_foundation",
+    });
+    expect(await client.getProfileByHandle("@demo_builder")).toMatchObject({
+      ok: false,
+      mode: "missing_credentials",
+      reason: "x_api_credentials_missing",
+    });
+    expect(
+      client.estimateOperation({ operation: "sync_profile_and_posts", handle: "demo_builder" })
+        .blockedReason,
+    ).toContain("x_api_credentials_missing");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("X API client explicit offline mode", () => {
+  it("makes zero outbound requests and returns offline fallbacks when explicitly toggled OFF", async () => {
     const handle = dbHarness.createTestDb();
     const fetchSpy = vi.fn<typeof fetch>(() => {
       throw new Error("Outbound fetch MUST NOT be called when OFF");
     });
     const client = createXApiClient({ handle, dataDir: makeTempDir(), env: {}, fetchFn: fetchSpy });
+    client.setMasterToggle(false);
 
     expect(client.getStatus().xApiEnabled).toBe(false);
     expect(await client.getProfileByHandle("@demo_builder")).toMatchObject({
       ok: false,
       mode: "offline",
+      reason: "x_api_toggle_off",
     });
     expect(await client.syncProfileAndPosts("@demo_builder")).toMatchObject({
       ok: false,
@@ -203,6 +233,12 @@ describe("X API client live sync, estimate, and cache", () => {
     expect(await client.syncProfileAndPosts("demo_builder", { triggeredBy: "cli" })).toMatchObject({
       ok: true,
       mode: "live",
+    });
+    expect(client.getStatus()).toMatchObject({
+      xApiConfigured: true,
+      hasSyncedProfile: true,
+      lastXSyncAt: "2026-12-26T12:00:00.000Z",
+      stageTier: "stage_1_signal",
     });
 
     handle.repos.profile.updateProfile({ dailyCreditBudget: 2 });

@@ -1,7 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useCallback, useState } from "react";
 import {
@@ -10,8 +9,6 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_CARD,
   PORCELAIN_TEXTAREA,
-  SWITCH_THUMB,
-  SWITCH_TRACK,
   SelectField,
   type SelectOption,
 } from "../../components/ui";
@@ -71,7 +68,7 @@ function BilingualResultBlock({ result }: { readonly result: BilingualCleanRespo
           Word-Level Diff ({String(result.changesCount)} edit{result.changesCount === 1 ? "" : "s"})
         </span>
         <span className="rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
-          {result.mode === "byok_llm" ? "BYOK Sharpened" : "Offline Deterministic"}
+          Offline Deterministic
         </span>
       </div>
       <WordDiffViewer segments={result.wordDiff} />
@@ -85,46 +82,6 @@ function BilingualResultBlock({ result }: { readonly result: BilingualCleanRespo
           {note}
         </p>
       ))}
-    </div>
-  );
-}
-
-interface BilingualControlsProps {
-  readonly sourceLanguage: string;
-  readonly hasByokConfigured: boolean;
-  readonly useByok: boolean;
-  readonly onSelectLang: (v: string | null) => void;
-  readonly onToggleByok: (v: boolean) => void;
-}
-
-function BilingualControlsRow(p: BilingualControlsProps) {
-  return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <SelectField
-        items={SOURCE_LANGUAGE_OPTIONS}
-        label="Source Language"
-        onValueChange={p.onSelectLang}
-        value={p.sourceLanguage}
-      />
-      <div className="flex items-center justify-between gap-3 rounded-[6px] border border-[#cbd5e1] bg-white px-3.5 py-2.5">
-        <div>
-          <p className="text-[12px] font-bold text-[#0f172a]">Optional BYOK LLM</p>
-          <p className="text-[11px] text-[#475569]">
-            {p.hasByokConfigured
-              ? "BYOK configured — toggle ON for translation"
-              : "Offline deterministic diff (configure BYOK in Settings)"}
-          </p>
-        </div>
-        <Switch
-          aria-label="Use BYOK LLM for bilingual cleaning"
-          checked={p.hasByokConfigured && p.useByok}
-          className={SWITCH_TRACK}
-          disabled={!p.hasByokConfigured}
-          onCheckedChange={p.onToggleByok}
-        >
-          <SwitchThumb className={SWITCH_THUMB} />
-        </Switch>
-      </div>
     </div>
   );
 }
@@ -152,10 +109,9 @@ function BilingualActionsRow(p: BilingualActionsProps) {
   );
 }
 
-function useBilingualCleanState(hasByokConfigured: boolean) {
+function useBilingualCleanState() {
   const [rawText, setRawText] = useState("");
   const [sourceLanguage, setSourceLanguage] = useState("auto");
-  const [useByok, setUseByok] = useState(false);
   const [result, setResult] = useState<BilingualCleanResponseDto | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -165,7 +121,6 @@ function useBilingualCleanState(hasByokConfigured: boolean) {
         rawText,
         sourceLanguage,
         stripHashtags: true,
-        useByok: hasByokConfigured && useByok,
       }),
     onSuccess: (res) => {
       setResult(res);
@@ -192,8 +147,6 @@ function useBilingualCleanState(hasByokConfigured: boolean) {
     rawText,
     setRawText,
     sourceLanguage,
-    useByok,
-    setUseByok,
     result,
     errorMessage,
     isPending: cleanMutation.isPending,
@@ -203,7 +156,7 @@ function useBilingualCleanState(hasByokConfigured: boolean) {
 }
 
 interface BilingualCleanerProps {
-  readonly hasByokConfigured: boolean;
+  readonly hasByokConfigured?: boolean;
   readonly onApplyCleanedText: (cleanedText: string) => void;
 }
 
@@ -221,11 +174,8 @@ function BilingualCardHeader() {
   );
 }
 
-export function BilingualCleanerCard({
-  hasByokConfigured,
-  onApplyCleanedText,
-}: BilingualCleanerProps) {
-  const s = useBilingualCleanState(hasByokConfigured);
+export function BilingualCleanerCard({ onApplyCleanedText }: BilingualCleanerProps) {
+  const s = useBilingualCleanState();
   const handleApply = useCallback(() => {
     if (s.result !== null) {
       onApplyCleanedText(s.result.cleanedText);
@@ -236,12 +186,11 @@ export function BilingualCleanerCard({
     <section className={PORCELAIN_CARD} data-testid="bilingual-cleaner-card">
       <BilingualCardHeader />
       <div className="space-y-4 p-5">
-        <BilingualControlsRow
-          hasByokConfigured={hasByokConfigured}
-          onSelectLang={s.onSelectLang}
-          onToggleByok={s.setUseByok}
-          sourceLanguage={s.sourceLanguage}
-          useByok={s.useByok}
+        <SelectField
+          items={SOURCE_LANGUAGE_OPTIONS}
+          label="Source Language"
+          onValueChange={s.onSelectLang}
+          value={s.sourceLanguage}
         />
         <Field className="space-y-1.5" name="bilingualRawText">
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>Rough Note or Bilingual Text</FieldLabel>

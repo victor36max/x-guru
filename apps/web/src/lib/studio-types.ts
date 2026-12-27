@@ -239,7 +239,6 @@ export interface BilingualCleanPayload {
   readonly rawText: string;
   readonly sourceLanguage?: string;
   readonly stripHashtags?: boolean;
-  readonly useByok?: boolean;
 }
 
 export interface BilingualCleanResponseDto {
@@ -252,6 +251,6 @@ export interface BilingualCleanResponseDto {
   readonly changesCount: number;
   readonly slopAudit: AiSlopDetectionResult;
   readonly preservedHumanMarkers: readonly string[];
-  readonly mode: "deterministic_offline" | "byok_llm";
+  readonly mode: "deterministic_offline";
   readonly notes: readonly string[];
 }

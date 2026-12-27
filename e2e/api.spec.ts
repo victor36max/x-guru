@@ -1,16 +1,21 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("X-Guru API & HITL boundary E2E", () => {
-  test("boots with X API OFF by default, serves SSE snapshot, and enforces HITL publish gate", async ({
+  test("boots with X API ON by default (unconfigured, zero polling), serves SSE snapshot, and enforces HITL publish gate", async ({
     request,
   }) => {
     const statusRes = await request.get("/api/xapi/status");
     expect(statusRes.status()).toBe(200);
-    await expect(statusRes.json()).resolves.toMatchObject({ xApiEnabled: false });
+    await expect(statusRes.json()).resolves.toMatchObject({
+      xApiEnabled: true,
+      xApiConfigured: false,
+      hasSyncedProfile: false,
+      stageTier: "stage_0_foundation",
+    });
 
     const snapRes = await request.get("/api/events/snapshot");
     expect(snapRes.status()).toBe(200);
-    await expect(snapRes.json()).resolves.toMatchObject({ xApiEnabled: false });
+    await expect(snapRes.json()).resolves.toMatchObject({ xApiEnabled: true });
 
     const sseRes = await request.get("/api/events/stream?once=1");
     expect(sseRes.status()).toBe(200);

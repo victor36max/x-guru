@@ -162,20 +162,18 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (BYOK)", () => {
 
     fireEvent.click(screen.getByTestId("prompt-tab-finding_angle"));
     fireEvent.click(screen.getByTestId("prompt-tab-reading_numbers"));
-    fireEvent.click(screen.getByRole("button", { name: /Run via BYOK LLM/iu }));
-    expect(await screen.findByTestId("prompt-byok-completion")).toBeTruthy();
-    expect(screen.getByTestId("prompt-byok-completion").textContent).toContain("grok");
-    expect(screen.getByTestId("prompt-byok-qa-reminder").textContent).toContain("50th chart");
+    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
+    expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Close 4-Prompt Drawer/iu }));
   });
 });
 
-describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline Fallback)", () => {
+describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("shows unconfigured BYOK fallback in 4-Prompt Drawer and validates empty multiplier inputs", async () => {
+  it("builds deterministic offline prompt in 4-Prompt Drawer and validates empty multiplier inputs", async () => {
     setupStudioFetch({ initialPosts: [], hasByokConfigured: false });
     renderAppAtRoute("/studio");
 
@@ -189,9 +187,8 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline Fallback)", () =
     expect(await screen.findByTestId("four-prompts-drawer")).toBeTruthy();
     fireEvent.click(screen.getByTestId("prompt-tab-attacking_hook"));
     setFieldValue(screen.getByLabelText("First Line to Red-Team"), "Your WAL file hit 12GB.");
-    fireEvent.click(screen.getByRole("button", { name: /Run via BYOK \(Unconfigured\)/iu }));
-    expect(await screen.findByTestId("prompt-byok-completion")).toBeTruthy();
-    expect(screen.getByTestId("prompt-byok-completion").textContent).toContain("BYOK not executed");
+    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
+    expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Close 4-Prompt Drawer/iu }));
 
     fireEvent.click(screen.getByRole("tab", { name: /Composer & Linters/iu }));

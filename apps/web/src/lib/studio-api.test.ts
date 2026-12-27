@@ -145,7 +145,7 @@ async function exerciseIntroAndBilingualEndpoints() {
       slopAudit: { score: 0, flaggedPhrases: [], hasSlop: false },
     }),
   );
-  return cleanBilingualDraft({ rawText: "raw", sourceLanguage: "en", useByok: false });
+  return cleanBilingualDraft({ rawText: "raw", sourceLanguage: "en" });
 }
 
 describe("studio-api", () => {

@@ -130,8 +130,10 @@ async function runByokRetroAndHealthToggles() {
   renderAppAtRoute("/lab");
 
   fireEvent.click(await screen.findByRole("button", { name: /Open Batch #1 Retro/iu }));
-  fireEvent.click(await screen.findByRole("button", { name: /Run via BYOK Analyst/iu }));
-  expect(await screen.findByText(/BYOK analyst summary/iu)).toBeTruthy();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Generate & Copy Reading Your Numbers Prompt/iu }),
+  );
+  expect(await screen.findByText(/raw prompt/iu)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Close Batch 1 Retro/iu }));
 
   fireEvent.click(screen.getByRole("tab", { name: /Health & Shadowban/iu }));

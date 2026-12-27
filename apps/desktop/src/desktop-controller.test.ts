@@ -230,7 +230,7 @@ describe("DesktopController workspaces & external links", () => {
     try {
       expect(started.port).toBeGreaterThan(0);
       expect(controller.getHudTitle()).toBe("0/80");
-      expect(controller.getLiveState()?.snapshot.xApiEnabled).toBe(false);
+      expect(controller.getLiveState()?.snapshot.xApiEnabled).toBe(true);
       const routes: readonly DesktopWorkspaceRoute[] = ["/", "/studio", "/radar", "/vault", "/lab"];
       const statuses = await Promise.all(
         routes.map(async (route) => (await fetch(`${started.serverUrl}${route}`)).status),

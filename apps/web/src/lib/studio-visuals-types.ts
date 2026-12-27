@@ -103,7 +103,6 @@ export interface StudioContextPromptPayload {
   readonly firstLine?: string;
   readonly interviewTranscriptOverride?: string;
   readonly maxPosts?: number;
-  readonly executeWithByok?: boolean;
 }
 
 export interface StudioContextPromptPackDto {

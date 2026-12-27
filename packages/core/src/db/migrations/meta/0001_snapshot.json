@@ -1,0 +1,2581 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "c51d92a7-7098-4625-ad70-3f461b856d54",
+  "prevId": "1b6adeaf-9db4-435b-8178-42e203b7699a",
+  "tables": {
+    "account_profile": {
+      "name": "account_profile",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'default'"
+        },
+        "handle": {
+          "name": "handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "plan_tier": {
+          "name": "plan_tier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'free'"
+        },
+        "follower_count": {
+          "name": "follower_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "verified_follower_count": {
+          "name": "verified_follower_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "bio": {
+          "name": "bio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "avatar_path": {
+          "name": "avatar_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "pinned_post_id": {
+          "name": "pinned_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "offline_anchor": {
+          "name": "offline_anchor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "current_stage": {
+          "name": "current_stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pre_1k'"
+        },
+        "x_api_enabled": {
+          "name": "x_api_enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "last_x_sync_at": {
+          "name": "last_x_sync_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "daily_credit_budget": {
+          "name": "daily_credit_budget",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 20
+        },
+        "byok_llm_config_json": {
+          "name": "byok_llm_config_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "availability_windows_json": {
+          "name": "availability_windows_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "account_profile_plan_tier_chk": {
+          "name": "account_profile_plan_tier_chk",
+          "value": "\"account_profile\".\"plan_tier\" IN ('free', 'premium', 'premium_plus')"
+        },
+        "account_profile_stage_chk": {
+          "name": "account_profile_stage_chk",
+          "value": "\"account_profile\".\"current_stage\" IN ('pre_1k', '1k_10k', '10k_plus')"
+        },
+        "account_profile_followers_chk": {
+          "name": "account_profile_followers_chk",
+          "value": "\"account_profile\".\"follower_count\" >= 0"
+        },
+        "account_profile_verified_followers_chk": {
+          "name": "account_profile_verified_followers_chk",
+          "value": "\"account_profile\".\"verified_follower_count\" >= 0"
+        },
+        "account_profile_credit_budget_chk": {
+          "name": "account_profile_credit_budget_chk",
+          "value": "\"account_profile\".\"daily_credit_budget\" >= 0"
+        }
+      }
+    },
+    "audience_crm": {
+      "name": "audience_crm",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "handle": {
+          "name": "handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_mutual": {
+          "name": "is_mutual",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_daily_reply_target": {
+          "name": "is_daily_reply_target",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "topic_pillar_id": {
+          "name": "topic_pillar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "interactions_count": {
+          "name": "interactions_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_interaction_at": {
+          "name": "last_interaction_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_zero_pitch_dm_at": {
+          "name": "last_zero_pitch_dm_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "building_what_notes": {
+          "name": "building_what_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "audience_crm_handle_uidx": {
+          "name": "audience_crm_handle_uidx",
+          "columns": [
+            "handle"
+          ],
+          "isUnique": true
+        },
+        "audience_crm_interactions_idx": {
+          "name": "audience_crm_interactions_idx",
+          "columns": [
+            "interactions_count"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "audience_crm_topic_pillar_id_topic_pillars_id_fk": {
+          "name": "audience_crm_topic_pillar_id_topic_pillars_id_fk",
+          "tableFrom": "audience_crm",
+          "tableTo": "topic_pillars",
+          "columnsFrom": [
+            "topic_pillar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "audience_crm_interactions_chk": {
+          "name": "audience_crm_interactions_chk",
+          "value": "\"audience_crm\".\"interactions_count\" >= 0"
+        }
+      }
+    },
+    "daily_sprints": {
+      "name": "daily_sprints",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sprint_date": {
+          "name": "sprint_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "block1_completed": {
+          "name": "block1_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "block2_completed": {
+          "name": "block2_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "block3_completed": {
+          "name": "block3_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "slots_json": {
+          "name": "slots_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "followers_snapshot": {
+          "name": "followers_snapshot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "best_post_id": {
+          "name": "best_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "one_strange_thing": {
+          "name": "one_strange_thing",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tomorrow_three_lines_json": {
+          "name": "tomorrow_three_lines_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "offline_anchor_completed": {
+          "name": "offline_anchor_completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "daily_sprints_date_uidx": {
+          "name": "daily_sprints_date_uidx",
+          "columns": [
+            "sprint_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "daily_sprints_best_post_id_posts_id_fk": {
+          "name": "daily_sprints_best_post_id_posts_id_fk",
+          "tableFrom": "daily_sprints",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "best_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "experiments": {
+      "name": "experiments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'active'"
+        },
+        "repair_row_key": {
+          "name": "repair_row_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hypothesis": {
+          "name": "hypothesis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "variable_changed": {
+          "name": "variable_changed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "locked_shape": {
+          "name": "locked_shape",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "topic_tests_json": {
+          "name": "topic_tests_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "post_ids_json": {
+          "name": "post_ids_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "posts_counted": {
+          "name": "posts_counted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "target_posts": {
+          "name": "target_posts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 10
+        },
+        "before_median": {
+          "name": "before_median",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "after_median": {
+          "name": "after_median",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "experiments_single_active_uidx": {
+          "name": "experiments_single_active_uidx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": true,
+          "where": "\"experiments\".\"status\" = 'active'"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "experiments_status_chk": {
+          "name": "experiments_status_chk",
+          "value": "\"experiments\".\"status\" IN ('active', 'completed', 'aborted')"
+        },
+        "experiments_repair_row_key_chk": {
+          "name": "experiments_repair_row_key_chk",
+          "value": "\"experiments\".\"repair_row_key\" IN ('under_200_views', 'views_fine_no_follows', 'saved_low_views', 'likes_no_replies', 'same_ten_people', 'one_hit_then_nothing', 'sudden_drop_near_zero', 'hate_opening_app', 'stall_diagnosis')"
+        },
+        "experiments_locked_shape_chk": {
+          "name": "experiments_locked_shape_chk",
+          "value": "\"experiments\".\"locked_shape\" IS NULL OR \"experiments\".\"locked_shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')"
+        },
+        "experiments_posts_counted_chk": {
+          "name": "experiments_posts_counted_chk",
+          "value": "\"experiments\".\"posts_counted\" >= 0 AND \"experiments\".\"posts_counted\" <= \"experiments\".\"target_posts\""
+        },
+        "experiments_target_posts_chk": {
+          "name": "experiments_target_posts_chk",
+          "value": "\"experiments\".\"target_posts\" >= 1"
+        }
+      }
+    },
+    "health_audits": {
+      "name": "health_audits",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "audit_date": {
+          "name": "audit_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "plan_tier": {
+          "name": "plan_tier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'free'"
+        },
+        "has_labels_or_notices": {
+          "name": "has_labels_or_notices",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "median_views_per_post": {
+          "name": "median_views_per_post",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "engagement_rate_pct": {
+          "name": "engagement_rate_pct",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "non_follower_replies_present": {
+          "name": "non_follower_replies_present",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "profile_visits_weekly": {
+          "name": "profile_visits_weekly",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "profile_visits_growing": {
+          "name": "profile_visits_growing",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "new_followers_weekly": {
+          "name": "new_followers_weekly",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "followers_rising_weekly": {
+          "name": "followers_rising_weekly",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "first_failing_step": {
+          "name": "first_failing_step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'status'"
+        },
+        "shadowban_steps_json": {
+          "name": "shadowban_steps_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "creator_studio_json": {
+          "name": "creator_studio_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "health_audits_date_idx": {
+          "name": "health_audits_date_idx",
+          "columns": [
+            "audit_date"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "health_audits_plan_tier_chk": {
+          "name": "health_audits_plan_tier_chk",
+          "value": "\"health_audits\".\"plan_tier\" IN ('free', 'premium', 'premium_plus')"
+        },
+        "health_audits_first_failing_step_chk": {
+          "name": "health_audits_first_failing_step_chk",
+          "value": "\"health_audits\".\"first_failing_step\" IN ('status', 'reach', 'engagement', 'profile_visits', 'follows', 'healthy')"
+        }
+      }
+    },
+    "hook_candidates": {
+      "name": "hook_candidates",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot": {
+          "name": "slot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "text": {
+          "name": "text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archetype": {
+          "name": "archetype",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "selected": {
+          "name": "selected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "red_team_notes": {
+          "name": "red_team_notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "hook_candidates_post_slot_uidx": {
+          "name": "hook_candidates_post_slot_uidx",
+          "columns": [
+            "post_id",
+            "slot"
+          ],
+          "isUnique": true
+        },
+        "hook_candidates_post_selected_uidx": {
+          "name": "hook_candidates_post_selected_uidx",
+          "columns": [
+            "post_id"
+          ],
+          "isUnique": true,
+          "where": "\"hook_candidates\".\"selected\" = 1"
+        }
+      },
+      "foreignKeys": {
+        "hook_candidates_post_id_posts_id_fk": {
+          "name": "hook_candidates_post_id_posts_id_fk",
+          "tableFrom": "hook_candidates",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "hook_candidates_slot_chk": {
+          "name": "hook_candidates_slot_chk",
+          "value": "\"hook_candidates\".\"slot\" BETWEEN 1 AND 5"
+        },
+        "hook_candidates_archetype_chk": {
+          "name": "hook_candidates_archetype_chk",
+          "value": "\"hook_candidates\".\"archetype\" IS NULL OR \"hook_candidates\".\"archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')"
+        }
+      }
+    },
+    "interview_sessions": {
+      "name": "interview_sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_language": {
+          "name": "source_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'en'"
+        },
+        "starter_question_index": {
+          "name": "starter_question_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "turns_json": {
+          "name": "turns_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'in_progress'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "interview_sessions_status_chk": {
+          "name": "interview_sessions_status_chk",
+          "value": "\"interview_sessions\".\"status\" IN ('in_progress', 'completed')"
+        },
+        "interview_sessions_starter_q_chk": {
+          "name": "interview_sessions_starter_q_chk",
+          "value": "\"interview_sessions\".\"starter_question_index\" IS NULL OR \"interview_sessions\".\"starter_question_index\" BETWEEN 1 AND 10"
+        }
+      }
+    },
+    "intro_versions": {
+      "name": "intro_versions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line1_number": {
+          "name": "line1_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line2_role": {
+          "name": "line2_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line3_splinter": {
+          "name": "line3_splinter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line4_who": {
+          "name": "line4_who",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "duration_sec": {
+          "name": "duration_sec",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "x_post_id": {
+          "name": "x_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "views": {
+          "name": "views",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "replies": {
+          "name": "replies",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "bookmarks": {
+          "name": "bookmarks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "follows_gained": {
+          "name": "follows_gained",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "is_pinned": {
+          "name": "is_pinned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "intro_versions_version_uidx": {
+          "name": "intro_versions_version_uidx",
+          "columns": [
+            "version_number"
+          ],
+          "isUnique": true
+        },
+        "intro_versions_pinned_uidx": {
+          "name": "intro_versions_pinned_uidx",
+          "columns": [
+            "is_pinned"
+          ],
+          "isUnique": true,
+          "where": "\"intro_versions\".\"is_pinned\" = 1"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "intro_versions_version_chk": {
+          "name": "intro_versions_version_chk",
+          "value": "\"intro_versions\".\"version_number\" >= 1"
+        },
+        "intro_versions_duration_chk": {
+          "name": "intro_versions_duration_chk",
+          "value": "\"intro_versions\".\"duration_sec\" >= 0"
+        }
+      }
+    },
+    "off_platform_conversions": {
+      "name": "off_platform_conversions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_post_id": {
+          "name": "source_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "destination_url": {
+          "name": "destination_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "utm_campaign": {
+          "name": "utm_campaign",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "clicks": {
+          "name": "clicks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "signups": {
+          "name": "signups",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "revenue_usd": {
+          "name": "revenue_usd",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "off_platform_conversions_post_idx": {
+          "name": "off_platform_conversions_post_idx",
+          "columns": [
+            "source_post_id"
+          ],
+          "isUnique": false
+        },
+        "off_platform_conversions_recorded_idx": {
+          "name": "off_platform_conversions_recorded_idx",
+          "columns": [
+            "recorded_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "off_platform_conversions_source_post_id_posts_id_fk": {
+          "name": "off_platform_conversions_source_post_id_posts_id_fk",
+          "tableFrom": "off_platform_conversions",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "source_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "off_platform_conversions_clicks_chk": {
+          "name": "off_platform_conversions_clicks_chk",
+          "value": "\"off_platform_conversions\".\"clicks\" >= 0"
+        },
+        "off_platform_conversions_signups_chk": {
+          "name": "off_platform_conversions_signups_chk",
+          "value": "\"off_platform_conversions\".\"signups\" >= 0"
+        }
+      }
+    },
+    "posts": {
+      "name": "posts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'scratch_24h'"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'original'"
+        },
+        "shape": {
+          "name": "shape",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "topic_pillar_id": {
+          "name": "topic_pillar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "story_id": {
+          "name": "story_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hook_archetype": {
+          "name": "hook_archetype",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "starter_id": {
+          "name": "starter_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "parent_post_id": {
+          "name": "parent_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "series_name": {
+          "name": "series_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "series_part": {
+          "name": "series_part",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "v2_bridge_reply_id": {
+          "name": "v2_bridge_reply_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "raw_draft": {
+          "name": "raw_draft",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "seeded_first_comment": {
+          "name": "seeded_first_comment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "split_link_reply": {
+          "name": "split_link_reply",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deliberate_omission": {
+          "name": "deliberate_omission",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sendability_who": {
+          "name": "sendability_who",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sendability_why": {
+          "name": "sendability_why",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "five_checks_json": {
+          "name": "five_checks_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "gate_passed": {
+          "name": "gate_passed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "read_aloud_confirmed": {
+          "name": "read_aloud_confirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sf_grade": {
+          "name": "sf_grade",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "numeric_qa_verified": {
+          "name": "numeric_qa_verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "sequence_number": {
+          "name": "sequence_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "batch_number": {
+          "name": "batch_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scratch_expires_at": {
+          "name": "scratch_expires_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "scheduled_for": {
+          "name": "scheduled_for",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ttl_expires_at": {
+          "name": "ttl_expires_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "audition_ends_at": {
+          "name": "audition_ends_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "x_post_id": {
+          "name": "x_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "quoted_x_post_id": {
+          "name": "quoted_x_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "views": {
+          "name": "views",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "follower_impressions": {
+          "name": "follower_impressions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "non_follower_impressions": {
+          "name": "non_follower_impressions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "qualified_impressions": {
+          "name": "qualified_impressions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "profile_visits": {
+          "name": "profile_visits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "copy_links": {
+          "name": "copy_links",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "likes": {
+          "name": "likes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "replies": {
+          "name": "replies",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "reposts": {
+          "name": "reposts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "quotes": {
+          "name": "quotes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "bookmarks": {
+          "name": "bookmarks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "follows_attributed": {
+          "name": "follows_attributed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "is_resurrection_candidate": {
+          "name": "is_resurrection_candidate",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "posts_status_idx": {
+          "name": "posts_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        },
+        "posts_batch_number_idx": {
+          "name": "posts_batch_number_idx",
+          "columns": [
+            "batch_number"
+          ],
+          "isUnique": false
+        },
+        "posts_published_at_idx": {
+          "name": "posts_published_at_idx",
+          "columns": [
+            "published_at"
+          ],
+          "isUnique": false
+        },
+        "posts_parent_post_idx": {
+          "name": "posts_parent_post_idx",
+          "columns": [
+            "parent_post_id"
+          ],
+          "isUnique": false
+        },
+        "posts_topic_pillar_idx": {
+          "name": "posts_topic_pillar_idx",
+          "columns": [
+            "topic_pillar_id"
+          ],
+          "isUnique": false
+        },
+        "posts_resurrection_idx": {
+          "name": "posts_resurrection_idx",
+          "columns": [
+            "is_resurrection_candidate"
+          ],
+          "isUnique": false
+        },
+        "posts_x_post_id_uidx": {
+          "name": "posts_x_post_id_uidx",
+          "columns": [
+            "x_post_id"
+          ],
+          "isUnique": true,
+          "where": "\"posts\".\"x_post_id\" IS NOT NULL"
+        },
+        "posts_sequence_number_uidx": {
+          "name": "posts_sequence_number_uidx",
+          "columns": [
+            "sequence_number"
+          ],
+          "isUnique": true,
+          "where": "\"posts\".\"sequence_number\" IS NOT NULL"
+        }
+      },
+      "foreignKeys": {
+        "posts_topic_pillar_id_topic_pillars_id_fk": {
+          "name": "posts_topic_pillar_id_topic_pillars_id_fk",
+          "tableFrom": "posts",
+          "tableTo": "topic_pillars",
+          "columnsFrom": [
+            "topic_pillar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "posts_story_id_story_bank_id_fk": {
+          "name": "posts_story_id_story_bank_id_fk",
+          "tableFrom": "posts",
+          "tableTo": "story_bank",
+          "columnsFrom": [
+            "story_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "posts_parent_post_id_posts_id_fk": {
+          "name": "posts_parent_post_id_posts_id_fk",
+          "tableFrom": "posts",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "parent_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "posts_status_chk": {
+          "name": "posts_status_chk",
+          "value": "\"posts\".\"status\" IN ('scratch_24h', 'spaced_queue', 'published', 'archived')"
+        },
+        "posts_kind_chk": {
+          "name": "posts_kind_chk",
+          "value": "\"posts\".\"kind\" IN ('original', 'quote', 'v2', 'self_quote', 'intro', 'lets_connect')"
+        },
+        "posts_shape_chk": {
+          "name": "posts_shape_chk",
+          "value": "\"posts\".\"shape\" IS NULL OR \"posts\".\"shape\" IN ('list', 'two_answer_question', 'before_after', 'photo_one_line', 'ranking', 'tiny_story_dialogue', 'table', 'wrong_instruction', 'price_breakdown', 'letter_to_someone', 'quadrant_chart', 'other')"
+        },
+        "posts_hook_archetype_chk": {
+          "name": "posts_hook_archetype_chk",
+          "value": "\"posts\".\"hook_archetype\" IS NULL OR \"posts\".\"hook_archetype\" IN ('uncomfortable_number', 'confession', 'mirror_question', 'unfair_ranking', 'wrong_instruction', 'serious_silly_voice', 'little_scene', 'ready_made_result')"
+        },
+        "posts_sf_grade_chk": {
+          "name": "posts_sf_grade_chk",
+          "value": "\"posts\".\"sf_grade\" IS NULL OR \"posts\".\"sf_grade\" IN ('S', 'F')"
+        },
+        "posts_spaced_queue_gate_chk": {
+          "name": "posts_spaced_queue_gate_chk",
+          "value": "\"posts\".\"status\" != 'spaced_queue' OR \"posts\".\"gate_passed\" = 1"
+        },
+        "posts_quote_no_audition_chk": {
+          "name": "posts_quote_no_audition_chk",
+          "value": "\"posts\".\"kind\" NOT IN ('quote', 'self_quote') OR \"posts\".\"audition_ends_at\" IS NULL"
+        },
+        "posts_batch_number_chk": {
+          "name": "posts_batch_number_chk",
+          "value": "\"posts\".\"batch_number\" IS NULL OR \"posts\".\"batch_number\" >= 1"
+        }
+      }
+    },
+    "quest_progress": {
+      "name": "quest_progress",
+      "columns": {
+        "day_number": {
+          "name": "day_number",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "phase": {
+          "name": "phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'pending'"
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "evidence_post_id": {
+          "name": "evidence_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "quest_progress_evidence_post_id_posts_id_fk": {
+          "name": "quest_progress_evidence_post_id_posts_id_fk",
+          "tableFrom": "quest_progress",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "evidence_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "quest_progress_day_chk": {
+          "name": "quest_progress_day_chk",
+          "value": "\"quest_progress\".\"day_number\" BETWEEN 1 AND 30"
+        },
+        "quest_progress_phase_chk": {
+          "name": "quest_progress_phase_chk",
+          "value": "\"quest_progress\".\"phase\" IN ('get_a_face', 'make_noise', 'find_the_shape', 'ride_it')"
+        },
+        "quest_progress_status_chk": {
+          "name": "quest_progress_status_chk",
+          "value": "\"quest_progress\".\"status\" IN ('pending', 'in_progress', 'completed', 'skipped')"
+        }
+      }
+    },
+    "reply_log": {
+      "name": "reply_log",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reply_date": {
+          "name": "reply_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_handle": {
+          "name": "target_handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_x_post_id": {
+          "name": "target_x_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_post_url": {
+          "name": "target_post_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reply_body": {
+          "name": "reply_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scaffold_used": {
+          "name": "scaffold_used",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_mutual": {
+          "name": "is_mutual",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_stranger_room": {
+          "name": "is_stranger_room",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "is_moving_train": {
+          "name": "is_moving_train",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "critic_triage_bucket": {
+          "name": "critic_triage_bucket",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "source_post_id": {
+          "name": "source_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dwell_seconds": {
+          "name": "dwell_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "replied_at": {
+          "name": "replied_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "reply_log_date_idx": {
+          "name": "reply_log_date_idx",
+          "columns": [
+            "reply_date",
+            "replied_at"
+          ],
+          "isUnique": false
+        },
+        "reply_log_target_handle_idx": {
+          "name": "reply_log_target_handle_idx",
+          "columns": [
+            "target_handle"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "reply_log_source_post_id_posts_id_fk": {
+          "name": "reply_log_source_post_id_posts_id_fk",
+          "tableFrom": "reply_log",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "source_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reply_log_scaffold_chk": {
+          "name": "reply_log_scaffold_chk",
+          "value": "\"reply_log\".\"scaffold_used\" IS NULL OR \"reply_log\".\"scaffold_used\" IN ('number', 'exception', 'question', 'context_joke', 'one_line_story')"
+        },
+        "reply_log_critic_bucket_chk": {
+          "name": "reply_log_critic_bucket_chk",
+          "value": "\"reply_log\".\"critic_triage_bucket\" IS NULL OR \"reply_log\".\"critic_triage_bucket\" IN ('funny', 'precise', 'mute')"
+        },
+        "reply_log_dwell_chk": {
+          "name": "reply_log_dwell_chk",
+          "value": "\"reply_log\".\"dwell_seconds\" IS NULL OR \"reply_log\".\"dwell_seconds\" >= 0"
+        }
+      }
+    },
+    "story_bank": {
+      "name": "story_bank",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "interview_session_id": {
+          "name": "interview_session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "topic_pillar_id": {
+          "name": "topic_pillar_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "raw_note": {
+          "name": "raw_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sharp_detail": {
+          "name": "sharp_detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "only_i_know_fact": {
+          "name": "only_i_know_fact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "used_count": {
+          "name": "used_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "story_bank_topic_pillar_idx": {
+          "name": "story_bank_topic_pillar_idx",
+          "columns": [
+            "topic_pillar_id"
+          ],
+          "isUnique": false
+        },
+        "story_bank_session_idx": {
+          "name": "story_bank_session_idx",
+          "columns": [
+            "interview_session_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "story_bank_interview_session_id_interview_sessions_id_fk": {
+          "name": "story_bank_interview_session_id_interview_sessions_id_fk",
+          "tableFrom": "story_bank",
+          "tableTo": "interview_sessions",
+          "columnsFrom": [
+            "interview_session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "story_bank_topic_pillar_id_topic_pillars_id_fk": {
+          "name": "story_bank_topic_pillar_id_topic_pillars_id_fk",
+          "tableFrom": "story_bank",
+          "tableTo": "topic_pillars",
+          "columnsFrom": [
+            "topic_pillar_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "story_bank_used_count_chk": {
+          "name": "story_bank_used_count_chk",
+          "value": "\"story_bank\".\"used_count\" >= 0"
+        }
+      }
+    },
+    "topic_pillars": {
+      "name": "topic_pillars",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slot": {
+          "name": "slot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'custom'"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "topic_pillars_active_slot_uidx": {
+          "name": "topic_pillars_active_slot_uidx",
+          "columns": [
+            "slot"
+          ],
+          "isUnique": true,
+          "where": "\"topic_pillars\".\"is_active\" = 1"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "topic_pillars_slot_chk": {
+          "name": "topic_pillars_slot_chk",
+          "value": "\"topic_pillars\".\"slot\" BETWEEN 1 AND 3"
+        },
+        "topic_pillars_category_chk": {
+          "name": "topic_pillars_category_chk",
+          "value": "\"topic_pillars\".\"category\" IN ('money', 'love', 'arguing', 'custom')"
+        }
+      }
+    },
+    "v2_comment_mines": {
+      "name": "v2_comment_mines",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_post_id": {
+          "name": "source_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "v2_post_id": {
+          "name": "v2_post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cluster_type": {
+          "name": "cluster_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cluster_label": {
+          "name": "cluster_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "comment_count": {
+          "name": "comment_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "sample_comments_json": {
+          "name": "sample_comments_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "included_in_v2": {
+          "name": "included_in_v2",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "v2_comment_mines_source_idx": {
+          "name": "v2_comment_mines_source_idx",
+          "columns": [
+            "source_post_id"
+          ],
+          "isUnique": false
+        },
+        "v2_comment_mines_v2_idx": {
+          "name": "v2_comment_mines_v2_idx",
+          "columns": [
+            "v2_post_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "v2_comment_mines_source_post_id_posts_id_fk": {
+          "name": "v2_comment_mines_source_post_id_posts_id_fk",
+          "tableFrom": "v2_comment_mines",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "source_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "v2_comment_mines_v2_post_id_posts_id_fk": {
+          "name": "v2_comment_mines_v2_post_id_posts_id_fk",
+          "tableFrom": "v2_comment_mines",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "v2_post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "v2_comment_mines_cluster_type_chk": {
+          "name": "v2_comment_mines_cluster_type_chk",
+          "value": "\"v2_comment_mines\".\"cluster_type\" IN ('you_forgot', 'this_is_wrong', 'best_story', 'question')"
+        },
+        "v2_comment_mines_count_chk": {
+          "name": "v2_comment_mines_count_chk",
+          "value": "\"v2_comment_mines\".\"comment_count\" >= 0"
+        }
+      }
+    },
+    "visual_assets": {
+      "name": "visual_assets",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "template_type": {
+          "name": "template_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "spec_json": {
+          "name": "spec_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "watermark_handle": {
+          "name": "watermark_handle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "disclaimer_text": {
+          "name": "disclaimer_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "width_px": {
+          "name": "width_px",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 2000
+        },
+        "height_px": {
+          "name": "height_px",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 2000
+        },
+        "rendered_png_path": {
+          "name": "rendered_png_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "carousel_slide_order": {
+          "name": "carousel_slide_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "numeric_qa_verified": {
+          "name": "numeric_qa_verified",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "visual_assets_post_idx": {
+          "name": "visual_assets_post_idx",
+          "columns": [
+            "post_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "visual_assets_post_id_posts_id_fk": {
+          "name": "visual_assets_post_id_posts_id_fk",
+          "tableFrom": "visual_assets",
+          "tableTo": "posts",
+          "columnsFrom": [
+            "post_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "visual_assets_template_chk": {
+          "name": "visual_assets_template_chk",
+          "value": "\"visual_assets\".\"template_type\" IN ('quadrant', 'unfair_ranking', 'before_after', 'price_breakdown', 'table')"
+        },
+        "visual_assets_dimensions_chk": {
+          "name": "visual_assets_dimensions_chk",
+          "value": "\"visual_assets\".\"width_px\" > 0 AND \"visual_assets\".\"height_px\" > 0"
+        },
+        "visual_assets_slide_order_chk": {
+          "name": "visual_assets_slide_order_chk",
+          "value": "\"visual_assets\".\"carousel_slide_order\" >= 1"
+        }
+      }
+    },
+    "x_api_ledger": {
+      "name": "x_api_ledger",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ledger_date": {
+          "name": "ledger_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endpoint": {
+          "name": "endpoint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'GET'"
+        },
+        "estimated_units": {
+          "name": "estimated_units",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "cache_hit": {
+          "name": "cache_hit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "triggered_by": {
+          "name": "triggered_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status_code": {
+          "name": "status_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "timestamp": {
+          "name": "timestamp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
+        }
+      },
+      "indexes": {
+        "x_api_ledger_date_idx": {
+          "name": "x_api_ledger_date_idx",
+          "columns": [
+            "ledger_date",
+            "timestamp"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "x_api_ledger_units_chk": {
+          "name": "x_api_ledger_units_chk",
+          "value": "\"x_api_ledger\".\"estimated_units\" >= 0"
+        },
+        "x_api_ledger_trigger_chk": {
+          "name": "x_api_ledger_trigger_chk",
+          "value": "\"x_api_ledger\".\"triggered_by\" IN ('manual_ui', 'cli', 'mcp')"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

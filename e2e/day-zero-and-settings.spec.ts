@@ -15,7 +15,9 @@ function trackPageErrors(page: Page) {
   return { consoleErrors, pageErrors };
 }
 
-async function verifySettingsPersistence(page: Page) {
+async function verifySettingsPersistence(page: Page, webUrl: string) {
+  await page.goto(`${webUrl}/`);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await page.getByRole("button", { name: "Open command palette" }).click();
   await page.getByText("X API, BYOK, 2h Windows").click();
   await expect(page).toHaveURL(/\/settings$/u);
@@ -33,7 +35,7 @@ async function verifySettingsPersistence(page: Page) {
   await expect(page.getByText(/2-Hour Availability Windows saved/u)).toBeVisible();
 
   await page.getByRole("tab", { name: /X API & Budget/u }).click();
-  await expect(page.getByText(/OFF — Local Mode active/u)).toBeVisible();
+  await expect(page.getByText(/ON — Manual Sync enabled/u)).toBeVisible();
   await page.getByLabel(/X API Bearer Token/u).fill("local-e2e-bearer-9999");
   await page.getByRole("button", { name: /Save X API Credentials/u }).click();
   await expect(page.getByText(/credentials saved locally with 0600/u)).toBeVisible();
@@ -65,8 +67,8 @@ async function completeCalibrationSteps2To4(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 }
 
-async function runOfflineCalibrationFlow(page: Page) {
-  await page.goto("/calibration");
+async function runOfflineCalibrationFlow(page: Page, webUrl: string) {
+  await page.goto(`${webUrl}/calibration`);
   await expect(page.getByRole("heading", { level: 1, name: "Day-Zero Calibration" })).toBeVisible();
   await page.getByLabel("X Handle").fill("offline_builder");
   await page.getByLabel("Current Followers").fill("85");
@@ -91,7 +93,6 @@ async function runMockedXApiCalibrationFlow(
   await page.goto(`${webUrl}/calibration`);
   await expect(page.getByRole("heading", { level: 1, name: "Day-Zero Calibration" })).toBeVisible();
   await page.getByLabel("X Handle").fill("mock_creator");
-  await page.getByRole("button", { name: /Enable X API Manual Sync/u }).click();
   await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
 
   await page.getByRole("button", { name: /Preview 2-Call Estimate/u }).click();
@@ -108,17 +109,27 @@ async function runMockedXApiCalibrationFlow(
 }
 
 test.describe("Day-Zero Calibration and Settings E2E", () => {
-  test("persists Settings and completes Day-Zero Calibration 100% offline (X API OFF)", async ({
+  test("persists Settings and completes Day-Zero Calibration 100% offline when X API toggled OFF", async ({
     page,
+    request,
+    baseURL,
   }) => {
-    const errors = trackPageErrors(page);
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-    await verifySettingsPersistence(page);
-    await runOfflineCalibrationFlow(page);
-    await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
-    expect(errors.consoleErrors).toStrictEqual([]);
-    expect(errors.pageErrors).toStrictEqual([]);
+    expect(baseURL, "Playwright baseURL must be configured").toBeTruthy();
+    if (baseURL === undefined) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+    const stack = await startIsolatedXApiStack(baseURL);
+    try {
+      const errors = trackPageErrors(page);
+      await verifySettingsPersistence(page, stack.webUrl);
+      await request.put(`${stack.serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
+      await runOfflineCalibrationFlow(page, stack.webUrl);
+      await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+      expect(errors.consoleErrors).toStrictEqual([]);
+      expect(errors.pageErrors).toStrictEqual([]);
+    } finally {
+      await stack.cleanup();
+    }
   });
 
   test("completes Day-Zero Calibration with X API ON via mocked 2-call upstream", async ({

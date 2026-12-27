@@ -113,7 +113,6 @@ async function runOfflineWhyTriageAndCrmChecks(page: Page) {
 async function runMockedXApiRadarFlow(page: Page, webUrl: string, seenPaths: readonly string[]) {
   await page.goto(`${webUrl}/radar`);
   await expect(page.getByRole("heading", { level: 1, name: "Radar & Rooms" })).toBeVisible();
-  await page.getByRole("switch", { name: "X API Master Toggle" }).click();
   await expect(page.getByTestId("radar-xapi-mode")).toContainText("X API ON");
 
   const radar = page.getByTestId("moving-train-xapi-radar");
@@ -143,6 +142,7 @@ async function runMockedXApiRadarFlow(page: Page, webUrl: string, seenPaths: rea
 async function runOfflineRadarFlow(page: Page, webUrl: string, seenPaths: readonly string[]) {
   await page.goto(`${webUrl}/radar`);
   await expect(page.getByRole("heading", { level: 1, name: "Radar & Rooms" })).toBeVisible();
+  await page.getByRole("switch", { name: "X API Master Toggle" }).click();
   await expect(page.getByTestId("radar-xapi-mode")).toContainText("X API OFF · Local Mode");
   await expect(page.getByRole("button", { name: /auto-reply|auto-post/iu })).toHaveCount(0);
 

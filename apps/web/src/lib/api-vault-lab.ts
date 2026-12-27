@@ -275,7 +275,6 @@ export function buildLifeInterviewContextPrompt(payload: {
 
 export function runReadingNumbersPrompt(payload: {
   readonly maxPosts?: number;
-  readonly executeWithByok?: boolean;
 }): Promise<ContextPromptResponseDto> {
   return requestJson("/api/studio/prompts/reading_numbers", isContextPromptRes, {
     method: "POST",

@@ -71,7 +71,7 @@ describe("SSE snapshot & breakout alert events", () => {
     const snapRes = await app.request("/api/events/snapshot");
     expect(snapRes.status).toBe(200);
     await expect(snapRes.json()).resolves.toMatchObject({
-      xApiEnabled: false,
+      xApiEnabled: true,
       activeAuditions: [{ postId: fresh.id }],
       breakoutAlerts: [{ postId: fresh.id, triggered: true }],
     });

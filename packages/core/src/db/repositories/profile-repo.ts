@@ -29,6 +29,7 @@ export interface UpdateProfileInput {
   offlineAnchor?: string;
   currentStage?: AccountStage;
   xApiEnabled?: boolean;
+  lastXSyncAt?: string | null;
   dailyCreditBudget?: number;
   byokLlmConfigJson?: ByokLlmConfig | null;
   availabilityWindowsJson?: AvailabilityWindow[];
@@ -88,7 +89,7 @@ function getOrCreateProfileRow(db: XguruDb | XguruTransaction): AccountProfileRo
     .insert(accountProfile)
     .values({
       id: DEFAULT_PROFILE_ID,
-      xApiEnabled: false,
+      xApiEnabled: true,
       createdAt: timestamp,
       updatedAt: timestamp,
     })

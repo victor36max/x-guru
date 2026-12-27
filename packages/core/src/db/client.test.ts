@@ -152,7 +152,7 @@ describe("SQLite WAL client setup", () => {
     expect(handle.migrate({ migrationsFolder })).toBe(migrationsFolder);
     expect(runMigrations(handle.db, { migrationsFolder })).toBe(migrationsFolder);
     expect(resolveMigrationsFolder(`  ${migrationsFolder}  `)).toBe(migrationsFolder);
-    expect(handle.repos.profile.getOrCreateProfile().xApiEnabled).toBe(false);
+    expect(handle.repos.profile.getOrCreateProfile().xApiEnabled).toBe(true);
   });
 });
 

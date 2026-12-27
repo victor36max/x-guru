@@ -78,6 +78,7 @@ async function seedPublishedPostsForAuditionAndBreakout(
   request: APIRequestContext,
   serverUrl: string,
 ) {
+  await request.put(`${serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
   const id1 = await publishOneSeedPost(
     request,
     serverUrl,
@@ -93,6 +94,7 @@ async function seedPublishedPostsForAuditionAndBreakout(
     serverUrl,
     "Breakout original post: 10 real lessons from shipping 30 days in public.",
   );
+  await request.put(`${serverUrl}/api/xapi/toggle`, { data: { enabled: true } });
   await request.patch(`${serverUrl}/api/posts/${id1}`, {
     data: { seriesName: "Local-First Series" },
   });
@@ -176,7 +178,8 @@ async function runIsolatedTodayFlow(
 
   await page.goto(`${stack.webUrl}/`);
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
-  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
+  await expect(page.getByTestId("xapi-master-pill")).toContainText("0 calls today");
 
   await runSprintAndLogAssertions(page);
   await runQuestAndGuardrailsAssertions(page);
@@ -186,14 +189,13 @@ async function runIsolatedTodayFlow(
   await expect(page.getByTestId("active-quest-spotlight")).toContainText("Day 2 of 30");
   await expect(page.getByTestId("reply-cap-pace-card")).toContainText("1 / 80");
   await expect(page.getByText("Why WAL mode solved multi-worktree locks")).toBeVisible();
-
-  await page.getByRole("switch", { name: "X API Master Toggle" }).click();
-  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
-  await expect(page.getByTestId("xapi-master-pill")).toContainText("0 calls today");
   expect(stack.seenPaths).toHaveLength(0);
 
   await page.getByRole("switch", { name: "X API Master Toggle" }).click();
   await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+
+  await page.getByRole("switch", { name: "X API Master Toggle" }).click();
+  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
 }
 
 test.describe("Workspace 1 (Today) full E2E", () => {

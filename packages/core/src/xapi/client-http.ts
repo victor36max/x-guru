@@ -2,12 +2,7 @@ import type { XguruDatabaseHandle } from "../db/client.js";
 import type { XApiLedgerRow } from "../db/schema.js";
 import type { XApiTrigger } from "../db/types.js";
 import type { XApiResponseCache } from "./cache.js";
-import {
-  type EstimateOperationInput,
-  buildPlannedEndpoints,
-  isPlainRecord,
-  readStr,
-} from "./client-helpers.js";
+import { type EstimateOperationInput, buildPlannedEndpoints } from "./client-helpers.js";
 import { type CredentialsStoreOptions, loadLocalCredentials } from "./credentials.js";
 import type { XApiCallEstimate, XApiRequestOptions, XApiResult } from "./types.js";
 
@@ -18,6 +13,18 @@ export interface HttpRuntime {
   readonly baseUrl: string;
   readonly credOpts: CredentialsStoreOptions;
   readonly currentIso: () => string;
+}
+
+function hasRequiredXApiToken(
+  rt: HttpRuntime,
+  operation: EstimateOperationInput["operation"],
+): boolean {
+  const xapi = loadLocalCredentials(rt.credOpts).xapi;
+  const token =
+    operation === "publish_post"
+      ? (xapi?.oauthAccessToken ?? xapi?.accessToken)
+      : (xapi?.bearerToken ?? xapi?.oauthAccessToken);
+  return token !== undefined && token.length > 0;
 }
 
 export function buildXApiEstimate(
@@ -36,12 +43,16 @@ export function buildXApiEstimate(
     .reduce((sum, ep) => sum + ep.estimatedUnits, 0);
   const remainingBudget = Math.max(0, profile.dailyCreditBudget - usageToday.billedUnits);
   const withinBudget = billableUnits <= remainingBudget;
+  const missingCredsError =
+    !hasRequiredXApiToken(rt, input.operation) && billableCalls > 0
+      ? "x_api_credentials_missing: Configure your X API Bearer Token in Settings -> X API Setup."
+      : null;
   const budgetError = withinBudget
     ? null
     : `Daily X API credit budget exceeded (${String(usageToday.billedUnits)}/${String(profile.dailyCreditBudget)} units used).`;
   const blockedReason = profile.xApiEnabled
-    ? budgetError
-    : "X API Master Toggle is OFF (Local Mode). Enable manual sync to fetch.";
+    ? (missingCredsError ?? budgetError)
+    : "X API is paused (Local Mode). Enable X API sync to fetch.";
   return {
     operation: input.operation,
     xApiEnabled: profile.xApiEnabled,
@@ -77,7 +88,8 @@ export function guardXApiOperation(
     return {
       ok: false,
       mode: "offline",
-      error: "X API Master Toggle is OFF (Local Mode). Zero outbound requests made.",
+      reason: "x_api_toggle_off",
+      error: "X API is paused (Local Mode). Zero outbound requests made.",
       estimate,
       fallback: {
         mode: "offline",
@@ -99,7 +111,7 @@ export function guardXApiOperation(
   return null;
 }
 
-function recordLedger(
+export function recordXApiLedgerEntry(
   rt: HttpRuntime,
   endpoint: string,
   method: "GET" | "POST",
@@ -129,7 +141,7 @@ function tryCachedGet<T>(
   if (cached === null) {
     return null;
   }
-  const entry = recordLedger(
+  const entry = recordXApiLedgerEntry(
     rt,
     params.endpoint,
     "GET",
@@ -168,7 +180,7 @@ async function fetchAndCacheGet<T>(
     method: "GET",
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
   });
-  const entry = recordLedger(
+  const entry = recordXApiLedgerEntry(
     rt,
     params.endpoint,
     "GET",
@@ -222,77 +234,11 @@ export function executeCachedGet<T>(
     return Promise.resolve({
       ok: false,
       mode: "missing_credentials",
-      error: "No X API bearer/OAuth token configured in ~/.x-guru/credentials.json.",
+      reason: "x_api_credentials_missing",
+      error:
+        "X API credentials are missing (x_api_credentials_missing). Configure your X API Bearer Token in Settings -> X API Setup.",
       estimate: params.estimate,
     });
   }
   return fetchAndCacheGet(rt, params, token, timestamp);
-}
-
-export type PostTweetResult =
-  | { readonly ok: true; readonly tweetId: string; readonly ledgerEntry: XApiLedgerRow }
-  | {
-      readonly ok: false;
-      readonly mode: "missing_credentials" | "http_error";
-      readonly error: string;
-      readonly statusCode?: number;
-      readonly ledgerEntry?: XApiLedgerRow;
-    };
-
-interface PostTweetParams {
-  readonly text: string;
-  readonly inReplyToTweetId?: string;
-  readonly endpointLabel: string;
-  readonly triggeredBy: XApiTrigger;
-}
-
-export async function executePostTweet(
-  rt: HttpRuntime,
-  params: PostTweetParams,
-): Promise<PostTweetResult> {
-  const creds = loadLocalCredentials(rt.credOpts);
-  const userToken = creds.xapi?.oauthAccessToken ?? creds.xapi?.accessToken;
-  if (userToken === undefined || userToken.length === 0) {
-    return {
-      ok: false,
-      mode: "missing_credentials",
-      error: "Publishing via X API requires an OAuth 2.0 user access token in credentials.json.",
-    };
-  }
-  const timestamp = rt.currentIso();
-  const payload =
-    params.inReplyToTweetId === undefined
-      ? { text: params.text }
-      : { text: params.text, reply: { in_reply_to_tweet_id: params.inReplyToTweetId } };
-  const headers = {
-    Authorization: `Bearer ${userToken}`,
-    "Content-Type": "application/json",
-    Accept: "application/json",
-  };
-  const response = await rt.fetchFn(`${rt.baseUrl}/tweets`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(payload),
-  });
-  const ledgerEntry = recordLedger(
-    rt,
-    params.endpointLabel,
-    "POST",
-    false,
-    params.triggeredBy,
-    response.status,
-    timestamp,
-  );
-  if (!response.ok) {
-    return {
-      ok: false,
-      mode: "http_error",
-      error: `X API POST /tweets failed with HTTP ${String(response.status)}.`,
-      statusCode: response.status,
-      ledgerEntry,
-    };
-  }
-  const rawJson: unknown = await response.json();
-  const data = isPlainRecord(rawJson) && isPlainRecord(rawJson["data"]) ? rawJson["data"] : null;
-  return { ok: true, tweetId: data === null ? "" : readStr(data, "id"), ledgerEntry };
 }

@@ -33,9 +33,17 @@ afterEach(() => {
 });
 
 describe("Profile routes (/api/profile)", () => {
-  it("updates profile, rejects untrusted BYOK baseUrl, and sets topic pillars", async () => {
+  it("exposes onboarding readiness, updates profile, and sets topic pillars", async () => {
     const { app } = createTestServer();
-    expect((await app.request("/api/profile")).status).toBe(200);
+    const initialRes = await app.request("/api/profile");
+    expect(initialRes.status).toBe(200);
+    await expect(initialRes.json()).resolves.toMatchObject({
+      profile: { xApiEnabled: true },
+      xApiConfigured: false,
+      hasSyncedProfile: false,
+      lastXSyncAt: null,
+      stageTier: "stage_0_foundation",
+    });
     const patch = await app.request(
       jsonReq("/api/profile", "PATCH", {
         handle: "demo_builder",
@@ -44,14 +52,9 @@ describe("Profile routes (/api/profile)", () => {
       }),
     );
     await expect(patch.json()).resolves.toMatchObject({ profile: { handle: "demo_builder" } });
-    const badByok = {
-      provider: "openai",
-      model: "gpt-4o-mini",
-      baseUrl: "https://evil.example/v1",
-    };
-    expect(
-      (await app.request(jsonReq("/api/profile", "PATCH", { byokLlmConfigJson: badByok }))).status,
-    ).toBe(400);
+    await expect((await app.request("/api/profile")).json()).resolves.toMatchObject({
+      stageTier: "stage_1_signal",
+    });
     const topics = [
       { slot: 1, label: "Local-first", category: "money" },
       { slot: 2, label: "Building", category: "love" },
@@ -210,27 +213,22 @@ describe("Studio core routes (/api/studio)", () => {
   });
 });
 
-describe("Studio BYOK baseUrl SSRF guard (/api/studio)", () => {
-  it("rejects per-request baseUrl overrides on bilingual cleaner and prompts", async () => {
+describe("Studio deterministic offline routes (/api/studio)", () => {
+  it("keeps bilingual cleaner and prompts deterministic offline with zero network calls", async () => {
     const { app } = createTestServer();
-    const evilClean = {
-      rawText: "rough",
-      useByok: true,
-      provider: "openai",
-      baseUrl: "https://evil.example/v1",
-    };
-    const evilPrompt = {
-      executeWithByok: true,
-      provider: "openai",
-      baseUrl: "https://evil.example/v1",
-    };
-    expect(
-      (await app.request(jsonReq("/api/studio/bilingual/clean", "POST", evilClean))).status,
-    ).toBe(400);
-    expect(
-      (await app.request(jsonReq("/api/studio/prompts/reading_numbers", "POST", evilPrompt)))
-        .status,
-    ).toBe(400);
+    const cleanRes = await app.request(
+      jsonReq("/api/studio/bilingual/clean", "POST", { rawText: "rough draft #tag" }),
+    );
+    expect(cleanRes.status).toBe(200);
+    await expect(cleanRes.json()).resolves.toMatchObject({
+      mode: "deterministic_offline",
+      cleanedText: "Rough draft",
+    });
+    const promptRes = await app.request(jsonReq("/api/studio/prompts/reading_numbers", "POST", {}));
+    expect(promptRes.status).toBe(200);
+    const promptText = await promptRes.text();
+    expect(promptText).toContain('"pack"');
+    expect(promptText).not.toContain('"completion"');
   });
 });
 

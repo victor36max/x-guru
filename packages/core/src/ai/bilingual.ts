@@ -1,11 +1,5 @@
 import { detectAiSlop } from "../rules/writing/ai-slop.js";
-import type { ByokAdapter } from "./byok.js";
-import type {
-  BilingualCleanOptions,
-  BilingualCleanResult,
-  ByokProviderId,
-  WordDiffSegment,
-} from "./types.js";
+import type { BilingualCleanOptions, BilingualCleanResult, WordDiffSegment } from "./types.js";
 
 const NON_ASCII_SEGMENT_RE = /[^\u0020-\u007E\r\n\t]+/gu;
 const HASHTAG_RE = /(?:^|\s)#[a-zA-Z0-9_]+/gu;
@@ -199,7 +193,7 @@ export function cleanRoughNoteToPlainEnglish(
   const notes: string[] = [];
   if (detectedNonAscii) {
     notes.push(
-      `Detected ${String(untranslatedSegments.length)} non-ASCII/bilingual segment(s). Translate or enable BYOK.`,
+      `Detected ${String(untranslatedSegments.length)} non-ASCII/bilingual segment(s). Translate or use Ask Agent.`,
     );
   }
   if (slopAudit.score > 0) {
@@ -223,74 +217,14 @@ export function cleanRoughNoteToPlainEnglish(
   };
 }
 
-export interface CleanBilingualWithByokInput extends BilingualCleanOptions {
+export interface CleanBilingualInput extends BilingualCleanOptions {
   readonly rawText: string;
-  readonly provider?: ByokProviderId;
-  readonly model?: string;
-  readonly baseUrl?: string;
-  readonly apiKey?: string;
-}
-
-function finalizeByokCleanResult(
-  input: CleanBilingualWithByokInput,
-  content: string,
-  provider: ByokProviderId,
-  model: string,
-): BilingualCleanResult {
-  const sanitized = cleanRoughNoteToPlainEnglish(content, {
-    sourceLanguage: "en",
-    stripHashtags: input.stripHashtags,
-  });
-  const wordDiff = computeWordDiff(input.rawText, sanitized.cleanedText);
-  return {
-    rawText: input.rawText,
-    cleanedText: sanitized.cleanedText,
-    sourceLanguage: resolveSourceLanguage(input.sourceLanguage),
-    detectedNonAscii: collectUntranslatedSegments(input.rawText).length > 0,
-    untranslatedSegments: sanitized.untranslatedSegments,
-    wordDiff,
-    changesCount: wordDiff.filter((seg) => seg.kind !== "equal").length,
-    slopAudit: sanitized.slopAudit,
-    preservedHumanMarkers: sanitized.preservedHumanMarkers,
-    mode: "byok_llm",
-    notes: [`Sharpened via ${provider} (${model}) and verified against AI-slop rules.`],
-  };
 }
 
 /**
- * Sharpens rough or bilingual text with optional BYOK LLM, falling back cleanly to deterministic offline mode
- * when BYOK is unconfigured or unavailable. Always runs anti-slop audit & computes word-level diff.
+ * Deterministic offline cleaner for rough or bilingual text.
+ * Always runs anti-slop audit & computes word-level diff without network calls.
  */
-export async function cleanBilingualText(
-  input: CleanBilingualWithByokInput,
-  adapter?: ByokAdapter,
-): Promise<BilingualCleanResult> {
-  const baseline = cleanRoughNoteToPlainEnglish(input.rawText, input);
-  if (adapter === undefined || input.provider === undefined) {
-    return baseline;
-  }
-  const response = await adapter.complete({
-    provider: input.provider,
-    model: input.model,
-    baseUrl: input.baseUrl,
-    apiKey: input.apiKey,
-    temperature: 0.3,
-    messages: [
-      { role: "system", content: BILINGUAL_HUMAN_SYSTEM_PROMPT },
-      {
-        role: "user",
-        content: `Source language hint: ${resolveSourceLanguage(input.sourceLanguage)}\n\nRough/bilingual text:\n${input.rawText}`,
-      },
-    ],
-  });
-  if (!response.ok) {
-    return {
-      ...baseline,
-      notes: [
-        ...baseline.notes,
-        `BYOK fallback (${response.error}): returned deterministic offline word diff.`,
-      ],
-    };
-  }
-  return finalizeByokCleanResult(input, response.content, response.provider, response.model);
+export function cleanBilingualText(input: CleanBilingualInput): BilingualCleanResult {
+  return cleanRoughNoteToPlainEnglish(input.rawText, input);
 }

@@ -165,45 +165,6 @@ export function PromptContextInputs(props: PromptContextInputsProps) {
   );
 }
 
-function PromptCompletionBox({
-  completion,
-}: {
-  readonly completion: NonNullable<StudioContextPromptResponseDto["completion"]>;
-}) {
-  return (
-    <div
-      className={
-        completion.ok
-          ? "rounded-[6px] border border-[#22b14c] bg-[#080e24] p-3 text-[12px] text-[#dbe4f5]"
-          : "rounded-[6px] border border-[#ffc20e] bg-[#080e24] p-3 text-[12px] text-[#fde047]"
-      }
-      data-testid="prompt-byok-completion"
-    >
-      {completion.ok ? (
-        <div className="space-y-1.5">
-          <p className="font-bold text-[#86efac]">
-            BYOK Analysis ({completion.provider ?? "LLM"} · {completion.model ?? "default"})
-          </p>
-          <p className="whitespace-pre-wrap">{completion.content}</p>
-          <p
-            className="border-t border-[#24345e] pt-1.5 text-[11px] font-semibold text-[#fde047]"
-            data-testid="prompt-byok-qa-reminder"
-          >
-            Ch 16 QA (~2% / every 50th chart): Verify every number and fact above before using it —
-            your name is on it.
-          </p>
-        </div>
-      ) : (
-        <p>
-          BYOK not executed ({completion.mode ?? "unconfigured"}):{" "}
-          {completion.error ??
-            "Configure a BYOK key in Settings or copy the prompt above into your coding agent."}
-        </p>
-      )}
-    </div>
-  );
-}
-
 export function PromptResultCard({ result }: { readonly result: StudioContextPromptResponseDto }) {
   return (
     <div
@@ -221,9 +182,6 @@ export function PromptResultCard({ result }: { readonly result: StudioContextPro
       <pre className="max-h-56 overflow-auto rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px] leading-[1.5] whitespace-pre-wrap text-[#dbe4f5]">
         {result.pack.promptText}
       </pre>
-      {result.completion === undefined ? null : (
-        <PromptCompletionBox completion={result.completion} />
-      )}
     </div>
   );
 }

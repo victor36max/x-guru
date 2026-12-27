@@ -4,8 +4,8 @@ import {
   type ByokLlmConfig,
   PLAN_TIERS,
   TOPIC_PILLAR_CATEGORIES,
+  deriveStageTier,
 } from "@x-guru/core";
-import { isByokProviderId, validateByokBaseUrl } from "@x-guru/core/ai";
 import type { TopicPillarInput, UpdateProfileInput } from "@x-guru/core/db";
 import {
   type ByokSecretCredentials,
@@ -48,18 +48,10 @@ function parseByokConfig(raw: unknown): ByokLlmConfig | null | undefined {
   if (provider === undefined || model === undefined) {
     throw new ValidationError("byokLlmConfigJson requires provider and model.");
   }
-  if (!isByokProviderId(provider)) {
-    throw new ValidationError(`Unsupported BYOK provider: ${provider}`);
-  }
   const rawBaseUrl = asOptString(raw, "baseUrl");
-  if (rawBaseUrl !== undefined && rawBaseUrl.trim().length > 0) {
-    const validated = validateByokBaseUrl(provider, rawBaseUrl);
-    if (!validated.ok) {
-      throw new ValidationError(validated.error);
-    }
-    return { provider, model, baseUrl: validated.baseUrl };
-  }
-  return { provider, model };
+  return rawBaseUrl !== undefined && rawBaseUrl.trim().length > 0
+    ? { provider, model, baseUrl: rawBaseUrl.trim() }
+    : { provider, model };
 }
 
 function parseAvailabilityWindows(raw: unknown): AvailabilityWindow[] | undefined {
@@ -159,19 +151,25 @@ function parseCredentialsBody(body: Record<string, unknown>): SaveCredentialsReq
   };
 }
 
+function buildProfilePayload(ctx: ServerContext) {
+  const db = ctx.getDb();
+  const profile = db.repos.profile.getOrCreateProfile();
+  const credentials = getCredentialsStatus(ctx.credOpts);
+  const lastXSyncAt = profile.lastXSyncAt;
+  return {
+    profile,
+    topics: db.repos.profile.listTopicPillars({ activeOnly: true }),
+    credentials,
+    xApiConfigured: credentials.hasXApiBearerToken || credentials.hasXApiUserToken,
+    hasSyncedProfile: lastXSyncAt !== null,
+    lastXSyncAt,
+    stageTier: deriveStageTier(profile.followerCount),
+  };
+}
+
 export function createProfileRoutes(ctx: ServerContext) {
   return new Hono()
-    .get("/", (c) => {
-      const db = ctx.getDb();
-      return c.json(
-        {
-          profile: db.repos.profile.getOrCreateProfile(),
-          topics: db.repos.profile.listTopicPillars({ activeOnly: true }),
-          credentials: getCredentialsStatus(ctx.credOpts),
-        },
-        200,
-      );
-    })
+    .get("/", (c) => c.json(buildProfilePayload(ctx), 200))
     .patch("/", jsonValidator<UpdateProfileInput>(buildProfilePatch), (c) => {
       try {
         const profile = ctx.getDb().repos.profile.updateProfile(c.req.valid("json"));

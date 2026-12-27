@@ -12,18 +12,14 @@ import {
   splitExternalLinks,
 } from "@x-guru/core";
 import {
-  type ByokProviderId,
   buildContextInjectedAiPrompt,
   buildLifeInterviewPrompt,
   cleanBilingualText,
-  isByokProviderId,
   mineV2Comments,
-  validateByokBaseUrl,
 } from "@x-guru/core/ai";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
 import {
-  ValidationError,
   asOptBoolean,
   asOptNumber,
   asOptString,
@@ -59,40 +55,6 @@ const AI_PROMPT_IDS: readonly AiPromptId[] = [
   "attacking_hook",
   "reading_numbers",
 ];
-
-function resolveSavedBaseUrl(
-  provider: ByokProviderId,
-  savedBaseUrl: string | undefined,
-): string | undefined {
-  if (savedBaseUrl === undefined || savedBaseUrl.trim().length === 0) {
-    return undefined;
-  }
-  const checked = validateByokBaseUrl(provider, savedBaseUrl);
-  if (!checked.ok) {
-    throw new ValidationError(checked.error);
-  }
-  return checked.baseUrl;
-}
-
-function resolveByokProvider(
-  provider: ByokProviderId | undefined,
-  model: string | undefined,
-  ctx: ServerContext,
-): { readonly provider?: ByokProviderId; readonly model?: string; readonly baseUrl?: string } {
-  const saved = ctx.getDb().repos.profile.getOrCreateProfile().byokLlmConfigJson;
-  if (provider !== undefined) {
-    const savedBase = saved !== null && saved.provider === provider ? saved.baseUrl : undefined;
-    return { provider, model, baseUrl: resolveSavedBaseUrl(provider, savedBase) };
-  }
-  if (saved !== null && isByokProviderId(saved.provider)) {
-    return {
-      provider: saved.provider,
-      model: model ?? saved.model,
-      baseUrl: resolveSavedBaseUrl(saved.provider, saved.baseUrl),
-    };
-  }
-  return {};
-}
 
 function runStudioLint(ctx: ServerContext, input: StudioLintRequest) {
   const profile = ctx.getDb().repos.profile.getOrCreateProfile();
@@ -131,7 +93,7 @@ function runV2Mining(ctx: ServerContext, input: ParsedV2MineRequest) {
   return mined;
 }
 
-async function runContextPrompt(ctx: ServerContext, kind: string, input: ContextPromptRequest) {
+function runContextPrompt(ctx: ServerContext, kind: string, input: ContextPromptRequest) {
   const db = ctx.getDb();
   if (kind === "life_interview") {
     return buildLifeInterviewPrompt({
@@ -149,23 +111,7 @@ async function runContextPrompt(ctx: ServerContext, kind: string, input: Context
     interviewTranscriptOverride: input.interviewTranscriptOverride,
     maxPosts: input.maxPosts,
   });
-  if (input.executeWithByok !== true) {
-    return { pack };
-  }
-  const byokSpec = resolveByokProvider(input.provider, input.model, ctx);
-  const completion =
-    byokSpec.provider === undefined
-      ? { ok: false as const, mode: "unconfigured" as const, error: "No BYOK provider configured." }
-      : await ctx.getByok().complete({
-          provider: byokSpec.provider,
-          model: byokSpec.model,
-          baseUrl: byokSpec.baseUrl,
-          messages: [
-            { role: "system", content: pack.systemPrompt },
-            { role: "user", content: pack.promptText },
-          ],
-        });
-  return { pack, completion };
+  return { pack };
 }
 
 function createStudioCoreRoutes(ctx: ServerContext) {
@@ -194,21 +140,15 @@ function createStudioCoreRoutes(ctx: ServerContext) {
     .post(
       "/bilingual/clean",
       jsonValidator<BilingualCleanRequest>(parseBilingualCleanBody),
-      async (c) => {
+      (c) => {
         try {
           const input = c.req.valid("json");
-          const useByok = input.useByok === true;
-          const byokSpec = useByok ? resolveByokProvider(input.provider, input.model, ctx) : {};
           return c.json(
-            await cleanBilingualText(
-              {
-                rawText: input.rawText,
-                sourceLanguage: input.sourceLanguage,
-                stripHashtags: input.stripHashtags,
-                ...byokSpec,
-              },
-              useByok ? ctx.getByok() : undefined,
-            ),
+            cleanBilingualText({
+              rawText: input.rawText,
+              sourceLanguage: input.sourceLanguage,
+              stripHashtags: input.stripHashtags,
+            }),
             200,
           );
         } catch (error) {
@@ -236,17 +176,13 @@ function createStudioAiRoutes(ctx: ServerContext) {
         }
       },
     )
-    .post(
-      "/prompts/:kind",
-      jsonValidator<ContextPromptRequest>(parseContextPromptBody),
-      async (c) => {
-        try {
-          return c.json(await runContextPrompt(ctx, c.req.param("kind"), c.req.valid("json")), 200);
-        } catch (error) {
-          return handleRouteError(c, error);
-        }
-      },
-    );
+    .post("/prompts/:kind", jsonValidator<ContextPromptRequest>(parseContextPromptBody), (c) => {
+      try {
+        return c.json(runContextPrompt(ctx, c.req.param("kind"), c.req.valid("json")), 200);
+      } catch (error) {
+        return handleRouteError(c, error);
+      }
+    });
 }
 
 export function createStudioRoutes(ctx: ServerContext) {

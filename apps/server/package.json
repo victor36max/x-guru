@@ -22,12 +22,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
     "@hono/node-server": "^2.2.0",
     "@x-guru/core": "workspace:*",
-    "hono": "^4.13.28"
+    "hono": "^4.13.28",
+    "proper-lockfile": "^4.1.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/proper-lockfile": "^4.1.4",
     "tsup": "^9.0.0",
     "typescript": "^7.1.2"
   }

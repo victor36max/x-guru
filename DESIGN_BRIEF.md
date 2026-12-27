@@ -17,7 +17,7 @@
 ## 2. Outcome, Proof & Product-Specific Truth
 
 - **Primary daily actions:** (1) Ship 1–2 stranger-legible original posts (passing the 5-Check Gate, with 5 candidate hooks), (2) Quote 1 `<2h` climbing post, (3) Engage replies during the 2-hour audition window + 5 standalone replies under bigger accounts (staying `<80/day`), (4) Log the 5-minute daily snapshot, and (5) Trigger same-day V2 escalation whenever any post crosses `>= 5x` median views.
-- **Uniquely true mechanism:** Combines **behavioral guardrails** (hard 10:00 intro timer, anti-drafts graveyard, auto link-to-reply splitter, 80/day shadowban governor, Batch-of-30 anti-vanity analytics, 1-variable 10-post repair lock) with **agent-native zero-extra-cost AI** (`xguru` CLI + `xguru-mcp` + 10-Robot `SKILL.md` pack) and a **credit-safe X API Master Toggle** (`OFF`/manual by default, 100% functional offline).
+- **Uniquely true mechanism:** Combines **behavioral guardrails** (hard 10:00 intro timer, anti-drafts graveyard, auto link-to-reply splitter, 80/day shadowban governor, Batch-of-30 anti-vanity analytics, 1-variable 10-post repair lock) with an **embedded Pi Agent Harness & "Ask Agent" runtime** (`@earendil-works/pi-ai` server-side OAuth subscriptions, API keys, custom `models.json` endpoints, plus `xguru` CLI + `xguru-mcp` + 10-Robot `SKILL.md` pack) and **mandatory credit-safe read-only X API sync** (`xApiEnabled: true` by default, zero background polling, SQLite-cached, driving stage-focused progressive onboarding across `stage_0_foundation` -> `stage_3_scale`).
 - **Non-native English superpower:** Replaces voice notes with **Text Life Interview** + **Bilingual / Rough-Note -> Plain Human English** sharpening (side-by-side word diff, zero AI-slop clichés, preserves natural bluntness).
 
 ---
@@ -100,12 +100,12 @@ x-guru/
 │   │   ├── rules/                  # S/F linter, 5-check gate, Ch 3 weights, anti-patterns,
 │   │   │                           # link-to-reply splitter, 8-row repair, Batch-30 math,
 │   │   │                           # Stall state machine, 40 starters, 30-day quest catalog
-│   │   ├── xapi/                   # X API v2 client + Master Toggle + Credit Ledger + Cache
-│   │   └── ai/                     # Optional BYOK provider + 4 verbatim prompts + Bilingual Human Cleaner
+│   │   ├── xapi/                   # X API v2 client + mandatory credit-safe defaults + Credit Ledger + Cache
+│   │   └── ai/                     # Pure deterministic offline cleaners, V2 comment miner & 4 verbatim prompts
 │   └── charts/                     # 2,000×2,000px SVG templates (quadrant, ranking, before/after,
 │                                   # price breakdown, table) + @resvg/resvg-js PNG exporter
 ├── apps/
-│   ├── server/                     # Hono API server + typed RPC + SSE timer/event bus
+│   ├── server/                     # Hono API server + typed RPC + SSE timer/event bus + embedded Pi Provider/OAuth runtime (@earendil-works/pi-ai)
 │   ├── web/                        # Vite + React 19 + TanStack Router + TanStack Query +
 │   │                               # @ui-sdk/react + @ui-sdk/core + Tailwind CSS v4
 │   ├── desktop/                    # Thin Electron macOS wrapper (menu bar HUD, notifications, hotkey)

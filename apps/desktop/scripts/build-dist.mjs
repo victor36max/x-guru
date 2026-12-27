@@ -13,6 +13,11 @@ import {
   sha256File,
   writeJson,
 } from "../../../scripts/release-utils.mjs";
+import {
+  PI_RUNTIME_PACKAGES,
+  stageRuntimePackageTree,
+  verifyStagedPiOAuthModules,
+} from "./stage-runtime-deps.mjs";
 
 const require = createRequire(import.meta.url);
 const desktopDir = resolve(import.meta.dirname, "..");
@@ -141,6 +146,13 @@ function stageDesktopBundle(releaseVersion) {
 
   stageDesktopDist(desktopDistSrc, join(stageDir, "dist"));
   stageNativeDeps();
+  const piNodeModulesDir = join(resourcesDir, "pi-node-modules");
+  stageRuntimePackageTree(piNodeModulesDir, PI_RUNTIME_PACKAGES, [
+    desktopDir,
+    join(repoRoot, "apps", "server"),
+    repoRoot,
+  ]);
+  verifyStagedPiOAuthModules(piNodeModulesDir);
   cpSync(webDistSrc, join(resourcesDir, "web-dist"), { recursive: true, dereference: true });
   cpSync(migrationsSrc, join(resourcesDir, "migrations"), { recursive: true, dereference: true });
   cpSync(skillsSrc, join(resourcesDir, "skills"), { recursive: true, dereference: true });
@@ -195,6 +207,7 @@ function verifyPackagedAppContents() {
       throw new Error(`Packaged X-Guru.app is missing required resource: ${requiredFile}`);
     }
   }
+  verifyStagedPiOAuthModules(join(appResources, "node_modules"));
 
   const skillDirs = readdirSync(skillsDir, { withFileTypes: true }).filter(
     (entry) =>

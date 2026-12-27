@@ -41,6 +41,8 @@ async function verifySettingsPersistence(page: Page, webUrl: string) {
   await expect(page.getByText(/credentials saved locally with 0600/u)).toBeVisible();
 
   await page.reload();
+  await expect(page).toHaveURL(/\/settings\?tab=xapi$/u);
+  await page.getByRole("tab", { name: /Account & Anchor/u }).click();
   await expect(page.getByLabel(/Offline Grounding Anchor/u)).toHaveValue(
     "Close X after 60m and walk outside.",
   );

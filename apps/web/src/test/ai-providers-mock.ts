@@ -74,6 +74,7 @@ export interface MockAiServerState {
   failProvidersOnce: boolean;
   failPiImportOnce: boolean;
   modelsGate: Promise<void> | null;
+  answerGate: Promise<void> | null;
 }
 
 export function parseThinkingLevel(raw: unknown, fallback: ThinkingLevel): ThinkingLevel {
@@ -252,6 +253,7 @@ export function createMockAiServer(options?: {
     failProvidersOnce: options?.failProvidersOnce === true,
     failPiImportOnce: options?.failPiImportOnce === true,
     modelsGate: null,
+    answerGate: null,
   };
   const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = extractUrl(input);
@@ -266,6 +268,11 @@ export function createMockAiServer(options?: {
     if (url.includes("/api/ai/models") && state.modelsGate !== null) {
       const gate = state.modelsGate;
       state.modelsGate = null;
+      await gate;
+    }
+    if (url.includes("/api/ai/auth/answer/") && state.answerGate !== null) {
+      const gate = state.answerGate;
+      state.answerGate = null;
       await gate;
     }
     const handled =

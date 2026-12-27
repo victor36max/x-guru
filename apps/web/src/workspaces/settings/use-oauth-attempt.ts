@@ -142,12 +142,19 @@ function useSubmitOAuthAnswer(
         if (pendingPromptId !== undefined) {
           answeredPromptIdsRef.current.add(pendingPromptId);
         }
-        setState((prev) => ({
-          ...prev,
-          answering: false,
-          phase: prev.phase === "waiting_prompt" ? "working" : prev.phase,
-          pendingPrompt: null,
-        }));
+        setState((prev) => {
+          const isSamePrompt =
+            pendingPromptId === undefined || prev.pendingPrompt?.promptId === pendingPromptId;
+          if (!isSamePrompt) {
+            return { ...prev, answering: false };
+          }
+          return {
+            ...prev,
+            answering: false,
+            phase: prev.phase === "waiting_prompt" ? "working" : prev.phase,
+            pendingPrompt: null,
+          };
+        });
       } catch (err) {
         setState((prev) => ({
           ...prev,

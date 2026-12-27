@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
 import { fetchProfile, fetchXApiStatus, queryKeys } from "../lib/api-client";
 import type { ProfileResponseDto, XApiStatusDto } from "../lib/api-types";
@@ -15,25 +16,53 @@ import {
 const TAB_CLASS =
   "cursor-pointer rounded-[4px] border border-transparent px-3.5 py-2 text-[13px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#24345e] hover:bg-[#111b3e] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
 
+export const SETTINGS_TABS = ["account", "xapi", "ai-providers", "windows"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+export function parseSettingsTab(raw: unknown): SettingsTab | undefined {
+  return typeof raw === "string" ? SETTINGS_TABS.find((t) => t === raw) : undefined;
+}
+
 interface SettingsTabsProps {
   readonly data: ProfileResponseDto;
   readonly xapiStatus: XApiStatusDto | undefined;
 }
 
-const SETTINGS_TAB_VALUES = ["account", "xapi", "ai-providers", "windows"] as const;
+function useSettingsTab() {
+  const search = useSearch({ from: "/settings" });
+  const navigate = useNavigate({ from: "/settings" });
+  const routeTab: SettingsTab = search.tab ?? "account";
+  const [activeTab, setActiveTab] = useState<SettingsTab>(routeTab);
+  const [lastRouteTab, setLastRouteTab] = useState<SettingsTab>(routeTab);
 
-function resolveInitialSettingsTab(): (typeof SETTINGS_TAB_VALUES)[number] {
-  if (typeof window === "undefined") {
-    return "account";
+  if (routeTab !== lastRouteTab) {
+    setLastRouteTab(routeTab);
+    setActiveTab(routeTab);
   }
-  const param = new URLSearchParams(window.location.search).get("tab");
-  const matched = SETTINGS_TAB_VALUES.find((v) => v === param);
-  return matched ?? "account";
+
+  const onTabChange = useCallback(
+    (next: string | null) => {
+      const matched = parseSettingsTab(next);
+      if (matched === undefined || matched === activeTab) {
+        return;
+      }
+      setActiveTab(matched);
+      void navigate({
+        search: matched === "account" ? {} : { tab: matched },
+        replace: true,
+      });
+    },
+    [activeTab, navigate],
+  );
+
+  return { activeTab, onTabChange };
 }
 
 function SettingsTabs({ data, xapiStatus }: SettingsTabsProps) {
+  const { activeTab, onTabChange } = useSettingsTab();
+
   return (
-    <Tabs className="space-y-4" defaultValue={resolveInitialSettingsTab()}>
+    <Tabs className="space-y-4" onValueChange={onTabChange} value={activeTab}>
       <TabsList
         aria-label="Settings sections"
         className="flex flex-wrap gap-1.5 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5"

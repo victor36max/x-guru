@@ -228,11 +228,19 @@ describe("ModelPicker controlled & error flows", () => {
     expect(spy.mock.calls.some(([u]) => extractUrl(u).includes("/api/ai/defaults"))).toBe(false);
   });
 
-  it("surfaces PATCH /api/ai/defaults errors cleanly", async () => {
+  it("surfaces PATCH /api/ai/defaults errors cleanly with AA contrast on porcelain and enamel", async () => {
     setupModelPickerFetch({ failSave: true });
-    renderModelPicker({ persistDefaults: true });
+    const first = renderModelPicker({ persistDefaults: true, surface: "porcelain" });
     expect(await screen.findByTestId("model-picker")).toBeTruthy();
     await agent.act({ steps: [{ ref: "Thinking Level", action: "setValue", args: ["Low"] }] });
-    expect(await screen.findByText(/Cannot persist defaults/iu)).toBeTruthy();
+    const porcelainErr = await screen.findByText(/Cannot persist defaults/iu);
+    expect(porcelainErr.className).toContain("text-[#b31623]");
+    first.unmount();
+
+    renderModelPicker({ persistDefaults: true, surface: "enamel" });
+    expect(await screen.findByTestId("model-picker")).toBeTruthy();
+    await agent.act({ steps: [{ ref: "Thinking Level", action: "setValue", args: ["Low"] }] });
+    const enamelErr = await screen.findByText(/Cannot persist defaults/iu);
+    expect(enamelErr.className).toContain("text-[#fcc2c7]");
   });
 });

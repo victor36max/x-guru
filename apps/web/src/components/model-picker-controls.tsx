@@ -189,7 +189,14 @@ export function PickerStatusFeedback({
   return (
     <>
       {errorMessage === null ? null : (
-        <output className="block text-[12px] font-semibold text-[#b31623]" role="alert">
+        <output
+          className={
+            surface === "enamel"
+              ? "block text-[12px] font-semibold text-[#fcc2c7]"
+              : "block text-[12px] font-semibold text-[#b31623]"
+          }
+          role="alert"
+        >
           {errorMessage}
         </output>
       )}

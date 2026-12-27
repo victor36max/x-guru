@@ -1,11 +1,22 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MockOAuthEventSource,
   type MockAiServerState,
   createMockAiServer,
 } from "../../test/ai-providers-mock";
-import { readInputValue, renderAppAtRoute, setFieldValue } from "../../test/test-helpers";
+import {
+  getActiveAgentEntries,
+  readInputValue,
+  renderAppAtRoute,
+  setFieldValue,
+} from "../../test/test-helpers";
+
+let approveConfirm = false;
+const agent = createAgent({
+  allow: (step) => step.confirm === undefined || step.confirm.length === 0 || approveConfirm,
+});
 
 async function openAiProvidersTab() {
   renderAppAtRoute("/settings");
@@ -131,9 +142,90 @@ async function testOAuthLinksCollapsibleAndReplay() {
   return screen.queryByLabelText(/Paste callback URL/iu);
 }
 
+const STEP_1_SELECT_PROMPT = {
+  promptId: "p-step-1",
+  type: "select",
+  message: "Choose sign-in method",
+  options: [
+    { id: "browser", label: "Browser Redirect" },
+    { id: "manual", label: "Paste Code" },
+  ],
+} as const;
+
+const STEP_2_CODE_PROMPT = {
+  promptId: "p-step-2",
+  type: "manual_code",
+  message: "Paste step 2 callback URL",
+} as const;
+
+async function testMultiStepOAuthPromptRace() {
+  const { spy, state } = createMockAiServer({ piAvailable: false });
+  await openAiProvidersTab();
+  fireEvent.click(screen.getByRole("button", { name: "Reconnect Anthropic" }));
+  const oauthEs = await waitForOAuthStream();
+  oauthEs.emitOAuth({ type: "prompt", prompt: STEP_1_SELECT_PROMPT });
+
+  let releaseAnswer: (() => void) | undefined;
+  state.answerGate = new Promise<void>((resolve) => {
+    releaseAnswer = resolve;
+  });
+
+  fireEvent.click(await screen.findByRole("button", { name: /Paste Code/iu }));
+  await waitFor(() => {
+    expect(spy).toHaveBeenCalledWith(
+      "/api/ai/auth/answer/att-1",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  oauthEs.emitOAuth({ type: "prompt", prompt: STEP_2_CODE_PROMPT });
+  const step2Input = await screen.findByLabelText(/Paste step 2 callback URL/iu);
+  releaseAnswer?.();
+  await waitFor(() => {
+    expect(state.answeredPrompts).toContainEqual({ attemptId: "att-1", value: "manual" });
+  });
+  await waitFor(() => {
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: /Submit Verification/iu }).disabled,
+    ).toBe(false);
+  });
+  setFieldValue(step2Input, "step-2-code");
+  fireEvent.click(screen.getByRole("button", { name: /Submit Verification/iu }));
+  await waitFor(() => {
+    expect(state.answeredPrompts).toContainEqual({ attemptId: "att-1", value: "step-2-code" });
+  });
+}
+
+async function testAgentLabelsAndConfirmGate() {
+  createMockAiServer({ piAvailable: true });
+  await openAiProvidersTab();
+  expect(await screen.findByTestId("pi-import-banner")).toBeTruthy();
+
+  const entries = getActiveAgentEntries(agent);
+  expect(entries.every((entry) => Boolean(entry.label))).toBe(true);
+  const labels = entries.map((entry) => entry.label);
+  expect(labels).toEqual(
+    expect.arrayContaining(["Disconnect Anthropic", "Sign in to xAI", "Reconnect Anthropic"]),
+  );
+
+  approveConfirm = false;
+  const blocked = await agent.act({
+    steps: [{ ref: "Disconnect Anthropic", action: "press" }],
+  });
+  expect(blocked.ok).toBe(false);
+
+  approveConfirm = true;
+  const allowed = await agent.act({
+    steps: [{ ref: "Disconnect Anthropic", action: "press" }],
+  });
+  expect(allowed.ok).toBe(true);
+  return screen.findByText(/Disconnected anthropic/iu);
+}
+
 describe("SettingsAiProvidersSection — Regressions (Pi Modal, OAuth Replay/Links, Custom Edit)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    approveConfirm = false;
     MockOAuthEventSource.instances = [];
     vi.stubGlobal("EventSource", MockOAuthEventSource);
   });
@@ -150,8 +242,32 @@ describe("SettingsAiProvidersSection — Regressions (Pi Modal, OAuth Replay/Lin
     expect(await testOAuthLinksCollapsibleAndReplay()).toBeNull();
   });
 
+  it("preserves prompt #2 when SSE delivers it before POST /api/ai/auth/answer resolves", async () => {
+    await testMultiStepOAuthPromptRace();
+    expect(screen.getByTestId("settings-ai-providers")).toBeTruthy();
+  });
+
   it("preserves custom provider credentials, supports explicit clear switches, and ignores stale edits", async () => {
     await testCustomEditPreservationAndRace();
     expect(screen.getByTestId("settings-ai-providers")).toBeTruthy();
+  });
+
+  it("exposes labeled agent controls and enforces data-agent-confirm on destructive actions", async () => {
+    expect(await testAgentLabelsAndConfirmGate()).toBeTruthy();
+  });
+
+  it("switches tabs on in-place navigation to /settings?tab=ai-providers", async () => {
+    createMockAiServer({ piAvailable: false });
+    const { router } = renderAppAtRoute("/settings");
+    expect(await screen.findByLabelText("X Handle")).toBeTruthy();
+
+    await router.navigate({ to: "/settings", search: { tab: "ai-providers" } });
+    expect(await screen.findByTestId("settings-ai-providers")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Account & Anchor/iu }));
+    expect(screen.getByLabelText("X Handle")).toBeTruthy();
+    await waitFor(() => {
+      expect(router.state.location.searchStr).toBe("");
+    });
   });
 });

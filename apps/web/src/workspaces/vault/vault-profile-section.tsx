@@ -154,6 +154,8 @@ interface VaultProfileSectionProps {
   readonly profile: AccountProfileDto;
   readonly pinnedIntro: IntroVersionDto | null;
   readonly recentPosts: readonly VaultLabPostDto[];
+  readonly mutualCount?: number;
+  readonly serverPinnedPostText?: string | null;
 }
 
 function ProfileGuardrailAlerts({
@@ -177,13 +179,10 @@ function ProfileGuardrailAlerts({
   );
 }
 
-export function VaultProfileSection({
-  profile,
-  pinnedIntro,
-  recentPosts,
-}: VaultProfileSectionProps) {
+export function VaultProfileSection(props: VaultProfileSectionProps) {
+  const { profile, pinnedIntro, recentPosts } = props;
   const { askAgent } = useAskAgent();
-  const s = useVaultProfileState(profile, pinnedIntro, recentPosts);
+  const s = useVaultProfileState(props);
   const handleAuditWithAgent = useCallback(() => {
     askAgent(
       buildProfileAuditAgentPrompt({

@@ -16,6 +16,7 @@ export interface SyncedOnboardingSnapshot {
   readonly followersCount: number;
   readonly followingCount: number;
   readonly pinnedTweetId: string | null;
+  readonly pinnedPostText?: string | null;
   readonly verified: boolean;
   readonly verifiedType: string | null;
   readonly recentPostsCount: number;
@@ -28,6 +29,12 @@ export function buildSyncedSnapshot(
   data: NonNullable<XApiSyncProfileResponseDto["data"]>,
 ): SyncedOnboardingSnapshot {
   const posts = data.importedPosts.posts;
+  const pinnedTweetId = data.profile.pinnedTweetId?.trim() ?? "";
+  const pinnedPostText =
+    pinnedTweetId.length > 0
+      ? (posts.find((post) => post.xPostId === pinnedTweetId || post.id === pinnedTweetId)?.body ??
+        null)
+      : null;
   const sf = auditStrangerPosts(posts.slice(0, 10).map((post) => post.body));
   const rollingMedianViews = calculateMedian(posts.slice(0, 30).map((post) => post.views));
   return {
@@ -37,6 +44,7 @@ export function buildSyncedSnapshot(
     followersCount: data.profile.followersCount,
     followingCount: data.profile.followingCount,
     pinnedTweetId: data.profile.pinnedTweetId,
+    pinnedPostText,
     verified: data.profile.verified,
     verifiedType: data.profile.verifiedType,
     recentPostsCount: posts.length,

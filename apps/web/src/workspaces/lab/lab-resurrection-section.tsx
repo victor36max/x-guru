@@ -55,10 +55,10 @@ function ResurrectionRowMeta({
   const badge = formatRetryBadge(evaluation, nowMs);
   const badgeCls =
     badge.tone === "cooldown"
-      ? "rounded-full border border-[#b45309] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e]"
+      ? "tnum rounded-full border border-[#b45309] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e]"
       : badge.tone === "exhausted"
-        ? "rounded-full border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]"
-        : "rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]";
+        ? "tnum rounded-full border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]"
+        : "tnum rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]";
   return (
     <div className="min-w-0 flex-1 space-y-1">
       <div className="flex flex-wrap items-center gap-2">

@@ -21,10 +21,28 @@ export interface BioPinnedLinkScanResult {
 }
 
 const RAW_URL_RE = /\b(?:https?:\/\/[^\s<>()]+|www\.[^\s<>()]+)/giu;
-const BARE_SHORTENER_RE =
-  /\b(?:t\.co|bit\.ly|tinyurl\.com|goo\.gl|ow\.ly|buff\.ly|is\.gd|rebrand\.ly|rb\.gy|lnkd\.in|linktr\.ee|cutt\.ly|shorturl\.at)\/[^\s<>()]+/giu;
-const SHORTENER_HOST_RE =
-  /^(?:https?:\/\/)?(?:www\.)?(?:t\.co|bit\.ly|tinyurl\.com|goo\.gl|ow\.gl|ow\.ly|buff\.ly|is\.gd|rebrand\.ly|rb\.gy|lnkd\.in|linktr\.ee|cutt\.ly|shorturl\.at)(?:\/|$)/iu;
+const SHORTENER_HOSTS = [
+  "t.co",
+  "bit.ly",
+  "tinyurl.com",
+  "goo.gl",
+  "ow.gl",
+  "ow.ly",
+  "buff.ly",
+  "is.gd",
+  "rebrand.ly",
+  "rb.gy",
+  "lnkd.in",
+  "linktr.ee",
+  "cutt.ly",
+  "shorturl.at",
+] as const;
+const SHORTENER_HOST_PATTERN = SHORTENER_HOSTS.map((host) => host.replaceAll(".", "\\.")).join("|");
+const BARE_SHORTENER_RE = new RegExp(`\\b(?:${SHORTENER_HOST_PATTERN})\\/[^\\s<>()]+`, "giu");
+const SHORTENER_HOST_RE = new RegExp(
+  `^(?:https?:\\/\\/)?(?:www\\.)?(?:${SHORTENER_HOST_PATTERN})(?:\\/|$)`,
+  "iu",
+);
 const X_INTERNAL_URL_RE = /^https?:\/\/(?:www\.)?(?:x|twitter)\.com(?:\/|$)/iu;
 const TRAILING_PUNCT_RE = /[.,!?;:)\]]+$/u;
 

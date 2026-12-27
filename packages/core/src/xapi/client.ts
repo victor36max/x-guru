@@ -7,6 +7,7 @@ import {
   type EstimateOperationInput,
   type NicheSearchMode,
   WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  buildMovingTrainsPlanEndpoint,
   buildNicheSearchQuery,
   clampMaxResults,
   createHumanPublishConfirmationToken,
@@ -107,7 +108,7 @@ function mapWinningShapes(
 ): readonly XApiMovingTrainItem[] {
   const items: XApiMovingTrainItem[] = [];
   for (const post of snapshots) {
-    if (post.likes < minFaves && post.likes > 0) {
+    if (post.likes < minFaves) {
       continue;
     }
     const createdMs = Date.parse(post.createdAt);
@@ -155,10 +156,10 @@ function runMovingTrainsSearch(
   if (blocked !== null) {
     return Promise.resolve(blocked);
   }
-  const cacheQuery =
-    built.mode === "moving_trains" && built.minFaves === null ? trimmed : built.xQuery;
-  const modeParam = built.mode === "winning_shapes" ? "&mode=winning_shapes" : "";
-  const endpoint = `/tweets/search/recent?query=${encodeURIComponent(cacheQuery)}&max_results=${String(maxResults)}${modeParam}`;
+  const endpoint = buildMovingTrainsPlanEndpoint(trimmed, maxResults, {
+    mode: built.mode,
+    minFaves: built.minFaves ?? undefined,
+  });
   return executeCachedGet<readonly XApiMovingTrainItem[]>(rt, {
     endpoint,
     urlPath: `/tweets/search/recent?query=${encodeURIComponent(built.xQuery)}&max_results=${String(maxResults)}&tweet.fields=created_at,public_metrics,conversation_id,author_id`,

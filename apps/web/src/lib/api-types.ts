@@ -88,6 +88,7 @@ export interface ProfileResponseDto {
   readonly lastXSyncAt?: string | null;
   readonly stageTier?: StageTier;
   readonly mutualCircle?: MutualCircleEvaluation;
+  readonly pinnedPostText?: string | null;
   readonly linkScan?: BioPinnedLinkScanResult;
   readonly syncStats?: ProfileSyncStatsDto;
 }

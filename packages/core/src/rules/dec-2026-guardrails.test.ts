@@ -35,44 +35,57 @@ function decodeFirstUrl(urls: readonly string[]): string {
   return decodeURIComponent(urls[0] ?? "");
 }
 
+const WINNING_SHAPES_MOCK_DATA = [
+  {
+    id: "old-winner",
+    text: "48h old proven shape with 1800 likes and 600 bookmarks",
+    created_at: new Date(BASE_MS - 3 * DAY_MS).toISOString(),
+    public_metrics: {
+      impression_count: 180_000,
+      like_count: 1_800,
+      reply_count: 90,
+      retweet_count: 120,
+      quote_count: 45,
+      bookmark_count: 600,
+    },
+  },
+  {
+    id: "low-likes",
+    text: "Only 120 likes — filtered in winning_shapes",
+    created_at: new Date(BASE_MS - 30 * 60_000).toISOString(),
+    public_metrics: {
+      impression_count: 5_000,
+      like_count: 120,
+      reply_count: 4,
+      retweet_count: 2,
+      quote_count: 1,
+      bookmark_count: 10,
+    },
+  },
+  {
+    id: "zero-likes",
+    text: "Zero likes — must also be filtered out by min_faves:1000",
+    created_at: new Date(BASE_MS - 20 * 60_000).toISOString(),
+    public_metrics: {
+      impression_count: 1_000,
+      like_count: 0,
+      reply_count: 0,
+      retweet_count: 0,
+      quote_count: 0,
+      bookmark_count: 0,
+    },
+  },
+];
+
 function makeWinningShapesMockFetch(seenUrls: string[]): typeof fetch {
   return (input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     seenUrls.push(url);
     return Promise.resolve(
-      new Response(
-        JSON.stringify({
-          data: [
-            {
-              id: "old-winner",
-              text: "48h old proven shape with 1800 likes and 600 bookmarks",
-              created_at: new Date(BASE_MS - 3 * DAY_MS).toISOString(),
-              public_metrics: {
-                impression_count: 180_000,
-                like_count: 1_800,
-                reply_count: 90,
-                retweet_count: 120,
-                quote_count: 45,
-                bookmark_count: 600,
-              },
-            },
-            {
-              id: "low-likes",
-              text: "Only 120 likes — filtered in winning_shapes",
-              created_at: new Date(BASE_MS - 30 * 60_000).toISOString(),
-              public_metrics: {
-                impression_count: 5_000,
-                like_count: 120,
-                reply_count: 4,
-                retweet_count: 2,
-                quote_count: 1,
-                bookmark_count: 10,
-              },
-            },
-          ],
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
+      new Response(JSON.stringify({ data: WINNING_SHAPES_MOCK_DATA }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
     );
   };
 }
@@ -95,10 +108,10 @@ describe("ENG-25 — Bio/Pinned Bad-Link Scanner & Profile Match", () => {
     expect(clean.underTheHoodUrl).toBe(X_UNDER_THE_HOOD_URL);
 
     const bioOnly = scanBioAndPinnedLinks({
-      bioText: "Tools at https://example.com/app and bit.ly/my-link",
+      bioText: "Tools at https://example.com/app, bit.ly/my-link, and ow.gl/short",
     });
     expect(bioOnly.severity).toBe("bio_link_warning");
-    expect(bioOnly.bioShorteners).toEqual(["bit.ly/my-link"]);
+    expect(bioOnly.bioShorteners).toEqual(["bit.ly/my-link", "ow.gl/short"]);
 
     const pinned = scanBioAndPinnedLinks({
       pinnedPostText: "Launch at https://t.co/xyz123 and www.myproduct.io",
@@ -120,6 +133,17 @@ describe("ENG-25 — Bio/Pinned Bad-Link Scanner & Profile Match", () => {
     });
     expect(res.linkScan.severity).toBe("pinned_label_risk");
     expect(res.mutualDensityWarning).toContain("Low mutual density");
+
+    const unknownMutuals = evaluateProfileMatch({
+      faceBiggerThanBackground: true,
+      readerBenefitBio: true,
+      pinnedFourLines: true,
+      topFivePostsMatch: true,
+      bioText: "Sharing daily SQLite notes.",
+      followingCount: 150,
+    });
+    expect(unknownMutuals.mutualCircle).toBeNull();
+    expect(unknownMutuals.mutualDensityWarning).toBeNull();
   });
 });
 

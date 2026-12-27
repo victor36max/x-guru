@@ -194,12 +194,12 @@ export function evaluateProfileMatch(input: ProfileMatchInput): ProfileMatchResu
     pinnedPostText: input.pinnedPostText,
   });
   const mutualCircle =
-    input.followingCount !== undefined || input.mutualCount !== undefined
-      ? evaluateMutualCircle({
-          mutualCount: input.mutualCount ?? 0,
+    input.mutualCount === undefined
+      ? null
+      : evaluateMutualCircle({
+          mutualCount: input.mutualCount,
           followingCount: input.followingCount,
-        })
-      : null;
+        });
 
   return {
     passed: score === 4,

@@ -173,9 +173,10 @@ function buildProfilePayload(ctx: ServerContext) {
     activeWeeklyMutuals: mutualStats.activeWeeklyMutuals,
     followingCount: profile.followingCount,
   });
+  const pinnedPostText = resolvePinnedPostText(db);
   const linkScan = scanBioAndPinnedLinks({
     bioText: profile.bio,
-    pinnedPostText: resolvePinnedPostText(db),
+    pinnedPostText,
   });
   return {
     profile,
@@ -186,6 +187,7 @@ function buildProfilePayload(ctx: ServerContext) {
     lastXSyncAt,
     stageTier: deriveStageTier(profile.followerCount),
     mutualCircle,
+    pinnedPostText,
     linkScan,
     syncStats: {
       recentPostsCount: published.length,

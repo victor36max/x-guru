@@ -16,6 +16,7 @@ import type {
 
 export interface ImportedPostDto {
   readonly id: string;
+  readonly xPostId?: string | null;
   readonly body: string;
   readonly views: number;
   readonly likes: number;

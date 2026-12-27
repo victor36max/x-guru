@@ -72,15 +72,22 @@ describe("ENG-25 Web Guardrail Cards — Links & Reply Promoter", () => {
 });
 
 describe("ENG-25 Web Guardrail Cards — Circle of 50 & Top 3 Bookmarks", () => {
-  it("renders CircleOfFiftyCard with 4x mutual weight and low-density warning", () => {
+  it("renders CircleOfFiftyCard with enamel contrast, .tnum counts, and low-density warning", () => {
     const circle = evaluateMutualCircle({
       mutualCount: 14,
       followingCount: 140,
       activeWeeklyMutuals: 6,
     });
-    render(<CircleOfFiftyCard mutualCircle={circle} surface="enamel" />);
-    expect(screen.getByText(/Circle of 50 Mutuals \(14 \/ 50\)/iu)).toBeTruthy();
+    const { rerender } = render(<CircleOfFiftyCard mutualCircle={circle} surface="enamel" />);
+    const heading = screen.getByRole("heading", { name: /Circle of 50 Mutuals \(14 \/ 50\)/iu });
+    expect(heading.className).toContain("tnum");
+    expect(screen.getByText(/6 weekly-active mutuals/iu).className).toContain("tnum");
+    expect(screen.getByText("Circle of 50 Progress").className).toContain("text-[#dbe4f5]");
+    expect(screen.getByText("14 / 50 mutuals").className).toContain("text-[#f8fafc]");
     expect(screen.getByTestId("low-mutual-density-warning")).toBeTruthy();
+
+    rerender(<CircleOfFiftyCard mutualCircle={circle} surface="porcelain" />);
+    expect(screen.getByText("Circle of 50 Progress").className).toContain("text-[#0f172a]");
   });
 
   it("renders WeeklyTopBookmarksCard and opens Ask Agent with top 3 prompt", () => {

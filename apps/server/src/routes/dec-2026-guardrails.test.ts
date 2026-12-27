@@ -53,6 +53,13 @@ describe("ENG-25 Server Routes — Profile, Health, Today, CRM", () => {
     const app = createApp(ctx);
     try {
       const postId = seedProfileAndPosts(ctx);
+      const profileBody = await readJsonObj(await app.request(jsonReq("/api/profile", "GET")));
+      expect(profileBody).toMatchObject({
+        mutualCircle: { mutualCount: 2, target: 50 },
+        linkScan: { severity: "pinned_label_risk", hasBioRisk: true },
+      });
+      expect(String(profileBody["pinnedPostText"])).toContain("https://t.co/pinned123");
+
       const auditBody = await readJsonObj(
         await app.request(jsonReq("/api/vault/profile-audit", "POST", {})),
       );

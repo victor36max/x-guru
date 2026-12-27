@@ -18,6 +18,7 @@ import type {
 
 export {
   WINNING_SHAPES_DEFAULT_MIN_FAVES,
+  buildMovingTrainsPlanEndpoint,
   buildNicheSearchQuery,
   type BuildNicheSearchQueryOptions,
   type BuiltNicheSearchQuery,

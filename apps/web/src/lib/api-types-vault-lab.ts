@@ -65,6 +65,7 @@ export interface SetTopicInputDto {
 
 export interface VaultLabPostDto {
   readonly id: string;
+  readonly xPostId?: string | null;
   readonly status: PostStatus;
   readonly kind: PostKind;
   readonly shape: PostShape | null;

@@ -144,10 +144,14 @@ function CircleOfFiftyHeader({
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <div>
-        <h3 className={`text-[15px] font-bold ${isPorcelain ? "text-[#0f172a]" : "text-white"}`}>
+        <h3
+          className={`tnum text-[15px] font-bold ${isPorcelain ? "text-[#0f172a]" : "text-white"}`}
+        >
           Circle of 50 Mutuals ({String(mutualCircle.mutualCount)} / {String(mutualCircle.target)})
         </h3>
-        <p className={`mt-0.5 text-[12px] ${isPorcelain ? "text-[#475569]" : "text-[#94a3b8]"}`}>
+        <p
+          className={`tnum mt-0.5 text-[12px] ${isPorcelain ? "text-[#475569]" : "text-[#94a3b8]"}`}
+        >
           Mutual replies carry{" "}
           <strong className={isPorcelain ? "text-[#1548cc]" : "text-[#93c5fd]"}>
             4x ranking weight (20 vs 5)
@@ -182,6 +186,7 @@ export function CircleOfFiftyCard({
       <ProgressBarField
         label="Circle of 50 Progress"
         max={mutualCircle.target}
+        surface={surface}
         tone={mutualCircle.reachedTarget ? "green" : "cobalt"}
         value={Math.min(mutualCircle.target, mutualCircle.mutualCount)}
         valueText={`${String(mutualCircle.mutualCount)} / ${String(mutualCircle.target)} mutuals`}

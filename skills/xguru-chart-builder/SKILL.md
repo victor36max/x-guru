@@ -20,6 +20,7 @@ Over 90% of X readers scroll on iOS mobile. Crisp `2,000×2,000px` Midnight Enam
 3. `before_after` — Split date-stamped transformation card (explicit distinct `before.date` and `after.date`)
 4. `price_breakdown` — Itemized real-numbers cost breakdown + total
 5. `table` — Compact mobile-legible comparison table
+6. `field_guide_slide` — Warm editorial paper (`#f7f3eb` / `#111827` / `#d63624`) multi-slide Field Guide carousel supporting `cover` and `rule` variants at `1:1` (`2,000×2,000px`) or `4:5` (`1,600×2,000px`). Render each slide into `charts/` via `xguru_chart_render` (`saveAsset: true`) and preview in Studio via `xguru_ui_stage_studio` (`target: "chart"`).
 
 ## Verified Tools & CLI Contracts
 

@@ -37,6 +37,23 @@ export const CHART_COLORS = {
 } as const;
 
 /**
+ * High-contrast warm editorial paper palette for `field_guide_slide` carousels.
+ */
+export const EDITORIAL_PAPER_COLORS = {
+  paperBg: "#f7f3eb",
+  paperCard: "#fffdf9",
+  paperRecessed: "#efe9dc",
+  inkPrimary: "#111827",
+  inkSecondary: "#4b5563",
+  vermilionAccent: "#d63624",
+  vermilionInk: "#b9291a",
+  vermilionTextOnFill: "#fffdf9",
+  hairline: "#cfc5b4",
+  hairlineSoft: "#e2dacb",
+  ruleStrong: "#111827",
+} as const;
+
+/**
  * Locked Figtree typography and iOS (>90% mobile) legibility floors for 2000x2000px canvases.
  */
 export const CHART_TYPOGRAPHY = {

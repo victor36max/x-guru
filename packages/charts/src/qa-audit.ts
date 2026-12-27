@@ -2,7 +2,11 @@ import { readPngDimensions } from "./contrast.js";
 import type { ChartQaIssue } from "./qa-spec.js";
 import { auditRenderedSvg, extractWatermarkFromSvg } from "./qa-svg.js";
 import { normalizeWatermarkHandle } from "./text-utils.js";
-import { CHART_DIMENSION_PX } from "./types.js";
+import {
+  CHART_DIMENSION_PX,
+  FIELD_GUIDE_PORTRAIT_HEIGHT_PX,
+  FIELD_GUIDE_PORTRAIT_WIDTH_PX,
+} from "./types.js";
 
 export const MAX_X_CAROUSEL_SLIDES = 4;
 
@@ -31,14 +35,21 @@ export interface CarouselQaReport {
   readonly issues: readonly ChartQaIssue[];
 }
 
+function isAllowedSlideDimensions(width: number, height: number): boolean {
+  if (width === CHART_DIMENSION_PX && height === CHART_DIMENSION_PX) {
+    return true;
+  }
+  return width === FIELD_GUIDE_PORTRAIT_WIDTH_PX && height === FIELD_GUIDE_PORTRAIT_HEIGHT_PX;
+}
+
 function auditSlidePng(slideNumber: number, png: Uint8Array, issues: ChartQaIssue[]): void {
   try {
     const dims = readPngDimensions(png);
-    if (dims.width !== CHART_DIMENSION_PX || dims.height !== CHART_DIMENSION_PX) {
+    if (!isAllowedSlideDimensions(dims.width, dims.height)) {
       issues.push({
         code: "SLIDE_PNG_DIMENSION_MISMATCH",
         severity: "error",
-        message: `Slide ${String(slideNumber)} PNG is ${String(dims.width)}x${String(dims.height)}px; expected ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px.`,
+        message: `Slide ${String(slideNumber)} PNG is ${String(dims.width)}x${String(dims.height)}px; expected ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px or ${String(FIELD_GUIDE_PORTRAIT_WIDTH_PX)}x${String(FIELD_GUIDE_PORTRAIT_HEIGHT_PX)}px.`,
       });
     }
   } catch (error) {
@@ -61,12 +72,12 @@ function auditSlideMedia(
   if (
     slide.width !== undefined &&
     slide.height !== undefined &&
-    (slide.width !== CHART_DIMENSION_PX || slide.height !== CHART_DIMENSION_PX)
+    !isAllowedSlideDimensions(slide.width, slide.height)
   ) {
     issues.push({
       code: "SLIDE_DIMENSION_MISMATCH",
       severity: "error",
-      message: `Slide ${String(num)} dimensions are ${String(slide.width)}x${String(slide.height)}px; expected ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px.`,
+      message: `Slide ${String(num)} dimensions are ${String(slide.width)}x${String(slide.height)}px; expected ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px or ${String(FIELD_GUIDE_PORTRAIT_WIDTH_PX)}x${String(FIELD_GUIDE_PORTRAIT_HEIGHT_PX)}px.`,
     });
   }
   if (slide.svg !== undefined) {

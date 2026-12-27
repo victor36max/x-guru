@@ -61,6 +61,27 @@ const ALL_FIVE_CHART_SPECS = [
     columns: [{ label: "Mode" }, { label: "Calls" }],
     rows: [{ cells: ["Offline", "0"], highlight: true }],
   },
+  {
+    kind: "field_guide_slide",
+    variant: "rule",
+    aspectRatio: "4:5",
+    eyebrow: "X-GURU / FIELD GUIDE",
+    title: "Write Posts First",
+    accentPhrase: "before replies",
+    watermarkHandle: "@builder",
+    includeDefaultDisclaimer: true,
+    slideNumber: 2,
+    totalSlides: 5,
+    ruleNumber: "01",
+    visual: {
+      kind: "bars",
+      bars: [{ label: "Original", valueLabel: "100%", score: 100, accent: true }],
+    },
+    mistakeBody: "Replying cold first.",
+    dataRows: [{ label: "Mutual", value: "4x", highlight: true }],
+    fixThesis: "Ship Line 1 first.",
+    fixSteps: [{ title: "Draft 5 hooks", detail: "Pick #4 or #5" }],
+  },
 ] as const;
 
 async function assertLabTools(tools: readonly XguruAgentTool[]) {
@@ -151,51 +172,66 @@ describe("Lab & Daily Ops domain tools", () => {
   });
 });
 
+function setupSymlinkConfinementChecks(dataDir: string) {
+  const outsideDir = tempDirs.make("xguru-chart-out-");
+  symlinkSync(outsideDir, join(dataDir, "linked-out"));
+  const outsideFile = join(outsideDir, "a.png");
+  writeFileSync(outsideFile, "x", "utf8");
+  symlinkSync(outsideFile, join(dataDir, "linked.png"));
+  for (const spec of ALL_FIVE_CHART_SPECS) {
+    expect(toVisualAssetSpec(parseAgentChartSpec(spec)).items.length).toBeGreaterThan(0);
+  }
+  expect(() => resolveConfinedChartOutPath(dataDir, " ")).toThrow(/empty/u);
+  expect(() => resolveConfinedChartOutPath(dataDir, "../escape.png")).toThrow(/XGURU_DATA_DIR/u);
+  expect(() => resolveConfinedChartOutPath(dataDir, join(dataDir, "linked.png"))).toThrow(
+    /symbolic link/u,
+  );
+  expect(() =>
+    resolveConfinedChartOutPath(dataDir, join(dataDir, "linked-out", "sub", "x.png")),
+  ).toThrow(/symlink/u);
+}
+
+async function runConfinedChartRendering() {
+  const dataDir = tempDirs.make();
+  setupSymlinkConfinementChecks(dataDir);
+  const ctx = createServerContext({ dataDir, env: {}, now: FIXED_NOW });
+  const tools = ctx.getAgent().getTools();
+  try {
+    expect(
+      (
+        await execTool(tools, "xguru_chart_render", {
+          spec: ALL_FIVE_CHART_SPECS[0],
+          outPath: "../escape.png",
+        })
+      ).isError,
+    ).toBe(true);
+    const safe = await execTool(tools, "xguru_chart_render", {
+      spec: ALL_FIVE_CHART_SPECS[4],
+      outPath: "charts/modes.png",
+      saveAsset: true,
+    });
+    expect(safe.isError).toBe(false);
+    expect(existsSync(join(dataDir, "charts", "modes.png"))).toBe(true);
+    const fgRender = await execTool(tools, "xguru_chart_render", {
+      spec: ALL_FIVE_CHART_SPECS[5],
+      outPath: "charts/field-guide-02.png",
+      saveAsset: true,
+    });
+    expect(existsSync(join(dataDir, "charts", "field-guide-02.png"))).toBe(true);
+    expect(
+      (await execTool(tools, "xguru_chart_render", { spec: { kind: "quadrant", title: "Bad" } }))
+        .isError,
+    ).toBe(true);
+    return fgRender;
+  } finally {
+    ctx.close();
+  }
+}
+
 describe("Chart spec rendering & XGURU_DATA_DIR confinement", () => {
-  it("validates all 5 chart kinds, blocks traversal/symlinks, and renders confined PNGs", async () => {
-    const dataDir = tempDirs.make();
-    const outsideDir = tempDirs.make("xguru-chart-out-");
-    symlinkSync(outsideDir, join(dataDir, "linked-out"));
-    const outsideFile = join(outsideDir, "a.png");
-    writeFileSync(outsideFile, "x", "utf8");
-    symlinkSync(outsideFile, join(dataDir, "linked.png"));
-
-    for (const spec of ALL_FIVE_CHART_SPECS) {
-      expect(toVisualAssetSpec(parseAgentChartSpec(spec)).items.length).toBeGreaterThan(0);
-    }
-    expect(() => resolveConfinedChartOutPath(dataDir, " ")).toThrow(/empty/u);
-    expect(() => resolveConfinedChartOutPath(dataDir, "../escape.png")).toThrow(/XGURU_DATA_DIR/u);
-    expect(() => resolveConfinedChartOutPath(dataDir, join(dataDir, "linked.png"))).toThrow(
-      /symbolic link/u,
-    );
-    expect(() =>
-      resolveConfinedChartOutPath(dataDir, join(dataDir, "linked-out", "sub", "x.png")),
-    ).toThrow(/symlink/u);
-
-    const ctx = createServerContext({ dataDir, env: {}, now: FIXED_NOW });
-    const tools = ctx.getAgent().getTools();
-    try {
-      expect(
-        (
-          await execTool(tools, "xguru_chart_render", {
-            spec: ALL_FIVE_CHART_SPECS[0],
-            outPath: "../escape.png",
-          })
-        ).isError,
-      ).toBe(true);
-      const safe = await execTool(tools, "xguru_chart_render", {
-        spec: ALL_FIVE_CHART_SPECS[4],
-        outPath: "charts/modes.png",
-        saveAsset: true,
-      });
-      expect(safe.isError).toBe(false);
-      expect(existsSync(join(dataDir, "charts", "modes.png"))).toBe(true);
-      expect(
-        (await execTool(tools, "xguru_chart_render", { spec: { kind: "quadrant", title: "Bad" } }))
-          .isError,
-      ).toBe(true);
-    } finally {
-      ctx.close();
-    }
+  it("validates all 6 chart kinds, blocks traversal/symlinks, and renders confined PNGs", async () => {
+    const fgRender = await runConfinedChartRendering();
+    expect(fgRender.isError).toBe(false);
+    expect(fgRender.parsed).toMatchObject({ kind: "field_guide_slide", width: 1600, height: 2000 });
   });
 });

@@ -15,6 +15,7 @@ import type {
 } from "@x-guru/charts";
 import type { VisualAssetDto } from "../../../lib";
 import type { VisualSpecBank } from "./visual-canvas-defaults";
+import { hydrateFieldGuideSlide } from "./visual-field-guide-hydrate";
 
 type SpecItem = Readonly<Record<string, string | number | boolean | null>>;
 
@@ -277,17 +278,20 @@ export function hydrateChartSpecFromVisualAsset(
   fallbackBank: VisualSpecBank,
   titleOverride?: string,
 ): ChartSpec {
-  if (asset.templateType === "quadrant") {
+  if (asset.templateType === "quadrant")
     return hydrateQuadrant(asset, fallbackBank.quadrant, titleOverride);
-  }
-  if (asset.templateType === "unfair_ranking") {
+  if (asset.templateType === "unfair_ranking")
     return hydrateRanking(asset, fallbackBank.unfair_ranking, titleOverride);
-  }
-  if (asset.templateType === "before_after") {
+  if (asset.templateType === "before_after")
     return hydrateBeforeAfter(asset, fallbackBank.before_after, titleOverride);
-  }
-  if (asset.templateType === "price_breakdown") {
+  if (asset.templateType === "price_breakdown")
     return hydratePriceBreakdown(asset, fallbackBank.price_breakdown, titleOverride);
+  if (asset.templateType === "field_guide_slide") {
+    return hydrateFieldGuideSlide(
+      asset,
+      fallbackBank.field_guide_slide,
+      hydrateBase(asset, fallbackBank.field_guide_slide, titleOverride),
+    );
   }
   return hydrateTable(asset, fallbackBank.table, titleOverride);
 }

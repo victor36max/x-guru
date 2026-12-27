@@ -6,6 +6,8 @@ export * from "./qa-spec.js";
 export * from "./qa-svg.js";
 export * from "./render.js";
 export * from "./templates/before-after.js";
+export * from "./templates/field-guide.js";
+export * from "./templates/field-guide-serialize.js";
 export * from "./templates/price-breakdown.js";
 export * from "./templates/quadrant.js";
 export * from "./templates/table.js";

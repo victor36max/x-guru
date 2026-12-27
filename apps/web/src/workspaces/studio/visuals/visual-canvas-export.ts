@@ -8,11 +8,11 @@ export interface ExportedPngResult {
   readonly filename: string;
 }
 
-function loadSvgImage(svg: string): Promise<HTMLImageElement> {
+function loadSvgImage(svg: string, width: number, height: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.width = CHART_DIMENSION_PX;
-    img.height = CHART_DIMENSION_PX;
+    img.width = width;
+    img.height = height;
     img.addEventListener(
       "load",
       () => {
@@ -46,22 +46,24 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function rasterizeSvgToVerifiedPng(
   svg: string,
   filename: string,
+  expectedWidth = CHART_DIMENSION_PX,
+  expectedHeight = CHART_DIMENSION_PX,
 ): Promise<ExportedPngResult> {
-  const img = await loadSvgImage(svg);
+  const img = await loadSvgImage(svg, expectedWidth, expectedHeight);
   const canvas = document.createElement("canvas");
-  canvas.width = CHART_DIMENSION_PX;
-  canvas.height = CHART_DIMENSION_PX;
+  canvas.width = expectedWidth;
+  canvas.height = expectedHeight;
   const ctx = canvas.getContext("2d");
   if (ctx === null) {
     throw new Error("2D canvas context is unavailable in this browser.");
   }
-  ctx.drawImage(img, 0, 0, CHART_DIMENSION_PX, CHART_DIMENSION_PX);
+  ctx.drawImage(img, 0, 0, expectedWidth, expectedHeight);
   const blob = await canvasToPngBlob(canvas);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const dims = readPngDimensions(bytes);
-  if (dims.width !== CHART_DIMENSION_PX || dims.height !== CHART_DIMENSION_PX) {
+  if (dims.width !== expectedWidth || dims.height !== expectedHeight) {
     throw new Error(
-      `Expected ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)} PNG, got ${String(dims.width)}x${String(dims.height)}.`,
+      `Expected ${String(expectedWidth)}x${String(expectedHeight)} PNG, got ${String(dims.width)}x${String(dims.height)}.`,
     );
   }
   return {

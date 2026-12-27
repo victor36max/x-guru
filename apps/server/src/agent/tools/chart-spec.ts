@@ -18,6 +18,9 @@ const chartToneSchema = oneOf(["neutral", "cobalt", "green", "amber", "scarlet"]
 const chartThemeSchema = oneOf(["midnight", "porcelain"] as const);
 const watermarkPositionSchema = oneOf(["top-right", "top-left"] as const);
 const tableAlignSchema = oneOf(["left", "center", "right"] as const);
+const fieldGuideVariantSchema = oneOf(["cover", "rule"] as const);
+const fieldGuideAspectSchema = oneOf(["1:1", "4:5"] as const);
+const fieldGuideVisualKindSchema = oneOf(["bars", "comparison", "flow", "callout"] as const);
 
 const chartBaseFields = {
   title: str(),
@@ -130,12 +133,89 @@ const tableSpecSchema = obj({
   summaryNote: opt(str()),
 });
 
+const fieldGuideVisualBlockSchema = obj({
+  kind: fieldGuideVisualKindSchema,
+  caption: opt(str()),
+  bars: opt(
+    arr(
+      obj({
+        label: str(),
+        valueLabel: str(),
+        score: num(),
+        accent: opt(bool()),
+      }),
+    ),
+  ),
+  comparison: opt(
+    obj({
+      leftLabel: str(),
+      leftValue: str(),
+      leftSub: opt(str()),
+      rightLabel: str(),
+      rightValue: str(),
+      rightSub: opt(str()),
+    }),
+  ),
+  flow: opt(
+    arr(
+      obj({
+        label: str(),
+        sub: opt(str()),
+        accent: opt(bool()),
+      }),
+    ),
+  ),
+  callout: opt(
+    obj({
+      badge: opt(str()),
+      stat: str(),
+      caption: str(),
+    }),
+  ),
+});
+
+const fieldGuideSlideSpecSchema = obj({
+  ...chartBaseFields,
+  kind: lit("field_guide_slide"),
+  variant: fieldGuideVariantSchema,
+  aspectRatio: opt(fieldGuideAspectSchema),
+  eyebrow: str(),
+  accentPhrase: opt(str()),
+  slideNumber: num(),
+  totalSlides: num(),
+  editionTag: opt(str()),
+  pipelineSteps: opt(
+    arr(
+      obj({
+        label: str(),
+        detail: opt(str()),
+        highlight: opt(bool()),
+      }),
+    ),
+  ),
+  summaryParagraphs: opt(arr(str())),
+  tocHeading: opt(str()),
+  tocItems: opt(arr(obj({ number: str(), label: str() }))),
+  ruleNumber: opt(str()),
+  problemQuote: opt(str()),
+  visual: opt(fieldGuideVisualBlockSchema),
+  mistakeHeading: opt(str()),
+  mistakeBody: opt(str()),
+  dataHeading: opt(str()),
+  dataRows: opt(arr(obj({ label: str(), value: str(), highlight: opt(bool()) }))),
+  proofNote: opt(str()),
+  fixLabel: opt(str()),
+  fixThesis: opt(str()),
+  fixSteps: opt(arr(obj({ title: str(), detail: str() }))),
+});
+
 export const chartSpecSchema = union([
   quadrantSpecSchema,
   unfairRankingSpecSchema,
   beforeAfterSpecSchema,
   priceBreakdownSpecSchema,
   tableSpecSchema,
+  fieldGuideSlideSpecSchema,
 ]);
 
 const compiledChartSpecValidator = compile(chartSpecSchema);

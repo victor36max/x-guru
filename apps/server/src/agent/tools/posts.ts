@@ -144,6 +144,22 @@ function makePostWorkflowTool(ctx: ServerContext): XguruAgentTool {
   });
 }
 
+function writeChartFileIfRequested(
+  dataDir: string,
+  outPath: string | undefined,
+  png: Uint8Array,
+): string | null {
+  if (outPath === undefined || outPath.trim().length === 0) {
+    return null;
+  }
+  const writtenPath = resolveConfinedChartOutPath(dataDir, outPath);
+  mkdirSync(dirname(writtenPath), { recursive: true });
+  const tempPath = `${writtenPath}.${crypto.randomUUID()}.tmp`;
+  writeFileSync(tempPath, png);
+  renameSync(tempPath, writtenPath);
+  return writtenPath;
+}
+
 function executeChartRender(
   deps: AgentToolDeps,
   args: {
@@ -159,14 +175,9 @@ function executeChartRender(
     throw new Error(`Chart spec failed QA: ${qa.issues.map((i) => i.code).join(", ")}`);
   }
   const rendered = renderChartPng(spec);
-  let writtenPath: string | null = null;
-  if (args.outPath !== undefined && args.outPath.trim().length > 0) {
-    writtenPath = resolveConfinedChartOutPath(deps.getDataDir(), args.outPath);
-    mkdirSync(dirname(writtenPath), { recursive: true });
-    const tempPath = `${writtenPath}.${crypto.randomUUID()}.tmp`;
-    writeFileSync(tempPath, rendered.png);
-    renameSync(tempPath, writtenPath);
-  }
+  const writtenPath = writeChartFileIfRequested(deps.getDataDir(), args.outPath, rendered.png);
+  const slideOrder =
+    spec.kind === "field_guide_slide" ? spec.slideNumber : (spec.slideIndicator?.current ?? 1);
   const savedAsset =
     args.saveAsset === true || args.postId !== undefined
       ? deps.ctx.getDb().repos.posts.createVisualAsset({
@@ -179,6 +190,7 @@ function executeChartRender(
           widthPx: rendered.width,
           heightPx: rendered.height,
           renderedPngPath: writtenPath,
+          carouselSlideOrder: slideOrder,
         })
       : null;
   if (savedAsset !== null) {
@@ -200,7 +212,7 @@ function makeChartRenderTool(deps: AgentToolDeps): XguruAgentTool {
     name: "xguru_chart_render",
     label: "Visual Chart Renderer",
     description:
-      "Render deterministic 2,000x2,000px SVG + PNG chart via @x-guru/charts (outPath confined inside XGURU_DATA_DIR).",
+      "Render deterministic 2,000x2,000px (or 1,600x2,000px 4:5 portrait field_guide_slide) SVG + PNG charts via @x-guru/charts (quadrant, unfair_ranking, before_after, price_breakdown, table, field_guide_slide). outPath is strictly confined inside XGURU_DATA_DIR.",
     parameters: obj({
       spec: map(unknown()),
       outPath: opt(str()),

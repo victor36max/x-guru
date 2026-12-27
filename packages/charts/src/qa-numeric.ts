@@ -2,6 +2,8 @@ import type {
   BeforeAfterChartSpec,
   BeforeAfterPanel,
   ChartSpec,
+  FieldGuideSlideChartSpec,
+  FieldGuideVisualBlock,
   PriceBreakdownChartSpec,
   QuadrantChartSpec,
   TableChartSpec,
@@ -158,6 +160,84 @@ function extractTableNumbers(spec: TableChartSpec): NumericQaItem[] {
   return items;
 }
 
+function extractComparisonAndCalloutNumbers(
+  visual: FieldGuideVisualBlock,
+  items: NumericQaItem[],
+): void {
+  if (visual.comparison !== undefined) {
+    const c = visual.comparison;
+    pushIfNumeric(items, "visual.comparison.leftValue", c.leftLabel, c.leftValue);
+    pushIfNumeric(items, "visual.comparison.leftSub", `${c.leftLabel} note`, c.leftSub);
+    pushIfNumeric(items, "visual.comparison.rightValue", c.rightLabel, c.rightValue);
+    pushIfNumeric(items, "visual.comparison.rightSub", `${c.rightLabel} note`, c.rightSub);
+  }
+  if (visual.callout !== undefined) {
+    pushIfNumeric(items, "visual.callout.stat", "Callout stat", visual.callout.stat);
+    pushIfNumeric(items, "visual.callout.caption", "Callout caption", visual.callout.caption);
+  }
+}
+
+function extractFieldGuideVisualNumbers(
+  visual: FieldGuideVisualBlock | undefined,
+  items: NumericQaItem[],
+): void {
+  if (visual === undefined) {
+    return;
+  }
+  pushIfNumeric(items, "visual.caption", "Visual caption", visual.caption);
+  for (const [idx, bar] of (visual.bars ?? []).entries()) {
+    pushIfNumeric(items, `visual.bars[${String(idx)}].label`, bar.label, bar.label);
+    pushIfNumeric(
+      items,
+      `visual.bars[${String(idx)}].valueLabel`,
+      `${bar.label} value`,
+      bar.valueLabel,
+    );
+  }
+  for (const [idx, node] of (visual.flow ?? []).entries()) {
+    pushIfNumeric(items, `visual.flow[${String(idx)}].label`, node.label, node.label);
+    pushIfNumeric(items, `visual.flow[${String(idx)}].sub`, `${node.label} sub`, node.sub);
+  }
+  extractComparisonAndCalloutNumbers(visual, items);
+}
+
+function extractFieldGuideNumbers(spec: FieldGuideSlideChartSpec): NumericQaItem[] {
+  const items: NumericQaItem[] = [];
+  pushIfNumeric(items, "eyebrow", "Eyebrow", spec.eyebrow);
+  pushIfNumeric(items, "editionTag", "Edition tag", spec.editionTag);
+  pushIfNumeric(items, "accentPhrase", "Accent phrase", spec.accentPhrase);
+  pushIfNumeric(items, "problemQuote", "Problem quote", spec.problemQuote);
+  pushIfNumeric(items, "mistakeBody", "The mistake", spec.mistakeBody);
+  pushIfNumeric(items, "proofNote", "Proof note", spec.proofNote);
+  pushIfNumeric(items, "fixThesis", "THE FIX thesis", spec.fixThesis);
+  for (const [idx, step] of (spec.pipelineSteps ?? []).entries()) {
+    pushIfNumeric(items, `pipelineSteps[${String(idx)}].label`, step.label, step.label);
+    pushIfNumeric(
+      items,
+      `pipelineSteps[${String(idx)}].detail`,
+      `${step.label} detail`,
+      step.detail,
+    );
+  }
+  for (const [idx, para] of (spec.summaryParagraphs ?? []).entries()) {
+    pushIfNumeric(items, `summaryParagraphs[${String(idx)}]`, `Summary #${String(idx + 1)}`, para);
+  }
+  for (const [idx, row] of (spec.dataRows ?? []).entries()) {
+    pushIfNumeric(items, `dataRows[${String(idx)}].value`, row.label, row.value);
+  }
+  for (const [idx, step] of (spec.fixSteps ?? []).entries()) {
+    pushIfNumeric(items, `fixSteps[${String(idx)}].title`, `Fix #${String(idx + 1)}`, step.title);
+    pushIfNumeric(
+      items,
+      `fixSteps[${String(idx)}].detail`,
+      `Fix #${String(idx + 1)} detail`,
+      step.detail,
+    );
+  }
+  extractFieldGuideVisualNumbers(spec.visual, items);
+  return items;
+}
+
 function extractTemplateNumbers(spec: ChartSpec): NumericQaItem[] {
   switch (spec.kind) {
     case "quadrant": {
@@ -174,6 +254,9 @@ function extractTemplateNumbers(spec: ChartSpec): NumericQaItem[] {
     }
     case "table": {
       return extractTableNumbers(spec);
+    }
+    case "field_guide_slide": {
+      return extractFieldGuideNumbers(spec);
     }
     default: {
       const unreachable: never = spec;

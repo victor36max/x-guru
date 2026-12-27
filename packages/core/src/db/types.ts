@@ -102,6 +102,7 @@ export const VISUAL_ASSET_TEMPLATES = [
   "before_after",
   "price_breakdown",
   "table",
+  "field_guide_slide",
 ] as const;
 export type VisualAssetTemplate = (typeof VISUAL_ASSET_TEMPLATES)[number];
 

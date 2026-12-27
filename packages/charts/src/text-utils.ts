@@ -160,6 +160,7 @@ export interface MultilineTextOptions {
   readonly lineHeightPx: number;
   readonly fontSizePx: number;
   readonly fontWeight: 400 | 600 | 700;
+  readonly fontStyle?: "normal" | "italic";
   readonly fill: string;
   readonly anchor?: "start" | "middle" | "end";
   readonly letterSpacing?: string;
@@ -181,6 +182,9 @@ export function renderMultilineText(options: MultilineTextOptions): string {
     `font-weight="${String(options.fontWeight)}"`,
     `text-anchor="${anchor}"`,
   ];
+  if (options.fontStyle === "italic") {
+    attrs.push(`font-style="italic"`);
+  }
   if (options.letterSpacing !== undefined) {
     attrs.push(`letter-spacing="${options.letterSpacing}"`);
   }

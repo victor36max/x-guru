@@ -3,6 +3,7 @@ import { normalizeWatermarkHandle, resolveDisclaimer } from "./text-utils.js";
 import type {
   BeforeAfterChartSpec,
   ChartSpec,
+  FieldGuideSlideChartSpec,
   PriceBreakdownChartSpec,
   QuadrantChartSpec,
   TableChartSpec,
@@ -129,6 +130,46 @@ function validateTableSpec(spec: TableChartSpec, issues: ChartQaIssue[]): void {
   }
 }
 
+function validateFieldGuideSpec(spec: FieldGuideSlideChartSpec, issues: ChartQaIssue[]): void {
+  if (spec.eyebrow.trim().length === 0) {
+    issues.push({
+      code: "EMPTY_FIELD_GUIDE_EYEBROW",
+      severity: "error",
+      message: "Field Guide slides require a top hairline eyebrow label.",
+    });
+  }
+  if (
+    !Number.isInteger(spec.slideNumber) ||
+    !Number.isInteger(spec.totalSlides) ||
+    spec.slideNumber < 1 ||
+    spec.totalSlides < spec.slideNumber
+  ) {
+    issues.push({
+      code: "INVALID_SLIDE_RANGE",
+      severity: "error",
+      message: `Slide counter ${String(spec.slideNumber)} of ${String(spec.totalSlides)} must satisfy 1 <= slideNumber <= totalSlides.`,
+    });
+  }
+  if (spec.variant === "cover") {
+    if ((spec.tocItems ?? []).length === 0) {
+      issues.push({
+        code: "EMPTY_COVER_TOC",
+        severity: "warning",
+        message:
+          "Cover slides earn more bookmarks when the INSIDE table of contents lists key rules.",
+      });
+    }
+    return;
+  }
+  if ((spec.mistakeBody?.trim().length ?? 0) === 0 && (spec.fixThesis?.trim().length ?? 0) === 0) {
+    issues.push({
+      code: "EMPTY_RULE_BODY",
+      severity: "warning",
+      message: 'Rule slides should include "The mistake" and/or "THE FIX" thesis.',
+    });
+  }
+}
+
 function validateTemplateSpecific(spec: ChartSpec, issues: ChartQaIssue[]): void {
   switch (spec.kind) {
     case "quadrant": {
@@ -149,6 +190,10 @@ function validateTemplateSpecific(spec: ChartSpec, issues: ChartQaIssue[]): void
     }
     case "table": {
       validateTableSpec(spec, issues);
+      break;
+    }
+    case "field_guide_slide": {
+      validateFieldGuideSpec(spec, issues);
       break;
     }
   }

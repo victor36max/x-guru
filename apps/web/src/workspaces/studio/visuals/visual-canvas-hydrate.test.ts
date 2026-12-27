@@ -145,6 +145,94 @@ function hydrateTableCases() {
   };
 }
 
+function assertFieldGuideCoverHydration() {
+  const bank = buildInitialVisualSpecBank("@builder");
+  const hydratedCover = hydrateChartSpecFromVisualAsset(
+    makeVisualAsset({
+      templateType: "field_guide_slide",
+      title: "Break Out Cover",
+      widthPx: 2000,
+      heightPx: 2000,
+      carouselSlideOrder: 1,
+      specJson: {
+        theme: "porcelain_white",
+        items: [
+          {
+            rowKind: "meta",
+            variant: "cover",
+            aspectRatio: "1:1",
+            eyebrow: "CUSTOM / GUIDE",
+            accentPhrase: "no pods",
+            slideNumber: 1,
+            totalSlides: 4,
+            editionTag: "2026 ED",
+            tocHeading: "CONTENTS",
+          },
+          { rowKind: "pipeline", label: "Write", detail: "5 hooks", highlight: true },
+          { rowKind: "summary", text: "First summary paragraph." },
+          { rowKind: "toc", number: "01", label: "Posts first" },
+        ],
+      },
+    }),
+    bank,
+  );
+  expect(hydratedCover).toMatchObject({
+    kind: "field_guide_slide",
+    variant: "cover",
+    aspectRatio: "1:1",
+    eyebrow: "CUSTOM / GUIDE",
+    editionTag: "2026 ED",
+    tocHeading: "CONTENTS",
+    pipelineSteps: [{ label: "Write", detail: "5 hooks", highlight: true }],
+    summaryParagraphs: ["First summary paragraph."],
+    tocItems: [{ number: "01", label: "Posts first" }],
+  });
+}
+
+const SAMPLE_RULE_ITEMS: Array<Record<string, string | number | boolean | null>> = [
+  {
+    rowKind: "meta",
+    variant: "rule",
+    eyebrow: "FIELD GUIDE",
+    slideNumber: 2,
+    totalSlides: 5,
+    ruleNumber: "02",
+    problemQuote: '"Low bookmarks"',
+    mistakeBody: "Writing essays too early.",
+    proofNote: "Verified on 30-post batch.",
+    fixThesis: "Build scannable lists.",
+    visualKind: "comparison",
+    visualCaption: "Reach vs saves",
+  },
+  {
+    rowKind: "visual_comparison",
+    leftLabel: "Essay",
+    leftValue: "2 saves",
+    rightLabel: "List",
+    rightValue: "48 saves",
+  },
+  { rowKind: "visual_bar", label: "Bars", valueLabel: "80%", score: 80, accent: true },
+  { rowKind: "visual_flow", label: "Flow", sub: "Step", accent: true },
+  { rowKind: "visual_callout", badge: "STAT", stat: "4x", caption: "Lift" },
+  { rowKind: "data", label: "Mutual", value: "20 pts", highlight: true },
+  { rowKind: "fix", title: "Step 1", detail: "Action 1" },
+];
+
+function hydrateFieldGuideRuleFixture() {
+  const bank = buildInitialVisualSpecBank("@builder");
+  return hydrateChartSpecFromVisualAsset(
+    makeVisualAsset({
+      templateType: "field_guide_slide",
+      title: "Rule Two",
+      widthPx: 1600,
+      heightPx: 2000,
+      carouselSlideOrder: 2,
+      specJson: { theme: "porcelain_white", items: SAMPLE_RULE_ITEMS },
+    }),
+    bank,
+  );
+}
+
 describe("hydrateChartSpecFromVisualAsset", () => {
   it("hydrates quadrant and unfair_ranking saved visual assets", () => {
     expect(assertQuadrantAndRankingHydration()).toMatchObject({
@@ -167,5 +255,18 @@ describe("hydrateChartSpecFromVisualAsset", () => {
   it("hydrates table visual assets in both column-keyed and pipe-delimited formats with fallbacks", () => {
     const { bank, emptyTable } = hydrateTableCases();
     expect(emptyTable).toMatchObject({ kind: "table", rows: bank.table.rows });
+  });
+
+  it("hydrates field_guide_slide saved assets for cover (1:1) and rule (4:5)", () => {
+    assertFieldGuideCoverHydration();
+    expect(hydrateFieldGuideRuleFixture()).toMatchObject({
+      kind: "field_guide_slide",
+      variant: "rule",
+      aspectRatio: "4:5",
+      ruleNumber: "02",
+      visual: { kind: "comparison", comparison: { leftLabel: "Essay", rightValue: "48 saves" } },
+      dataRows: [{ label: "Mutual", value: "20 pts", highlight: true }],
+      fixSteps: [{ title: "Step 1", detail: "Action 1" }],
+    });
   });
 });

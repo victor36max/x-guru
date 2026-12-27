@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockClipboard, setupStudioFetch } from "../test/studio-test-helpers";
@@ -81,7 +81,7 @@ describe("StudioWorkspace 2b — V2 Manual Mode", () => {
     setFieldValue(screen.getByLabelText(/Hours Elapsed Since V1/iu), "30");
     setFieldValue(screen.getByLabelText(/V1 Original Post Text/iu), "My V1 manual post");
     fireEvent.click(screen.getByRole("button", { name: "Mine Gaps & Objections" }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(await within(screen.getByTestId("v2-studio-section")).findByRole("alert")).toBeTruthy();
   });
 });
 
@@ -181,7 +181,7 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline)", () => {
     setFieldValue(screen.getByLabelText("Source Idea Title"), "");
     setFieldValue(screen.getByLabelText("Core Idea / Lived Takeaway"), "");
     fireEvent.click(screen.getByRole("button", { name: /Generate 5 Derivative Briefs/iu }));
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(await within(screen.getByTestId("multiplier-section")).findByRole("alert")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Open Ch 16 4-Prompt Drawer/iu }));
     expect(await screen.findByTestId("four-prompts-drawer")).toBeTruthy();

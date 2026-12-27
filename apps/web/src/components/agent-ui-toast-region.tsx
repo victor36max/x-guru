@@ -6,7 +6,7 @@ import {
   ToastRegion,
   ToastTitle,
 } from "@ui-sdk/react/toast";
-import { agentUiToaster, useAgentUiBridgeStore } from "../lib/agent-ui-bridge";
+import { agentUiToaster } from "../lib/agent-ui-bridge";
 import { CloseIcon } from "./ui";
 
 const TOAST_CARD_CLASS =
@@ -16,10 +16,10 @@ const TOAST_DOT_CLASS =
   "mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#1e5bff] in-data-[type=success]:bg-[#22b14c] in-data-[type=warning]:bg-[#ffc20e]";
 
 const TOAST_ACTION_CLASS =
-  "mt-2 inline-flex cursor-pointer items-center rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-150 hover:bg-[#1548cc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]";
+  "mt-2 inline-flex cursor-pointer items-center rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors duration-150 hover:bg-[#1548cc] active:bg-[#103194] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 data-pending:opacity-80";
 
 const TOAST_CLOSE_CLASS =
-  "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-[#24345e] bg-[#080e24] text-[#94a3b8] transition-colors duration-150 hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]";
+  "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-[#24345e] bg-[#080e24] text-[#94a3b8] transition-colors duration-150 hover:border-[#4c7eff] hover:text-white active:bg-[#0b1230] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 data-pending:opacity-80";
 
 function renderAgentToastItem(item: { readonly action?: unknown }) {
   return (
@@ -38,10 +38,6 @@ function renderAgentToastItem(item: { readonly action?: unknown }) {
 }
 
 export function AgentUiToastRegion() {
-  const hasNotified = useAgentUiBridgeStore().hasNotified;
-  if (!hasNotified) {
-    return null;
-  }
   return (
     <ToastRegion
       align="end"

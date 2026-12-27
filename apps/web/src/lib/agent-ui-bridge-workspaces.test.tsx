@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderAppAtRoute } from "../test/test-helpers";
 import {
   dispatchAgentUiCommand,
+  getAgentUiBridgeSnapshot,
   replayAgentUiCommand,
   resetAgentUiBridgeStore,
 } from "./agent-ui-bridge";
@@ -13,6 +14,40 @@ import {
   readAgentFocusedAttr,
   readTextareaValue,
 } from "./agent-ui-bridge-test-fixtures";
+
+async function assertStudioChartTargets() {
+  act(() => {
+    dispatchAgentUiCommand(
+      makeUiEnvelope("uic-chart", "stage_studio", {
+        target: "chart",
+        chartAssetId: "before_after",
+        title: "Before vs After WAL",
+      }),
+    );
+  });
+  expect(await screen.findByTestId("visual-canvas-section")).toBeTruthy();
+  expect(await screen.findByDisplayValue("Before vs After WAL")).toBeTruthy();
+
+  act(() => {
+    dispatchAgentUiCommand(
+      makeUiEnvelope("uic-chart-asset", "stage_studio", {
+        target: "chart",
+        chartAssetId: "va-custom-1",
+      }),
+    );
+  });
+  expect(await screen.findByDisplayValue("Saved VPS Cost Breakdown")).toBeTruthy();
+
+  act(() => {
+    dispatchAgentUiCommand(
+      makeUiEnvelope("uic-chart-missing", "stage_studio", {
+        target: "chart",
+        chartAssetId: "va-missing-404",
+      }),
+    );
+  });
+  expect(await screen.findByText(/va-missing-404.*not found/iu)).toBeTruthy();
+}
 
 async function assertStudioHookIntroChartTargets() {
   renderAppAtRoute("/studio");
@@ -38,26 +73,7 @@ async function assertStudioHookIntroChartTargets() {
   });
   expect(await screen.findByDisplayValue("I'm 30.")).toBeTruthy();
   expect(screen.queryByTestId("intro-locked-banner")).toBeNull();
-
-  act(() => {
-    dispatchAgentUiCommand(
-      makeUiEnvelope("uic-chart", "stage_studio", {
-        target: "chart",
-        chartAssetId: "before_after",
-        title: "Before vs After WAL",
-      }),
-    );
-  });
-  act(() => {
-    dispatchAgentUiCommand(
-      makeUiEnvelope("uic-chart-asset", "stage_studio", {
-        target: "chart",
-        chartAssetId: "va-custom-1",
-        title: "Saved Chart Asset",
-      }),
-    );
-  });
-  expect(await screen.findByTestId("visual-canvas-section")).toBeTruthy();
+  await assertStudioChartTargets();
 }
 
 async function assertStudioStarterReplayAndShipOrTrash() {
@@ -87,7 +103,10 @@ async function assertStudioStarterReplayAndShipOrTrash() {
       }),
     );
   });
-  expect(await screen.findByTestId("studio-scratchpad-strip")).toBeTruthy();
+  const scratchStrip = await screen.findByTestId("studio-scratchpad-strip");
+  await waitFor(() => {
+    expect(readAgentFocusedAttr(scratchStrip)).toBe("true");
+  });
 }
 
 async function assertVaultCalibrationAndQuestBridge(
@@ -124,7 +143,10 @@ async function assertVaultCalibrationAndQuestBridge(
   await waitFor(() => {
     expect(router.state.location.pathname).toBe("/");
   });
-  expect(await screen.findByTestId("quest-day-row-15")).toBeTruthy();
+  const questRow15 = await screen.findByTestId("quest-day-row-15");
+  await waitFor(() => {
+    expect(readAgentFocusedAttr(questRow15)).toBe("true");
+  });
 }
 
 async function assertPaletteSettingsAndLabFocus(
@@ -146,6 +168,7 @@ async function assertPaletteSettingsAndLabFocus(
   await waitFor(() => {
     expect(router.state.location.pathname).toBe("/settings");
   });
+  expect(getAgentUiBridgeSnapshot().pendingPanel).toBeNull();
 
   act(() => {
     dispatchAgentUiCommand(

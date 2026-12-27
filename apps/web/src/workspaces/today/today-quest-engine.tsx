@@ -7,7 +7,7 @@ import {
   type QuestProgressSummary,
   THIRTY_DAY_QUESTS,
 } from "@x-guru/core";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   PORCELAIN_CARD,
@@ -17,7 +17,7 @@ import {
 import {
   type QuestDayRecordDto,
   type QuestListResponseDto,
-  triggerAgentFocusBeacon,
+  pollForDomElementAndBeacon,
   useAgentQuestDay,
 } from "../../lib";
 import { ActiveMissionSpotlight, MissionToolLink } from "./today-quest-spotlight";
@@ -219,15 +219,23 @@ function phaseForQuestDay(day: number): QuestPhaseId {
 
 function useQuestPhaseSelection(defaultPhase: QuestPhaseId | undefined) {
   const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
+  const cancelPollRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      cancelPollRef.current?.();
+      cancelPollRef.current = null;
+    },
+    [],
+  );
   const onPhaseChange = useCallback((next: string | null) => {
     setSelectedPhase(next);
   }, []);
   const handleAgentQuestDay = useCallback((day: number) => {
     setSelectedPhase(phaseForQuestDay(day));
-    requestAnimationFrame(() => {
-      const target = document.querySelector(`[data-testid="quest-day-row-${String(day)}"]`);
-      triggerAgentFocusBeacon(`quest_day:${String(day)}`, target);
-    });
+    cancelPollRef.current?.();
+    cancelPollRef.current = pollForDomElementAndBeacon(`quest_day:${String(day)}`, () =>
+      document.querySelector(`[data-testid="quest-day-row-${String(day)}"]`),
+    );
   }, []);
   useAgentQuestDay(handleAgentQuestDay);
   return { activePhase: selectedPhase ?? defaultPhase ?? "get_a_face", onPhaseChange };

@@ -73,6 +73,50 @@ const STATIC_MOCK_ROUTES: readonly (readonly [string, () => unknown])[] = [
   ["/api/studio/starters", () => ({ starters: [], categories: [] })],
   ["/api/studio/intros", () => ({ versions: [], pinned: null })],
   [
+    "/api/studio/visual-assets",
+    () => ({
+      assets: [
+        {
+          id: "va-custom-1",
+          postId: null,
+          templateType: "price_breakdown",
+          title: "Saved VPS Cost Breakdown",
+          specJson: {
+            subtitle: "Hydrated from Studio DB",
+            theme: "porcelain_white",
+            items: [
+              {
+                label: "Single VPS",
+                amount: 12,
+                formattedValue: "$12",
+                shareLabel: "60%",
+                totalLabel: "Monthly Total",
+                totalValue: "$20",
+              },
+              {
+                label: "Backups",
+                amount: 8,
+                formattedValue: "$8",
+                shareLabel: "40%",
+                totalLabel: "Monthly Total",
+                totalValue: "$20",
+              },
+            ],
+          },
+          watermarkHandle: "@bridge_dev",
+          disclaimerText: "Measured on local VPS.",
+          widthPx: 2000,
+          heightPx: 2000,
+          renderedPngPath: null,
+          carouselSlideOrder: 1,
+          numericQaVerified: true,
+          createdAt: "2026-12-26T09:00:00.000Z",
+          updatedAt: "2026-12-26T09:00:00.000Z",
+        },
+      ],
+    }),
+  ],
+  [
     "/api/vault/stories",
     () => ({
       stories: [

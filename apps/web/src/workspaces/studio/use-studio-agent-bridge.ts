@@ -1,5 +1,5 @@
 import { POST_STARTERS } from "@x-guru/core";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   type PendingContextChange,
   type PendingPanelOpen,
@@ -7,8 +7,9 @@ import {
   type PostDto,
   type StageStudioCommandPayload,
   consumeAgentBridgeSlot,
+  consumeAgentStudioStages,
   fetchPostDetails,
-  triggerAgentFocusBeacon,
+  pollForDomElementAndBeacon,
   useAgentRouteTab,
   useAgentUiBridgeStore,
 } from "../../lib";
@@ -118,13 +119,11 @@ function loadPostForPanel(
   })();
 }
 
-function focusShipOrTrashStrip(): void {
-  requestAnimationFrame(() => {
-    const target =
-      document.querySelector('[data-testid="ship-or-trash-banner"]') ??
-      document.querySelector('[data-testid="studio-scratchpad-strip"]');
-    triggerAgentFocusBeacon("panel:ship_or_trash", target);
-  });
+function findShipOrTrashStrip(): Element | null {
+  return (
+    document.querySelector('[data-testid="ship-or-trash-banner"]') ??
+    document.querySelector('[data-testid="studio-scratchpad-strip"]')
+  );
 }
 
 function useStudioContextEffect(
@@ -143,17 +142,34 @@ function useStudioContextEffect(
   }, [pendingContext, setActiveTab]);
 }
 
+function applyStudioStageItem(
+  payload: StageStudioCommandPayload,
+  deps: StudioAgentBridgeParams,
+): void {
+  if (payload.target === "composer") {
+    applyComposerStage(payload, deps);
+  } else if (payload.target === "hooks") {
+    applyHooksStage(payload, deps);
+  } else if (payload.target === "starter") {
+    applyStarterStage(payload, deps);
+  } else if (payload.target === "intro") {
+    deps.setActiveTab("intro");
+  } else {
+    deps.setActiveTab("visual_canvas");
+  }
+}
+
 function useStudioStageEffect(
-  pendingStudioStage: PendingStudioStage | null,
+  pendingStudioStages: readonly PendingStudioStage[],
   p: StudioAgentBridgeParams,
 ): void {
   const { allPosts, setActiveTab, setDraft, setGateOpen, setSavedMessage, setErrorMessage } = p;
   useEffect(() => {
-    if (pendingStudioStage === null) {
+    if (pendingStudioStages.length === 0) {
       return;
     }
-    const { seq, payload } = pendingStudioStage;
-    consumeAgentBridgeSlot("pendingStudioStage", seq);
+    const items = [...pendingStudioStages];
+    consumeAgentStudioStages(items.map((item) => item.seq));
     const deps = {
       allPosts,
       setActiveTab,
@@ -162,20 +178,12 @@ function useStudioStageEffect(
       setSavedMessage,
       setErrorMessage,
     };
-    if (payload.target === "composer") {
-      applyComposerStage(payload, deps);
-    } else if (payload.target === "hooks") {
-      applyHooksStage(payload, deps);
-    } else if (payload.target === "starter") {
-      applyStarterStage(payload, deps);
-    } else if (payload.target === "intro") {
-      setActiveTab("intro");
-    } else {
-      setActiveTab("visual_canvas");
+    for (const item of items) {
+      applyStudioStageItem(item.payload, deps);
     }
   }, [
     allPosts,
-    pendingStudioStage,
+    pendingStudioStages,
     setActiveTab,
     setDraft,
     setErrorMessage,
@@ -191,6 +199,14 @@ function useStudioPanelEffect(
   setActiveTab: (tab: StudioTabId) => void,
   setGateOpen: (open: boolean) => void,
 ): void {
+  const cancelPollRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      cancelPollRef.current?.();
+      cancelPollRef.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     if (pendingPanel === null) {
       return;
@@ -208,7 +224,8 @@ function useStudioPanelEffect(
       return;
     }
     setActiveTab("composer");
-    focusShipOrTrashStrip();
+    cancelPollRef.current?.();
+    cancelPollRef.current = pollForDomElementAndBeacon("panel:ship_or_trash", findShipOrTrashStrip);
   }, [allPosts, pendingPanel, setActiveTab, setDraft, setGateOpen]);
 }
 
@@ -225,6 +242,6 @@ export function useStudioAgentBridge(p: StudioAgentBridgeParams): void {
   );
   useAgentRouteTab("/studio", handleRouteTab);
   useStudioContextEffect(snap.pendingContext, setActiveTab);
-  useStudioStageEffect(snap.pendingStudioStage, p);
+  useStudioStageEffect(snap.pendingStudioStages, p);
   useStudioPanelEffect(snap.pendingPanel, p.allPosts, p.setDraft, setActiveTab, p.setGateOpen);
 }

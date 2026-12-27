@@ -9,8 +9,8 @@ import {
   consumeAgentBridgeSlot,
   consumeAgentNotifications,
   getAgentUiBridgeSnapshot,
+  pollForDomElementAndBeacon,
   subscribeAgentUiBridge,
-  triggerAgentFocusBeacon,
 } from "./agent-ui-bridge-store";
 import type { AgentUiFocusKind, AgentUiRoute, NotifyCommandPayload } from "./agent-ui-bridge-types";
 import { copyToClipboard } from "./clipboard";
@@ -130,31 +130,13 @@ function useBridgeFocusEffect(pendingFocus: PendingFocusRequest | null): void {
     let cleanup: (() => void) | undefined;
     if (pendingFocus !== null) {
       const { seq, kind, id } = pendingFocus;
-      const key = `${kind}:${id}`;
-      const existing = findAgentItemElement(kind, id);
-      if (existing === null) {
-        let attempts = 0;
-        const timer = window.setInterval(() => {
-          attempts += 1;
-          const found = findAgentItemElement(kind, id);
-          if (found !== null) {
-            window.clearInterval(timer);
-            consumeAgentBridgeSlot("pendingFocus", seq);
-            triggerAgentFocusBeacon(key, found);
-            return;
-          }
-          if (attempts >= 25) {
-            window.clearInterval(timer);
-            consumeAgentBridgeSlot("pendingFocus", seq);
-          }
-        }, 100);
-        cleanup = () => {
-          window.clearInterval(timer);
-        };
-      } else {
-        consumeAgentBridgeSlot("pendingFocus", seq);
-        triggerAgentFocusBeacon(key, existing);
-      }
+      cleanup = pollForDomElementAndBeacon(
+        `${kind}:${id}`,
+        () => findAgentItemElement(kind, id),
+        () => {
+          consumeAgentBridgeSlot("pendingFocus", seq);
+        },
+      );
     }
     return cleanup;
   }, [pendingFocus]);

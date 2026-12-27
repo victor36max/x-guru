@@ -94,7 +94,10 @@ function QueuedPostRow(p: QueuedPostRowProps) {
   }, [p]);
 
   return (
-    <li className="rounded-[6px] border border-[#cbd5e1] bg-white p-4">
+    <li
+      className="rounded-[6px] border border-[#cbd5e1] bg-white p-4"
+      data-agent-item={`post:${p.post.id}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <p className="text-[14px] font-bold text-[#0f172a]">{firstLine}</p>

@@ -55,7 +55,7 @@ export interface AgentUiBridgeSnapshot {
     readonly route: AgentUiRoute;
     readonly tab: string;
   } | null;
-  readonly pendingStudioStage: PendingStudioStage | null;
+  readonly pendingStudioStages: readonly PendingStudioStage[];
   readonly pendingIntroStage: {
     readonly seq: number;
     readonly commandId: string;
@@ -72,7 +72,6 @@ export interface AgentUiBridgeSnapshot {
   readonly pendingFocus: PendingFocusRequest | null;
   readonly pendingContext: PendingContextChange | null;
   readonly pendingNotifications: readonly PendingNotification[];
-  readonly hasNotified: boolean;
   readonly activeBeaconKey: string | null;
   readonly lastCommand: ParsedAgentUiCommand | null;
 }
@@ -80,14 +79,13 @@ export interface AgentUiBridgeSnapshot {
 export const EMPTY_BRIDGE_SNAPSHOT: AgentUiBridgeSnapshot = {
   pendingNavigation: null,
   pendingRouteTab: null,
-  pendingStudioStage: null,
+  pendingStudioStages: [],
   pendingIntroStage: null,
   pendingChartStage: null,
   pendingPanel: null,
   pendingFocus: null,
   pendingContext: null,
   pendingNotifications: [],
-  hasNotified: false,
   activeBeaconKey: null,
   lastCommand: null,
 };
@@ -95,7 +93,6 @@ export const EMPTY_BRIDGE_SNAPSHOT: AgentUiBridgeSnapshot = {
 export type BridgeSlotKey =
   | "pendingNavigation"
   | "pendingRouteTab"
-  | "pendingStudioStage"
   | "pendingIntroStage"
   | "pendingChartStage"
   | "pendingPanel"

@@ -4,7 +4,9 @@ import { renderAppAtRoute } from "../test/test-helpers";
 import {
   type AgentUiCommandEnvelope,
   dispatchAgentUiCommand,
+  getAgentUiBridgeSnapshot,
   parseAgentUiCommandEnvelope,
+  pollForDomElementAndBeacon,
   replayAgentUiCommand,
   resetAgentUiBridgeStore,
 } from "./agent-ui-bridge";
@@ -57,6 +59,26 @@ describe("parseAgentUiCommandEnvelope & deduplication", () => {
     expect(dispatchAgentUiCommand(cmd)).toBe(false);
     expect(replayAgentUiCommand(cmd)).toBe(true);
   });
+
+  it("polls for delayed cold-load DOM targets before firing Midnight Transit beacon", async () => {
+    const holder: { el: HTMLDivElement | null } = { el: null };
+    const onSettled = vi.fn<() => void>();
+    const cancel = pollForDomElementAndBeacon("quest_day:15", () => holder.el, onSettled);
+    expect(onSettled).not.toHaveBeenCalled();
+
+    setTimeout(() => {
+      holder.el = document.createElement("div");
+      document.body.append(holder.el);
+    }, 80);
+
+    await waitFor(() => {
+      expect(onSettled).toHaveBeenCalledTimes(1);
+    });
+    expect(holder.el?.dataset.agentFocused).toBe("true");
+    expect(getAgentUiBridgeSnapshot().activeBeaconKey).toBe("quest_day:15");
+    cancel();
+    holder.el?.remove();
+  });
 });
 
 function emitSseCommand(source: MockBridgeEventSource | undefined, cmd: AgentUiCommandEnvelope) {
@@ -68,6 +90,8 @@ function emitSseCommand(source: MockBridgeEventSource | undefined, cmd: AgentUiC
 async function runLiveStudioFlow() {
   const { router } = renderAppAtRoute("/");
   expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeTruthy();
+  expect(screen.getByTestId("agent-ui-toast-region")).toBeTruthy();
+  expect(document.querySelector("[data-ui-sdk-announcer]")).toBeTruthy();
   const source = MockBridgeEventSource.instances[0];
   expect(source?.url).toBe("/api/events/stream");
 
@@ -149,6 +173,36 @@ async function runFocusPreservationAndToastActionFlow() {
   drawerWrapper.remove();
 }
 
+async function runBurstStageStudioFlow() {
+  const { router } = renderAppAtRoute("/");
+  expect(await screen.findByRole("heading", { level: 1, name: "Today" })).toBeTruthy();
+
+  act(() => {
+    dispatchAgentUiCommand(
+      makeUiEnvelope("uic-burst-composer", "stage_studio", {
+        target: "composer",
+        content: "Burst draft body stays intact.",
+        title: "Burst Draft",
+      }),
+    );
+    dispatchAgentUiCommand(
+      makeUiEnvelope("uic-burst-hooks", "stage_studio", {
+        target: "hooks",
+        lines: ["Burst Hook 1", "Burst Hook 2", "Burst Hook 3", "Burst Hook 4", "Burst Hook 5"],
+      }),
+    );
+  });
+
+  await waitFor(() => {
+    expect(router.state.location.pathname).toBe("/studio");
+  });
+  expect(await screen.findByDisplayValue("Burst Hook 4")).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: /Composer & Linters/iu }));
+  expect(readTextareaValue(await screen.findByLabelText("Main Post Copy"))).toBe(
+    "Burst draft body stays intact.",
+  );
+}
+
 describe("Live SSE ui.command bridge & focus preservation", () => {
   const originalEventSource = globalThis.EventSource;
 
@@ -176,5 +230,11 @@ describe("Live SSE ui.command bridge & focus preservation", () => {
     mockWorkspaceFetch();
     await runFocusPreservationAndToastActionFlow();
     expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  });
+
+  it("queues same-tick stage_studio bursts in FIFO order without dropping earlier payloads", async () => {
+    mockWorkspaceFetch();
+    await runBurstStageStudioFlow();
+    expect(getAgentUiBridgeSnapshot().pendingStudioStages).toHaveLength(0);
   });
 });

@@ -75,12 +75,13 @@ function RegularRow(p: {
   readonly onCopyDm: (handle: string) => void;
   readonly onRecordDm: (handle: string) => void;
 }) {
+  const { onCopyDm, onRecordDm, contact } = p;
   const handleCopy = useCallback(() => {
-    p.onCopyDm(p.contact.handle);
-  }, [p]);
+    onCopyDm(contact.handle);
+  }, [contact.handle, onCopyDm]);
   const handleRecord = useCallback(() => {
-    p.onRecordDm(p.contact.handle);
-  }, [p]);
+    onRecordDm(contact.handle);
+  }, [contact.handle, onRecordDm]);
   return (
     <li
       className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3"

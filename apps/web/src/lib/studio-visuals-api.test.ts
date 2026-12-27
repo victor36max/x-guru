@@ -26,6 +26,7 @@ import {
   buildContextPrompt,
   createVisualAsset,
   fetchSelfQuoteDuePosts,
+  fetchVisualAssets,
   mineV2PostComments,
   multiplyIdea,
   syncPostRepliesFromX,
@@ -86,6 +87,10 @@ describe("studio-visuals-api client (assets & V2)", () => {
 
   it("calls visual assets and V2 comment mining endpoints", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ assets: [{ id: "v0" }] }, 200));
+    await expect(fetchVisualAssets()).resolves.toMatchObject({ assets: [{ id: "v0" }] });
+    fetchMock.mockResolvedValueOnce(jsonResponse({ assets: [{ id: "v2" }] }, 200));
+    await expect(fetchVisualAssets("post-1")).resolves.toMatchObject({ assets: [{ id: "v2" }] });
     fetchMock.mockResolvedValueOnce(jsonResponse({ asset: { id: "v1" } }, 201));
     await expect(
       createVisualAsset({

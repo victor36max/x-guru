@@ -24,9 +24,10 @@ function RepairTableRowItem(p: {
   readonly disabled: boolean;
   readonly onPick: (row: RepairTableRow) => void;
 }) {
+  const { onPick, row } = p;
   const handlePick = useCallback(() => {
-    p.onPick(p.row);
-  }, [p]);
+    onPick(row);
+  }, [onPick, row]);
   return (
     <tr
       className={p.selected ? "bg-[#eff4ff]" : p.matched ? "bg-[#fffbeb]" : "bg-white"}

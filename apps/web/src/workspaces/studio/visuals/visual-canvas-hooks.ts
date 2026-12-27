@@ -7,8 +7,9 @@ import {
 } from "@x-guru/charts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { createVisualAsset, queryKeys, useAgentChartStage } from "../../../lib";
+import { createVisualAsset, queryKeys } from "../../../lib";
 import { copyTextToClipboard } from "../studio-state";
+import { useAgentVisualCanvasBridge } from "./visual-canvas-agent-bridge";
 import {
   VISUAL_TEMPLATE_OPTIONS,
   type VisualSpecBank,
@@ -137,25 +138,52 @@ function useVisualCanvasToggles(
   };
 }
 
+function useVisualCanvasAgentMutations(
+  setKind: React.Dispatch<React.SetStateAction<ChartKind>>,
+  setBank: React.Dispatch<React.SetStateAction<VisualSpecBank>>,
+  setNumericQaConfirmed: React.Dispatch<React.SetStateAction<boolean>>,
+  clearNotices: () => void,
+) {
+  const applyAgentTemplate = useCallback(
+    (nextKind: ChartKind, title?: string) => {
+      const cleanTitle = title?.trim() ?? "";
+      setKind(nextKind);
+      if (cleanTitle.length > 0) {
+        setBank((prev) => ({ ...prev, [nextKind]: { ...prev[nextKind], title: cleanTitle } }));
+      }
+      setNumericQaConfirmed(false);
+      clearNotices();
+    },
+    [clearNotices, setBank, setKind, setNumericQaConfirmed],
+  );
+  const applyHydratedSpec = useCallback(
+    (next: ChartSpec) => {
+      setBank((prev) => ({ ...prev, [next.kind]: next }));
+      setKind(next.kind);
+      setNumericQaConfirmed(false);
+      clearNotices();
+    },
+    [clearNotices, setBank, setKind, setNumericQaConfirmed],
+  );
+  return { applyAgentTemplate, applyHydratedSpec };
+}
+
 function useVisualCanvasState(handle: string) {
   const [kind, setKind] = useState<ChartKind>("quadrant");
   const [bank, setBank] = useState<VisualSpecBank>(() => buildInitialVisualSpecBank(handle));
   const notices = useVisualCanvasNotices();
-  const { clearNotices } = notices;
   const activeSpec: ChartSpec = bank[kind];
   const qaReport = useMemo(() => validateChartSpec(activeSpec), [activeSpec]);
   const svg = useMemo(() => renderChartSvg(activeSpec), [activeSpec]);
-
   const updateRawSpec = useCallback(
     (next: ChartSpec) => {
       setBank((prev) => ({ ...prev, [next.kind]: next }));
-      clearNotices();
+      notices.clearNotices();
     },
-    [clearNotices],
+    [notices],
   );
   const toggles = useVisualCanvasToggles(activeSpec, updateRawSpec);
   const { setNumericQaConfirmed } = toggles;
-
   const updateActiveSpec = useCallback(
     (next: ChartSpec) => {
       updateRawSpec(next);
@@ -166,16 +194,18 @@ function useVisualCanvasState(handle: string) {
   const handleKindChange = useCallback(
     (next: string | null) => {
       const parsed = parseChartKind(next);
-      if (parsed !== null) {
-        setKind(parsed);
-        setNumericQaConfirmed(false);
-        clearNotices();
-      }
+      if (parsed === null) return;
+      setKind(parsed);
+      setNumericQaConfirmed(false);
+      notices.clearNotices();
     },
-    [clearNotices, setNumericQaConfirmed],
+    [notices, setNumericQaConfirmed],
   );
   return {
     kind,
+    setKind,
+    bank,
+    setBank,
     activeSpec,
     qaReport,
     svg,
@@ -189,31 +219,19 @@ function useVisualCanvasState(handle: string) {
 
 export function useVisualCanvasController(handle: string, activePostId: string | null) {
   const state = useVisualCanvasState(handle);
-  const { handleKindChange, updateActiveSpec, setStatusMessage, activeSpec } = state;
-  const handleAgentChartStage = useCallback(
-    (chartAssetId: string, title?: string) => {
-      const directKind = parseChartKind(chartAssetId);
-      if (directKind !== null) {
-        handleKindChange(directKind);
-        setStatusMessage(
-          title === undefined
-            ? `Staged ${directKind.replaceAll("_", " ")} chart template from agent.`
-            : `Staged "${title}" (${directKind.replaceAll("_", " ")}) chart preview from agent.`,
-        );
-        return;
-      }
-      if (title !== undefined && title.trim().length > 0) {
-        updateActiveSpec({ ...activeSpec, title: title.trim() });
-      }
-      setStatusMessage(
-        title === undefined
-          ? `Staged chart asset ${chartAssetId} in Visual Canvas for review.`
-          : `Staged "${title}" (${chartAssetId}) in Visual Canvas for review.`,
-      );
-    },
-    [activeSpec, handleKindChange, setStatusMessage, updateActiveSpec],
+  const { applyAgentTemplate, applyHydratedSpec } = useVisualCanvasAgentMutations(
+    state.setKind,
+    state.setBank,
+    state.setNumericQaConfirmed,
+    state.clearNotices,
   );
-  useAgentChartStage(handleAgentChartStage);
+  useAgentVisualCanvasBridge({
+    bank: state.bank,
+    applyAgentTemplate,
+    applyHydratedSpec,
+    setStatusMessage: state.setStatusMessage,
+    setErrorMessage: state.setErrorMessage,
+  });
   const exportHandlers = usePngAndSvgHandlers(
     state.activeSpec,
     state.svg,

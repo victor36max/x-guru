@@ -86,7 +86,12 @@ test.describe("Embedded Pi Agent live SSE ui.command bridge", () => {
     page,
     baseURL,
   }) => {
-    const stack = await startIsolatedAgentUiStack(baseURL ?? "http://127.0.0.1:5173");
+    if (baseURL === undefined || baseURL.length === 0) {
+      throw new Error(
+        "Playwright baseURL must be configured via ephemeral port in playwright.config.ts.",
+      );
+    }
+    const stack = await startIsolatedAgentUiStack(baseURL);
     const { consoleErrors, pageErrors } = trackPageErrors(page);
     try {
       await page.setViewportSize({ width: 1440, height: 900 });

@@ -21,6 +21,8 @@ export const agentUiToaster = createToaster({ duration: 8000 });
 
 const MAX_SEEN_COMMANDS = 200;
 const BEACON_DURATION_MS = 3500;
+const DOM_POLL_INTERVAL_MS = 50;
+const DOM_POLL_MAX_ATTEMPTS = 50;
 const FOCUS_DESTINATIONS: Readonly<
   Record<AgentUiFocusKind, { readonly route: AgentUiRoute; readonly tab: string }>
 > = {
@@ -35,6 +37,7 @@ const FOCUS_DESTINATIONS: Readonly<
 let storeState: AgentUiBridgeSnapshot = EMPTY_BRIDGE_SNAPSHOT;
 let commandSeq = 0;
 let beaconClearTimer: ReturnType<typeof setTimeout> | null = null;
+const activePollTimers = new Set<ReturnType<typeof setInterval>>();
 const seenCommandIds = new Set<string>();
 const seenOrder: string[] = [];
 const listeners = new Set<() => void>();
@@ -68,7 +71,7 @@ function applyStageStudio(
 ): Partial<AgentUiBridgeSnapshot> {
   const base: Partial<AgentUiBridgeSnapshot> = {
     pendingNavigation: { seq, commandId, route: "/studio" },
-    pendingStudioStage: { seq, commandId, payload },
+    pendingStudioStages: [...storeState.pendingStudioStages, { seq, commandId, payload }],
   };
   if (payload.target === "intro") {
     const fallback = payload.content === undefined ? [] : payload.content.split(/\r?\n/u);
@@ -107,7 +110,6 @@ function applyOpenPanel(
     return {
       pendingNavigation: { seq, commandId, route: "/settings" },
       pendingRouteTab: { seq, commandId, route: "/settings", tab: "ai-providers" },
-      pendingPanel: { seq, commandId, panel },
     };
   }
   return { pendingPanel: { seq, commandId, panel } };
@@ -158,7 +160,6 @@ function buildPatchForCommand(
     return applySetContext(seq, cmd.commandId, cmd.payload.mode, cmd.payload.value);
   }
   return {
-    hasNotified: true,
     pendingNotifications: [
       ...storeState.pendingNotifications,
       { seq, commandId: cmd.commandId, payload: cmd.payload },
@@ -209,8 +210,52 @@ export function triggerAgentFocusBeacon(key: string, element?: Element | null): 
   }, BEACON_DURATION_MS);
 }
 
+export function pollForDomElementAndBeacon(
+  beaconKey: string,
+  findElement: () => Element | null,
+  onSettled?: () => void,
+): () => void {
+  const immediate = findElement();
+  if (immediate !== null) {
+    onSettled?.();
+    triggerAgentFocusBeacon(beaconKey, immediate);
+    return () => {};
+  }
+  let attempts = 0;
+  const timer = setInterval(() => {
+    attempts += 1;
+    const found = findElement();
+    if (found !== null) {
+      clearInterval(timer);
+      activePollTimers.delete(timer);
+      onSettled?.();
+      triggerAgentFocusBeacon(beaconKey, found);
+      return;
+    }
+    if (attempts >= DOM_POLL_MAX_ATTEMPTS) {
+      clearInterval(timer);
+      activePollTimers.delete(timer);
+      onSettled?.();
+    }
+  }, DOM_POLL_INTERVAL_MS);
+  activePollTimers.add(timer);
+  return () => {
+    clearInterval(timer);
+    activePollTimers.delete(timer);
+  };
+}
+
 export function consumeAgentBridgeSlot(slot: BridgeSlotKey, seq: number): void {
   if (storeState[slot]?.seq === seq) setStoreState({ [slot]: null });
+}
+
+export function consumeAgentStudioStages(seqs: readonly number[]): void {
+  if (seqs.length === 0 || storeState.pendingStudioStages.length === 0) return;
+  const consumed = new Set(seqs);
+  const remaining = storeState.pendingStudioStages.filter((item) => !consumed.has(item.seq));
+  if (remaining.length !== storeState.pendingStudioStages.length) {
+    setStoreState({ pendingStudioStages: remaining });
+  }
 }
 
 export function consumeAgentNotifications(seqs: readonly number[]): void {
@@ -225,6 +270,10 @@ export function consumeAgentNotifications(seqs: readonly number[]): void {
 export function resetAgentUiBridgeStore(): void {
   if (beaconClearTimer !== null) clearTimeout(beaconClearTimer);
   beaconClearTimer = null;
+  for (const timer of activePollTimers) {
+    clearInterval(timer);
+  }
+  activePollTimers.clear();
   seenCommandIds.clear();
   seenOrder.length = 0;
   commandSeq = 0;

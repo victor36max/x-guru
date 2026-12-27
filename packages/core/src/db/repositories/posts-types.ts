@@ -56,7 +56,15 @@ export interface UpdatePostInput {
   numericQaVerified?: boolean;
   quotedXPostId?: string | null;
   isResurrectionCandidate?: boolean;
+  retryCount?: number;
+  nextRetryAt?: string | null;
   status?: "scratch_24h" | "archived";
+}
+
+export interface RecordResurrectionRetryOptions {
+  mode?: "verbatim" | "new_hook";
+  customFirstLine?: string;
+  nowIso?: string;
 }
 
 export interface PublishPostOptions {

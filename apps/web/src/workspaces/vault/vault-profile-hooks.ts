@@ -133,11 +133,85 @@ function useProfileScanActions(
   };
 }
 
-export function useVaultProfileState(
+function resolvePinnedPostText(
   profile: AccountProfileDto,
   pinnedIntro: IntroVersionDto | null,
   recentPosts: readonly VaultLabPostDto[],
+  serverPinnedPostText: string | null | undefined,
+): string | null {
+  const pinnedId = profile.pinnedPostId?.trim() ?? "";
+  if (pinnedId.length > 0) {
+    const matched = recentPosts.find((p) => p.xPostId === pinnedId || p.id === pinnedId);
+    if (matched !== undefined && matched.body.trim().length > 0) {
+      return matched.body;
+    }
+    if (
+      serverPinnedPostText !== undefined &&
+      serverPinnedPostText !== null &&
+      serverPinnedPostText.trim().length > 0
+    ) {
+      return serverPinnedPostText;
+    }
+  }
+  if (pinnedIntro !== null) {
+    const introText = [
+      pinnedIntro.line1Number,
+      pinnedIntro.line2Role,
+      pinnedIntro.line3Splinter,
+      pinnedIntro.line4Who,
+    ]
+      .filter((line) => line.trim().length > 0)
+      .join("\n");
+    if (introText.length > 0) {
+      return introText;
+    }
+  }
+  if (
+    serverPinnedPostText !== undefined &&
+    serverPinnedPostText !== null &&
+    serverPinnedPostText.trim().length > 0
+  ) {
+    return serverPinnedPostText;
+  }
+  return null;
+}
+
+interface VaultProfileHookInput {
+  readonly profile: AccountProfileDto;
+  readonly pinnedIntro: IntroVersionDto | null;
+  readonly recentPosts: readonly VaultLabPostDto[];
+  readonly mutualCount?: number;
+  readonly serverPinnedPostText?: string | null;
+}
+
+function useProfileAuditInput(
+  input: VaultProfileHookInput,
+  flags: ReturnType<typeof useProfileCheckFlags>,
+  bio: string,
 ) {
+  const { profile, pinnedIntro, recentPosts, mutualCount, serverPinnedPostText } = input;
+  const pinnedPostText = useMemo(
+    () =>
+      resolvePinnedPostText(profile, pinnedIntro, recentPosts, serverPinnedPostText) ?? undefined,
+    [pinnedIntro, profile, recentPosts, serverPinnedPostText],
+  );
+  return useMemo(
+    () => ({
+      faceBiggerThanBackground: flags.faceBigger,
+      readerBenefitBio: flags.readerBenefit,
+      pinnedFourLines: flags.pinnedFourLines,
+      topFivePostsMatch: flags.topFiveMatch,
+      bioText: bio,
+      pinnedPostText,
+      followingCount: profile.followingCount,
+      mutualCount,
+    }),
+    [bio, flags, mutualCount, pinnedPostText, profile.followingCount],
+  );
+}
+
+export function useVaultProfileState(input: VaultProfileHookInput) {
+  const { profile, pinnedIntro, recentPosts } = input;
   const [serverResult, setServerResult] = useState<ProfileAuditResponseDto | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -146,16 +220,7 @@ export function useVaultProfileState(
   }, []);
   const flags = useProfileCheckFlags(profile, pinnedIntro, recentPosts.length, clearServer);
   const media = useProfileBioAndAvatar(profile, flags.setFaceBigger);
-  const auditInput = useMemo(
-    () => ({
-      faceBiggerThanBackground: flags.faceBigger,
-      readerBenefitBio: flags.readerBenefit,
-      pinnedFourLines: flags.pinnedFourLines,
-      topFivePostsMatch: flags.topFiveMatch,
-      bioText: media.bio,
-    }),
-    [flags.faceBigger, flags.pinnedFourLines, flags.readerBenefit, flags.topFiveMatch, media.bio],
-  );
+  const auditInput = useProfileAuditInput(input, flags, media.bio);
   const onScanned = useCallback((res: ProfileAuditResponseDto) => {
     setServerResult(res);
     setErrorMessage(null);
@@ -167,8 +232,8 @@ export function useVaultProfileState(
   }, []);
   const actions = useProfileScanActions(auditInput, media, onScanned, onSaved, setErrorMessage);
   const onBioChange = useCallback(
-    (value: string) => {
-      media.setBio(value);
+    (v: string) => {
+      media.setBio(v);
       clearServer();
     },
     [clearServer, media],

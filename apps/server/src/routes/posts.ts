@@ -3,6 +3,8 @@ import {
   classifyStrangerPost,
   extractNumericClaims,
   lintFailureMuseum,
+  selectResurrectionCandidates,
+  selectWeeklyTopBookmarkedPosts,
   splitExternalLinks,
 } from "@x-guru/core";
 import type { CreateScratchPostInput, HookCandidateInput, UpdatePostInput } from "@x-guru/core/db";
@@ -49,6 +51,22 @@ function getPostDetails(ctx: ServerContext, postId: string) {
   };
 }
 
+function buildResurrectionListPayload(ctx: ServerContext) {
+  const candidates = ctx.getDb().repos.posts.listResurrectionCandidates();
+  const evaluations = selectResurrectionCandidates(
+    candidates.map((post) => ({
+      id: post.id,
+      publishedAtMs: Date.parse(post.publishedAt ?? post.createdAt),
+      views: post.views,
+      gatePassed: post.gatePassed,
+      retryCount: post.retryCount,
+      nextRetryAtMs: post.nextRetryAt === null ? null : Date.parse(post.nextRetryAt),
+    })),
+    ctx.now().getTime(),
+  );
+  return { posts: candidates, evaluations };
+}
+
 function createPostListRoutes(ctx: ServerContext) {
   return new Hono()
     .get(
@@ -80,9 +98,11 @@ function createPostListRoutes(ctx: ServerContext) {
         200,
       ),
     )
-    .get("/resurrection", (c) =>
-      c.json({ posts: ctx.getDb().repos.posts.listResurrectionCandidates() }, 200),
-    );
+    .get("/resurrection", (c) => c.json(buildResurrectionListPayload(ctx), 200))
+    .get("/top-bookmarks", (c) => {
+      const published = ctx.getDb().repos.posts.listPosts({ status: "published" });
+      return c.json(selectWeeklyTopBookmarkedPosts(published, ctx.now().getTime()), 200);
+    });
 }
 
 function createPostItemRoutes(ctx: ServerContext) {

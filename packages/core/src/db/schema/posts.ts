@@ -85,6 +85,8 @@ export const posts = sqliteTable(
     isResurrectionCandidate: integer("is_resurrection_candidate", { mode: "boolean" })
       .notNull()
       .default(false),
+    retryCount: integer("retry_count").notNull().default(0),
+    nextRetryAt: text("next_retry_at"),
     createdAt: text("created_at").notNull().default(nowUtcSql),
     updatedAt: text("updated_at").notNull().default(nowUtcSql),
   },
@@ -115,6 +117,7 @@ export const posts = sqliteTable(
       sql`${table.kind} NOT IN ('quote', 'self_quote') OR ${table.auditionEndsAt} IS NULL`,
     ),
     check("posts_batch_number_chk", sql`${table.batchNumber} IS NULL OR ${table.batchNumber} >= 1`),
+    check("posts_retry_count_chk", sql`${table.retryCount} BETWEEN 0 AND 3`),
     index("posts_status_idx").on(table.status),
     index("posts_batch_number_idx").on(table.batchNumber),
     index("posts_published_at_idx").on(table.publishedAt),

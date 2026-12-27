@@ -1,4 +1,5 @@
 import type {
+  BioPinnedLinkScanResult,
   CreatorStudioApplicationStatus,
   CreatorStudioPayoutEntry,
   CreatorStudioReadinessResult,
@@ -64,9 +65,13 @@ export interface SaveHealthAuditResponseDto {
   readonly healthReport: FiveNumberHealthReport;
   readonly shadowbanReport?: ShadowbanAuditReport;
   readonly monetization?: CreatorStudioReadinessResult;
+  readonly linkScan?: BioPinnedLinkScanResult;
+  readonly underTheHoodUrl?: string;
 }
 
 export interface HealthHistoryResponseDto {
   readonly latest: HealthAuditRecordDto | null;
   readonly history: readonly HealthAuditRecordDto[];
+  readonly linkScan?: BioPinnedLinkScanResult;
+  readonly underTheHoodUrl?: string;
 }

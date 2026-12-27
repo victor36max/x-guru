@@ -9,6 +9,16 @@ export interface MovingTrainQuoteInput {
   readonly topicHasPulse?: boolean;
   readonly quoteText: string;
   readonly canStayForFirst20Replies: boolean;
+  readonly sourceQuotesCount?: number;
+  readonly sourceViews?: number;
+}
+
+export interface SourceDeduplicationWarning {
+  readonly saturated: boolean;
+  readonly sourceQuotesCount: number | null;
+  readonly sourceViews: number | null;
+  readonly reason: string | null;
+  readonly recommendation: string | null;
 }
 
 export interface MovingTrainCheck {
@@ -31,10 +41,13 @@ export interface MovingTrainQuoteValidation {
   readonly total: 6;
   readonly checks: readonly MovingTrainCheck[];
   readonly nextDaySelfQuotePrompt: string;
+  readonly sourceDeduplicationWarning: SourceDeduplicationWarning;
 }
 
 export const MOVING_TRAIN_MAX_MINUTES = 120;
 export const STATION_MIN_MINUTES = 360;
+export const CROWDED_QUOTE_THRESHOLD = 50;
+export const VIRAL_SATURATION_VIEWS_THRESHOLD = 250_000;
 
 const PULSE_TOPICS_RE =
   /\b(?:money|salary|income|rent|house|housing|price|cost|budget|love|marriage|wife|husband|dating|kids?|parenting|baby|family|status|cars?|cities|city|travel|move|career|job|work|startup|founder|ai|tech|health|sleep|food|age|40|30|20)\b/iu;
@@ -152,6 +165,45 @@ function buildQuoteContentChecks(
   ];
 }
 
+function evaluateSourceDeduplicationWarning(
+  sourceQuotesCount: number | undefined,
+  sourceViews: number | undefined,
+): SourceDeduplicationWarning {
+  const quotes =
+    sourceQuotesCount !== undefined && Number.isFinite(sourceQuotesCount)
+      ? Math.max(0, Math.floor(sourceQuotesCount))
+      : null;
+  const views =
+    sourceViews !== undefined && Number.isFinite(sourceViews)
+      ? Math.max(0, Math.floor(sourceViews))
+      : null;
+  const crowdedByQuotes = quotes !== null && quotes >= CROWDED_QUOTE_THRESHOLD;
+  const crowdedByViews = views !== null && views >= VIRAL_SATURATION_VIEWS_THRESHOLD;
+
+  if (!crowdedByQuotes && !crowdedByViews) {
+    return {
+      saturated: false,
+      sourceQuotesCount: quotes,
+      sourceViews: views,
+      reason: null,
+      recommendation: null,
+    };
+  }
+
+  const triggerText = crowdedByQuotes
+    ? `Already has ${String(quotes)} quotes (>=${String(CROWDED_QUOTE_THRESHOLD)})`
+    : `Already at ${String(views)} views (viral saturation >=${String(VIRAL_SATURATION_VIEWS_THRESHOLD)})`;
+
+  return {
+    saturated: true,
+    sourceQuotesCount: quotes,
+    sourceViews: views,
+    reason: `${triggerText}. X's source deduplication rule keeps only 1 post per feed sharing the same quoted post, image file, or video file — the top scorer wins and the rest are hidden.`,
+    recommendation:
+      "Borrow the format, bring your own story. Write an original standalone post with your own lived detail and original media instead of quoting a crowded viral post.",
+  };
+}
+
 export function validateMovingTrainQuote(input: MovingTrainQuoteInput): MovingTrainQuoteValidation {
   const quoteText = normalizeWhitespace(input.quoteText);
   const topic = normalizeWhitespace(input.topic);
@@ -176,6 +228,10 @@ export function validateMovingTrainQuote(input: MovingTrainQuoteInput): MovingTr
     ),
   ];
   const score = checks.filter((check) => check.passed).length;
+  const sourceDeduplicationWarning = evaluateSourceDeduplicationWarning(
+    input.sourceQuotesCount,
+    input.sourceViews,
+  );
 
   return {
     passed: score === checks.length,
@@ -185,5 +241,6 @@ export function validateMovingTrainQuote(input: MovingTrainQuoteInput): MovingTr
     checks,
     nextDaySelfQuotePrompt:
       "If this quote takes off, quote your own post tomorrow with the one thing you left out.",
+    sourceDeduplicationWarning,
   };
 }

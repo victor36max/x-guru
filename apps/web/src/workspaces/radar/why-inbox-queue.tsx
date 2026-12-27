@@ -10,7 +10,40 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
 } from "../../components/ui";
+import { promoteReplyToStudio } from "../../lib";
 import type { IncomingCommentItem } from "./why-xapi-sync-bar";
+
+function IncomingCommentMeta({
+  item,
+  scored,
+}: {
+  readonly item: IncomingCommentItem;
+  readonly scored: ScoredReplyCandidate;
+}) {
+  return (
+    <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[13px] font-bold text-[#0f172a]">@{item.handle}</span>
+        {scored.isMutual ? (
+          <span
+            className="rounded-full border border-[#1e5bff] bg-[#1e5bff] px-2 py-0.5 text-[10px] font-bold text-white"
+            data-testid="mutual-priority-badge"
+          >
+            4x Mutual Priority (20 vs 5)
+          </span>
+        ) : (
+          <span className="rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+            Standard (5)
+          </span>
+        )}
+        <span className="tnum text-[11px] font-semibold text-[#475569]">
+          Score {String(scored.priorityScore)}
+        </span>
+      </div>
+      <p className="text-[13px] text-[#0f172a]">{item.text}</p>
+    </div>
+  );
+}
 
 function IncomingCommentRow({
   item,
@@ -25,6 +58,9 @@ function IncomingCommentRow({
   const handleSelect = useCallback(() => {
     onReply({ ...item, isMutual });
   }, [isMutual, item, onReply]);
+  const handleTurnIntoPost = useCallback(() => {
+    promoteReplyToStudio(item.text, `Inspired by @${item.handle}`);
+  }, [item.handle, item.text]);
 
   return (
     <li
@@ -32,30 +68,19 @@ function IncomingCommentRow({
         isMutual ? "border-[#1e5bff] bg-[#eff6ff]" : "border-[#cbd5e1] bg-white"
       }`}
     >
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[13px] font-bold text-[#0f172a]">@{item.handle}</span>
-          {isMutual ? (
-            <span
-              className="rounded-full border border-[#1e5bff] bg-[#1e5bff] px-2 py-0.5 text-[10px] font-bold text-white"
-              data-testid="mutual-priority-badge"
-            >
-              4x Mutual Priority (20 vs 5)
-            </span>
-          ) : (
-            <span className="rounded-full border border-[#cbd5e1] bg-[#f8fafc] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
-              Standard (5)
-            </span>
-          )}
-          <span className="tnum text-[11px] font-semibold text-[#475569]">
-            Score {String(scored.priorityScore)}
-          </span>
-        </div>
-        <p className="text-[13px] text-[#0f172a]">{item.text}</p>
+      <IncomingCommentMeta item={item} scored={scored} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleSelect}>
+          Answer with &ldquo;Why?&rdquo;
+        </Button>
+        <Button
+          className={BTN_PORCELAIN_SECONDARY}
+          data-testid={`inbox-turn-into-post-${item.id}`}
+          onClick={handleTurnIntoPost}
+        >
+          Turn Into Post
+        </Button>
       </div>
-      <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleSelect}>
-        Answer with &ldquo;Why?&rdquo;
-      </Button>
     </li>
   );
 }

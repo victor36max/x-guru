@@ -6,13 +6,19 @@ export {
 } from "./cache.js";
 export {
   MOVING_TRAIN_MAX_AGE_MINUTES,
+  WINNING_SHAPES_DEFAULT_MIN_FAVES,
   X_API_BASE_URL,
   X_API_CACHE_TTL_SECONDS,
+  buildNicheSearchQuery,
   createHumanPublishConfirmationToken,
   createXApiClient,
   verifyHumanPublishConfirmationToken,
+  type BuildNicheSearchQueryOptions,
+  type BuiltNicheSearchQuery,
   type CreateXApiClientOptions,
   type EstimateOperationInput,
+  type NicheSearchMode,
+  type SearchMovingTrainsOptions,
   type XApiClient,
   type XApiClientStatus,
 } from "./client.js";

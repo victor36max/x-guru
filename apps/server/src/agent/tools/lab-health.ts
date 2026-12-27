@@ -3,15 +3,19 @@ import {
   CRITIC_TRIAGE_BUCKETS,
   SHADOWBAN_TRIGGERS,
   type ShadowbanTriggerId,
+  X_UNDER_THE_HOOD_URL,
   calculateMedian,
   calculatePayoutVolatility,
   evaluateCreatorStudioReadiness,
   evaluateFiveNumberHealth,
+  evaluateMutualCircle,
   evaluateShadowbanAudit,
   evaluateV2Breakout,
+  scanBioAndPinnedLinks,
   selectResurrectionCandidates,
 } from "@x-guru/core";
 import type { XguruDatabaseHandle } from "@x-guru/core/db";
+import { resolvePinnedPostText } from "../../context.js";
 import { type AgentToolDeps, type XguruAgentTool, defineXguruTool } from "./helpers.js";
 
 const SHADOWBAN_TRIGGER_IDS: readonly ShadowbanTriggerId[] = SHADOWBAN_TRIGGERS.map((t) => t.id);
@@ -154,6 +158,10 @@ function runHealthAudit(db: XguruDatabaseHandle, args: HealthToolArgs, nowMs: nu
       impressions: p.impressions ?? 0,
     })),
   );
+  const linkScan = scanBioAndPinnedLinks({
+    bioText: m.profile.bio,
+    pinnedPostText: resolvePinnedPostText(db),
+  });
   const saved =
     args.save === true
       ? persistHealthAudit(
@@ -164,7 +172,15 @@ function runHealthAudit(db: XguruDatabaseHandle, args: HealthToolArgs, nowMs: nu
           !shadowbanReport.nonFollowerDropDetected,
         )
       : null;
-  return { healthReport, shadowbanReport, monetization, payoutVolatility, saved };
+  return {
+    healthReport,
+    shadowbanReport,
+    monetization,
+    payoutVolatility,
+    linkScan,
+    underTheHoodUrl: X_UNDER_THE_HOOD_URL,
+    saved,
+  };
 }
 
 function buildRunwayPayload(db: XguruDatabaseHandle, now: Date) {
@@ -196,6 +212,8 @@ function buildRunwayPayload(db: XguruDatabaseHandle, now: Date) {
         publishedAtMs: Date.parse(p.publishedAt ?? p.createdAt),
         views: p.views,
         gatePassed: p.gatePassed,
+        retryCount: p.retryCount,
+        nextRetryAtMs: p.nextRetryAt === null ? null : Date.parse(p.nextRetryAt),
       })),
       nowMs,
     ),
@@ -263,10 +281,17 @@ export function createLabHealthTools(deps: AgentToolDeps): XguruAgentTool[] {
     parameters: obj({ triageBucket: opt(oneOf(CRITIC_TRIAGE_BUCKETS)) }),
     run: (args) => {
       const db = ctx.getDb();
+      const profile = db.repos.profile.getOrCreateProfile();
+      const mutualStats = db.repos.engagement.getMutualCircleStats(ctx.now().toISOString());
       return {
         regulars: db.repos.engagement.listRecurringRegulars(),
         dailyTargets: db.repos.engagement.listDailyReplyTargets(),
         triageItems: db.repos.engagement.listCriticTriage(args.triageBucket),
+        mutualCircle: evaluateMutualCircle({
+          mutualCount: mutualStats.mutualCount,
+          activeWeeklyMutuals: mutualStats.activeWeeklyMutuals,
+          followingCount: profile.followingCount,
+        }),
       };
     },
   });

@@ -1,5 +1,8 @@
+import { scanBioAndPinnedLinks } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
+import { useMemo } from "react";
 import { STAGE_METADATA, type StageMetadata, formatHandle } from "../lib";
+import { UnderTheHoodLinkBanner } from "./algorithm-guardrail-cards";
 import {
   type SyncedOnboardingSnapshot,
   formatSfRatioLabel,
@@ -120,6 +123,18 @@ function SnapshotMetricsGrid({
   );
 }
 
+function SnapshotDiagnosisBox({ meta }: { readonly meta: StageMetadata }) {
+  return (
+    <div className="rounded-[6px] border border-[#1e5bff] bg-[#080e24] p-4">
+      <p className="text-[12px] font-bold tracking-[0.04em] text-[#93c5fd] uppercase">
+        Your Stage Diagnosis · {meta.badge}
+      </p>
+      <p className="mt-1 text-[14px] font-bold text-white">{meta.missionHeadline}</p>
+      <p className="mt-1 max-w-[70ch] text-[13px] leading-[1.55] text-[#dbe4f5]">{meta.whatWins}</p>
+    </div>
+  );
+}
+
 export function OnboardingSnapshotCard({
   snapshot,
   onContinueStep2,
@@ -127,6 +142,14 @@ export function OnboardingSnapshotCard({
   onEditCredentials,
 }: OnboardingSnapshotCardProps) {
   const meta = STAGE_METADATA[snapshot.stageTier];
+  const linkScan = useMemo(
+    () =>
+      scanBioAndPinnedLinks({
+        bioText: snapshot.bio,
+        pinnedPostText: snapshot.pinnedPostText,
+      }),
+    [snapshot.bio, snapshot.pinnedPostText],
+  );
   return (
     <section
       aria-label="Live synced X profile diagnosis"
@@ -135,15 +158,8 @@ export function OnboardingSnapshotCard({
     >
       <SnapshotHeader meta={meta} onEditCredentials={onEditCredentials} snapshot={snapshot} />
       <SnapshotMetricsGrid meta={meta} snapshot={snapshot} />
-      <div className="rounded-[6px] border border-[#1e5bff] bg-[#080e24] p-4">
-        <p className="text-[12px] font-bold tracking-[0.04em] text-[#93c5fd] uppercase">
-          Your Stage Diagnosis · {meta.badge}
-        </p>
-        <p className="mt-1 text-[14px] font-bold text-white">{meta.missionHeadline}</p>
-        <p className="mt-1 max-w-[70ch] text-[13px] leading-[1.55] text-[#dbe4f5]">
-          {meta.whatWins}
-        </p>
-      </div>
+      <UnderTheHoodLinkBanner linkScan={linkScan} surface="enamel" />
+      <SnapshotDiagnosisBox meta={meta} />
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <Button
           className={BTN_SECONDARY}

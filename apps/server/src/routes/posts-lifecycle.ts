@@ -16,6 +16,9 @@ import {
   jsonValidator,
 } from "../http-utils.js";
 import { buildMetricsInput } from "./posts-helpers.js";
+import { type ResurrectPostRequest, createPostResurrectRoute } from "./posts-resurrect.js";
+
+export type { ResurrectPostRequest };
 
 export interface FiveChecksGateRequest {
   readonly strangerLegible?: boolean;
@@ -228,7 +231,8 @@ function createPostPublishRoutes(ctx: ServerContext) {
           return handleRouteError(c, error);
         }
       },
-    );
+    )
+    .route("/", createPostResurrectRoute(ctx));
 }
 
 export function createPostLifecycleRoutes(ctx: ServerContext) {

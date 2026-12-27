@@ -120,6 +120,24 @@ describe("SQLite CHECK constraints on posts and hook_candidates", () => {
   });
 });
 
+describe("SQLite CHECK constraints from 0003_dec_2026_guardrails", () => {
+  it("enforces account_profile.following_count >= 0 and posts.retry_count BETWEEN 0 AND 3", () => {
+    const { sqlite, repos } = harness.createTestDb();
+    repos.profile.getOrCreateProfile();
+
+    expect(() =>
+      sqlite.prepare("UPDATE account_profile SET following_count = -1 WHERE id = 'default'").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite.prepare("INSERT INTO posts (id, retry_count) VALUES ('bad-retry-neg', -1)").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    expect(() =>
+      sqlite.prepare("INSERT INTO posts (id, retry_count) VALUES ('bad-retry-4', 4)").run(),
+    ).toThrow(/CHECK constraint failed/u);
+    sqlite.prepare("INSERT INTO posts (id, retry_count) VALUES ('ok-retry-3', 3)").run();
+  });
+});
+
 describe("SQLite CHECK constraints on experiments", () => {
   it("enforces status, repair_row_key, locked_shape, and posts_counted <= target_posts", () => {
     const { sqlite } = harness.createTestDb();

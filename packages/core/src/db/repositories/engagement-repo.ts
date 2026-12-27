@@ -9,6 +9,7 @@ import { type XguruDb, type XguruTransaction, writeTransaction } from "../migrat
 import { type AudienceCrmRow, type ReplyLogRow, audienceCrm, replyLog } from "../schema.js";
 import type { CriticTriageBucket, ReplyScaffoldId } from "../types.js";
 import { requireEntity, requireRow } from "./errors.js";
+import { getMutualCircleStatsRow } from "./engagement-mutuals.js";
 import { extractUtcDate, newId, normalizeHandle, nowIso, todayUtcDate } from "./utils.js";
 
 export { REPLY_CAP_HARD_LIMIT, REPLY_CAP_WARNING, type ReplyCapStatus };
@@ -284,5 +285,6 @@ export function createEngagementRepository(db: XguruDb) {
         .all(),
     recordZeroPitchDm: (rawHandle: string, atIso?: string) =>
       recordZeroPitchDmRow(db, rawHandle, atIso),
+    getMutualCircleStats: (asOfIso?: string) => getMutualCircleStatsRow(db, asOfIso),
   };
 }

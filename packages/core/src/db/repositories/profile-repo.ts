@@ -22,6 +22,7 @@ export interface UpdateProfileInput {
   handle?: string;
   planTier?: PlanTier;
   followerCount?: number;
+  followingCount?: number;
   verifiedFollowerCount?: number;
   bio?: string;
   avatarPath?: string | null;

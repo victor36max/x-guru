@@ -1,8 +1,9 @@
-import { PLAN_MEDIAN_BENCHMARKS } from "@x-guru/core";
+import { PLAN_MEDIAN_BENCHMARKS, scanBioAndPinnedLinks } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { UnderTheHoodLinkBanner } from "../../components/algorithm-guardrail-cards";
 import {
   BTN_PRIMARY,
   CheckboxField,
@@ -240,6 +241,10 @@ export function LabHealthSection({
 }) {
   const { askAgent } = useAskAgent();
   const c = useLabHealthController(profile, healthHistory);
+  const linkScan = useMemo(
+    () => healthHistory.linkScan ?? scanBioAndPinnedLinks({ bioText: profile.bio }),
+    [healthHistory.linkScan, profile.bio],
+  );
   const handleDiagnoseWithAgent = useCallback(() => {
     askAgent(
       buildLabDiagnoseAgentPrompt("health", "Account Health Audit", {
@@ -251,6 +256,7 @@ export function LabHealthSection({
   }, [askAgent, c.liveHealth.firstFailingStep?.id, c.liveHealth.overallHealthy, profile.planTier]);
   return (
     <form className="space-y-5" onSubmit={c.onSubmit}>
+      <UnderTheHoodLinkBanner linkScan={linkScan} surface="enamel" />
       <FiveNumberCard c={c} onDiagnoseWithAgent={handleDiagnoseWithAgent} profile={profile} />
       <ShadowbanAuditCard c={c} />
       <section className={`${ENAMEL_CARD} space-y-3 p-5`}>

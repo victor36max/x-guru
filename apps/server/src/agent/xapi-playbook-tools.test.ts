@@ -65,7 +65,7 @@ describe("Live X API tools — sync, cache, trains, replies & budget", () => {
       });
       expect(
         (await execTool(tools, "xguru_x_search_moving_trains", { query: "sqlite" })).parsed,
-      ).toMatchObject({ ok: true, mode: "live", count: 1 });
+      ).toMatchObject({ ok: true, mode: "live", searchMode: "moving_trains", count: 1 });
       expect(
         (await execTool(tools, "xguru_x_get_post_replies", { conversationId: "p-1" })).parsed,
       ).toMatchObject({ ok: true, mode: "live", count: 1 });
@@ -79,6 +79,34 @@ describe("Live X API tools — sync, cache, trains, replies & budget", () => {
       });
       expect(overBudget.isError).toBe(true);
       expect(overBudget.parsed).toMatchObject({ ok: false, mode: "budget_exceeded" });
+    } finally {
+      ctx.close();
+    }
+  });
+});
+
+describe("Live X API tools — winning_shapes mode", () => {
+  it("supports winning_shapes mode with min_faves:1000 default", async () => {
+    const dataDir = tempDirs.make();
+    saveLocalCredentials({ xapi: { bearerToken: "test-bearer-token" } }, { dataDir });
+    const ctx = createServerContext({
+      dataDir,
+      env: {},
+      fetchFn: makeMockXApiFetch(),
+      now: FIXED_NOW,
+    });
+    const tools = ctx.getAgent().getTools();
+    try {
+      const res = await execTool(tools, "xguru_x_search_moving_trains", {
+        query: "sqlite",
+        mode: "winning_shapes",
+      });
+      expect(res.parsed).toMatchObject({
+        ok: true,
+        searchMode: "winning_shapes",
+        minFaves: 1000,
+        builtQuery: "sqlite min_faves:1000 -is:retweet -is:reply",
+      });
     } finally {
       ctx.close();
     }

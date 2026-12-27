@@ -3,17 +3,12 @@ import {
   type PublishGateResult,
   validateSendability,
 } from "@x-guru/core";
-import { Button } from "@ui-sdk/react/button";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { useMemo } from "react";
-import {
-  BTN_PRIMARY,
-  CheckboxField,
-  FIELD_LABEL_PORCELAIN,
-  PORCELAIN_INPUT,
-} from "../../components/ui";
+import { CheckboxField, FIELD_LABEL_PORCELAIN, PORCELAIN_INPUT } from "../../components/ui";
+import { InlineLineOneRewriteBox, NumericQaAlertBox } from "./studio-gate-alerts";
 
 export interface GateChecksState {
   readonly strangerLegible: boolean;
@@ -39,9 +34,7 @@ function SendabilityIssues({
     readonly message: string;
   }[];
 }) {
-  if (issues.length === 0) {
-    return null;
-  }
+  if (issues.length === 0) return null;
   return (
     <ul className="space-y-1 text-[12px] font-semibold text-[#b31623]">
       {issues.map((issue) => (
@@ -95,42 +88,6 @@ export function GateSendabilitySection({
       </div>
       <p className="text-[12px] font-medium text-[#475569]">{sendability.formattedSentence}</p>
       <SendabilityIssues issues={sendability.issues} />
-    </div>
-  );
-}
-
-interface InlineLineOneRewriteProps {
-  readonly value: string;
-  readonly onChange: (v: string) => void;
-  readonly onApply: () => void;
-}
-
-function InlineLineOneRewriteBox({ value, onChange, onApply }: InlineLineOneRewriteProps) {
-  return (
-    <div
-      className="space-y-2 rounded-[6px] border border-[#b45309] bg-[#fffbeb] p-3.5"
-      data-testid="gate-inline-line1-rewrite"
-    >
-      <p className="text-[12px] font-bold text-[#92400e]">
-        3/5 — Forced Inline Line-1 Rewrite (Ch 23)
-      </p>
-      <p className="text-[12px] text-[#0f172a]">
-        Do not park this in drafts. Rewrite Line 1 right here and ship it.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Field className="min-w-[220px] flex-1" name="gateLine1Rewrite">
-          <FieldLabel className="sr-only">Rewrite Line 1</FieldLabel>
-          <Input
-            className={PORCELAIN_INPUT}
-            onValueChange={onChange}
-            placeholder="Write a sharper, stranger-legible Line 1…"
-            value={value}
-          />
-        </Field>
-        <Button className={BTN_PRIMARY} onClick={onApply}>
-          Apply Line-1 Rewrite
-        </Button>
-      </div>
     </div>
   );
 }
@@ -231,45 +188,11 @@ interface GateReadAloudProps {
   readonly onToggleNumericQa: (c: CheckedState) => void;
 }
 
-function NumericQaAlertBox({
-  numericQa,
-  numericQaVerified,
-  onToggleNumericQa,
-}: {
-  readonly numericQa: NumericQaExtractionResult;
-  readonly numericQaVerified: boolean;
-  readonly onToggleNumericQa: (c: CheckedState) => void;
-}) {
-  return (
-    <div
-      className="space-y-2 rounded-[6px] border border-[#b45309] bg-[#fffbeb] p-3"
-      data-testid="gate-numeric-qa-box"
-    >
-      <p className="text-[12px] font-bold text-[#92400e]">{numericQa.warningBanner}</p>
-      <ul className="flex flex-wrap gap-1.5">
-        {numericQa.claims.map((claim) => (
-          <li
-            key={`${claim.kind}-${String(claim.start)}-${claim.raw}`}
-            className="tnum rounded-[4px] border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] font-bold text-[#0f172a]"
-          >
-            {claim.raw} ({claim.kind})
-          </li>
-        ))}
-      </ul>
-      <CheckboxField
-        checked={numericQaVerified}
-        label={`I verified all ${String(numericQa.totalClaims)} highlighted numeric/date/label claims`}
-        onCheckedChange={onToggleNumericQa}
-      />
-    </div>
-  );
-}
-
 export function GateReadAloudAndNumericCard(p: GateReadAloudProps) {
   return (
     <div className="space-y-2.5 rounded-[6px] border border-[#cbd5e1] bg-white p-4">
       <h3 className="text-[13px] font-bold text-[#0f172a]">
-        3. Read-Aloud Ritual &amp; Numeric QA Gate (Ch 16 &amp; Ch 23)
+        3. Read-Aloud Ritual, Unique Original Media &amp; Numeric QA Gate (Ch 16 &amp; Ch 23)
       </h3>
       <CheckboxField
         checked={p.readAloud}
@@ -277,6 +200,18 @@ export function GateReadAloudAndNumericCard(p: GateReadAloudProps) {
         label="I read this out loud once"
         onCheckedChange={p.onToggleReadAloud}
       />
+      <div
+        className="rounded-[6px] border border-[#1e5bff] bg-[#eff6ff] p-3 text-[12px] text-[#0f172a]"
+        data-testid="gate-unique-original-media-note"
+      >
+        <p className="font-bold text-[#1548cc]">
+          Unique Original Media Check (Source Deduplication)
+        </p>
+        <p className="mt-0.5 text-[#334155]">
+          Never repost someone else&apos;s image or video file — X deduplicates identical media to 1
+          post per feed. Attach your own screenshot, chart, or photo.
+        </p>
+      </div>
       {p.numericQa.requiresVerification ? (
         <NumericQaAlertBox
           numericQa={p.numericQa}

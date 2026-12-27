@@ -73,7 +73,13 @@ function LabHeader({
   );
 }
 
-function LabPrimaryPanels({ q }: { readonly q: ReturnType<typeof useLabWorkspaceQueries> }) {
+function LabPrimaryPanels({
+  q,
+  nowMs,
+}: {
+  readonly q: ReturnType<typeof useLabWorkspaceQueries>;
+  readonly nowMs: number;
+}) {
   const profile = q.profileQuery.data?.profile;
   const batchesData = q.batchesQuery.data;
   if (profile === undefined || batchesData === undefined) return null;
@@ -81,7 +87,7 @@ function LabPrimaryPanels({ q }: { readonly q: ReturnType<typeof useLabWorkspace
   return (
     <>
       <TabsPanel value="batches">
-        <LabBatchesSection batchesData={batchesData} posts={posts} />
+        <LabBatchesSection batchesData={batchesData} nowMs={nowMs} posts={posts} />
       </TabsPanel>
       <TabsPanel value="funnels">
         <LabFunnelsSection
@@ -212,7 +218,7 @@ function LabTabsShell({
         showAllTools={showAllTools}
         visibleTabs={visibleTabs}
       />
-      <LabPrimaryPanels q={q} />
+      <LabPrimaryPanels nowMs={nowMs} q={q} />
       <LabRepairAndHealthPanels nowMs={nowMs} q={q} repliesToday={repliesToday} />
       <LabMonetizationPanel nowMs={nowMs} q={q} />
     </Tabs>

@@ -1,15 +1,18 @@
 import { arr, bool, int, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import {
   THIRTY_DAY_QUESTS,
+  X_UNDER_THE_HOOD_URL,
   auditStrangerPosts,
   deriveStageTier,
+  evaluateMutualCircle,
   evaluateProfileMatch,
   evaluateQuestProgress,
   evaluateSmallAccountAudition,
   lintProfileBio,
+  selectWeeklyTopBookmarkedPosts,
 } from "@x-guru/core";
 import type { XguruDatabaseHandle } from "@x-guru/core/db";
-import type { ServerContext } from "../../context.js";
+import { type ServerContext, resolvePinnedPostText } from "../../context.js";
 import { type AgentToolDeps, type XguruAgentTool, defineXguruTool } from "./helpers.js";
 
 function buildTodaySnapshot(db: XguruDatabaseHandle, now: Date) {
@@ -40,12 +43,20 @@ function buildTodaySnapshot(db: XguruDatabaseHandle, now: Date) {
       ),
     };
   });
+  const mutualStats = db.repos.engagement.getMutualCircleStats(nowIso);
+  const published = db.repos.posts.listPosts({ status: "published" });
   return {
     date: today,
     sprint: db.repos.operations.getOrCreateDailySprint(today),
     questSummary,
     currentQuest: questSummary.nextDay ?? THIRTY_DAY_QUESTS[29],
     replyCap: db.repos.engagement.getDailyReplyCount(today),
+    mutualCircle: evaluateMutualCircle({
+      mutualCount: mutualStats.mutualCount,
+      activeWeeklyMutuals: mutualStats.activeWeeklyMutuals,
+      followingCount: profile.followingCount,
+    }),
+    topBookmarks: selectWeeklyTopBookmarkedPosts(published, nowMs),
     activeAuditions,
     selfQuoteDue: db.repos.posts.listSelfQuoteDuePosts(nowIso),
     expiredScratch: db.repos.posts.listExpiredScratchPosts(nowIso),
@@ -113,41 +124,68 @@ function makeAuditSfTool(ctx: ServerContext): XguruAgentTool {
   });
 }
 
+function runProfileAuditPayload(
+  ctx: ServerContext,
+  args: {
+    readonly bioText?: string;
+    readonly pinnedPostText?: string;
+    readonly followingCount?: number;
+    readonly mutualCount?: number;
+    readonly faceBiggerThanBackground?: boolean;
+    readonly readerBenefitBio?: boolean;
+    readonly pinnedFourLines?: boolean;
+    readonly topFivePostsMatch?: boolean;
+  },
+) {
+  const db = ctx.getDb();
+  const profile = db.repos.profile.getOrCreateProfile();
+  const pinned = db.repos.vault.getPinnedIntro();
+  const bioText = args.bioText ?? profile.bio;
+  const mutualStats = db.repos.engagement.getMutualCircleStats(ctx.now().toISOString());
+  const conversions = db.repos.operations.listOffPlatformConversions();
+  const profileMatch = evaluateProfileMatch({
+    faceBiggerThanBackground: args.faceBiggerThanBackground ?? profile.avatarPath !== null,
+    readerBenefitBio: args.readerBenefitBio ?? bioText.trim().length > 0,
+    pinnedFourLines:
+      args.pinnedFourLines ?? (pinned !== undefined || profile.pinnedPostId !== null),
+    topFivePostsMatch: args.topFivePostsMatch ?? true,
+    bioText,
+    pinnedPostText: args.pinnedPostText ?? resolvePinnedPostText(db) ?? undefined,
+    followingCount: args.followingCount ?? profile.followingCount,
+    mutualCount: args.mutualCount ?? mutualStats.mutualCount,
+  });
+  return {
+    profileMatch,
+    bioLint: lintProfileBio(bioText),
+    linkScan: profileMatch.linkScan,
+    underTheHoodUrl: X_UNDER_THE_HOOD_URL,
+    mutualCircle: profileMatch.mutualCircle,
+    mutualDensityWarning: profileMatch.mutualDensityWarning,
+    offPlatformConversions: {
+      count: conversions.length,
+      totalClicks: conversions.reduce((acc, item) => acc + item.clicks, 0),
+      totalSignups: conversions.reduce((acc, item) => acc + item.signups, 0),
+    },
+  };
+}
+
 function makeProfileAuditTool(ctx: ServerContext): XguruAgentTool {
   return defineXguruTool({
     name: "xguru_profile_audit",
-    label: "Profile Match Audit",
-    description: "Run Ch 4 2-Second Profile Match Scanner and Ch 17 bio/product funnel audit.",
+    label: "Profile Match & Bad-Link Audit",
+    description:
+      "Run Ch 4 2-Second Profile Match Scanner, Bio & Pinned-Post URL/Shortener Scanner (1-week account-label risk), Circle of 50 Mutuals density check, and Ch 17 bio/product funnel audit.",
     parameters: obj({
       bioText: opt(str()),
+      pinnedPostText: opt(str()),
+      followingCount: opt(int({ minimum: 0 })),
+      mutualCount: opt(int({ minimum: 0 })),
       faceBiggerThanBackground: opt(bool()),
       readerBenefitBio: opt(bool()),
       pinnedFourLines: opt(bool()),
       topFivePostsMatch: opt(bool()),
     }),
-    run: (args) => {
-      const db = ctx.getDb();
-      const profile = db.repos.profile.getOrCreateProfile();
-      const pinned = db.repos.vault.getPinnedIntro();
-      const bioText = args.bioText ?? profile.bio;
-      const conversions = db.repos.operations.listOffPlatformConversions();
-      return {
-        profileMatch: evaluateProfileMatch({
-          faceBiggerThanBackground: args.faceBiggerThanBackground ?? profile.avatarPath !== null,
-          readerBenefitBio: args.readerBenefitBio ?? bioText.trim().length > 0,
-          pinnedFourLines:
-            args.pinnedFourLines ?? (pinned !== undefined || profile.pinnedPostId !== null),
-          topFivePostsMatch: args.topFivePostsMatch ?? true,
-          bioText,
-        }),
-        bioLint: lintProfileBio(bioText),
-        offPlatformConversions: {
-          count: conversions.length,
-          totalClicks: conversions.reduce((acc, item) => acc + item.clicks, 0),
-          totalSignups: conversions.reduce((acc, item) => acc + item.signups, 0),
-        },
-      };
-    },
+    run: (args) => runProfileAuditPayload(ctx, args),
   });
 }
 

@@ -1,3 +1,5 @@
+import { type MutualCircleEvaluation, evaluateMutualCircle } from "../analytics/mutual-circle.js";
+import { type BioPinnedLinkScanResult, scanBioAndPinnedLinks } from "./profile-links.js";
 import { normalizeWhitespace } from "./shared.js";
 
 export const INTRO_TIMER_DURATION_SEC = 600;
@@ -21,6 +23,9 @@ export interface ProfileMatchInput {
   readonly pinnedFourLines: boolean;
   readonly topFivePostsMatch: boolean;
   readonly bioText?: string;
+  readonly pinnedPostText?: string;
+  readonly followingCount?: number;
+  readonly mutualCount?: number;
 }
 
 export interface ProfileMatchCheck {
@@ -47,6 +52,9 @@ export interface ProfileMatchResult {
   readonly total: 4;
   readonly checks: readonly ProfileMatchCheck[];
   readonly bioLint: BioLintResult | null;
+  readonly linkScan: BioPinnedLinkScanResult;
+  readonly mutualCircle: MutualCircleEvaluation | null;
+  readonly mutualDensityWarning: string | null;
 }
 
 const CORPORATE_BIO_TITLE_RE =
@@ -140,13 +148,11 @@ export function lintProfileBio(bioText: string): BioLintResult {
   return { hasCorporateTitle, hasInsiderTitleOnly, hasReaderBenefit, issues };
 }
 
-export function evaluateProfileMatch(input: ProfileMatchInput): ProfileMatchResult {
-  const bioLint = input.bioText === undefined ? null : lintProfileBio(input.bioText);
-  const bioCheckPassed =
-    input.readerBenefitBio &&
-    (bioLint === null || (bioLint.hasReaderBenefit && !bioLint.hasCorporateTitle));
-
-  const checks: readonly ProfileMatchCheck[] = [
+function buildProfileMatchChecks(
+  input: ProfileMatchInput,
+  bioCheckPassed: boolean,
+): readonly ProfileMatchCheck[] {
+  return [
     {
       key: "faceBiggerThanBackground",
       label: "Face bigger than background",
@@ -174,8 +180,35 @@ export function evaluateProfileMatch(input: ProfileMatchInput): ProfileMatchResu
         "Keep recent posts under your pinned intro consistent with what brought visitors in.",
     },
   ];
+}
 
+export function evaluateProfileMatch(input: ProfileMatchInput): ProfileMatchResult {
+  const bioLint = input.bioText === undefined ? null : lintProfileBio(input.bioText);
+  const bioCheckPassed =
+    input.readerBenefitBio &&
+    (bioLint === null || (bioLint.hasReaderBenefit && !bioLint.hasCorporateTitle));
+  const checks = buildProfileMatchChecks(input, bioCheckPassed);
   const score = checks.filter((check) => check.passed).length;
+  const linkScan = scanBioAndPinnedLinks({
+    bioText: input.bioText,
+    pinnedPostText: input.pinnedPostText,
+  });
+  const mutualCircle =
+    input.mutualCount === undefined
+      ? null
+      : evaluateMutualCircle({
+          mutualCount: input.mutualCount,
+          followingCount: input.followingCount,
+        });
 
-  return { passed: score === 4, score, total: 4, checks, bioLint };
+  return {
+    passed: score === 4,
+    score,
+    total: 4,
+    checks,
+    bioLint,
+    linkScan,
+    mutualCircle,
+    mutualDensityWarning: mutualCircle?.lowMutualDensityWarning ?? null,
+  };
 }

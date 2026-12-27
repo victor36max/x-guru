@@ -175,3 +175,56 @@ export function buildCalibrationAuditAgentPrompt(params: {
     ].join("\n"),
   };
 }
+
+export function buildTopBookmarksFollowupPrompt(params: {
+  readonly workspace: "today" | "lab";
+  readonly windowLabel: string;
+  readonly items: readonly {
+    readonly id: string;
+    readonly preview: string;
+    readonly bookmarks: number;
+    readonly views: number;
+  }[];
+}): AskAgentRequest {
+  const summaryLines =
+    params.items.length === 0
+      ? ["(No synced bookmarked posts yet — inspect my recent posts with xguru_batch_status.)"]
+      : params.items.map(
+          (item, index) =>
+            `${String(index + 1)}. "${item.preview}" (${String(item.bookmarks)} bookmarks, ${String(item.views)} views)`,
+        );
+  return {
+    skillId: "xguru-argument-angle",
+    sessionTitle: "Top 3 Bookmarks Follow-Ups",
+    context: { workspace: params.workspace, extra: params },
+    prompt: [
+      `Build concrete follow-up post angles from my Top 3 Bookmarked Posts (${params.windowLabel}):`,
+      ...summaryLines,
+      "Explain why strangers saved these posts, propose 3 follow-up post briefs (1-to-5 multiplier / deeper breakdown / sharper checklist), and stage the strongest brief into Studio Composer via xguru_ui_stage_studio.",
+    ].join("\n"),
+  };
+}
+
+export function buildResurrectionHookPrompt(params: {
+  readonly postId: string;
+  readonly body: string;
+  readonly views: number;
+  readonly attemptNumber: number;
+}): AskAgentRequest {
+  return {
+    skillId: "xguru-hook-lab",
+    sessionTitle: `Fresh First Line · Attempt ${String(params.attemptNumber)}/3`,
+    context: {
+      workspace: "lab",
+      tab: "repair",
+      postId: params.postId,
+      draftText: params.body,
+      extra: params,
+    },
+    prompt: [
+      `This gate-passed post stalled at ${String(params.views)} views and is ready for Attempt ${String(params.attemptNumber)}/3 (3-Tries Rule — rewritten posts start fresh after 48h TTL / 7-day cooldown):`,
+      `"${params.body}"`,
+      "Attack the old Line 1, pitch 3 sharper cold-reader first lines (concrete number, confession, or mirror question) without AI slop, and stage the strongest rewritten draft into Studio Composer via xguru_ui_stage_studio.",
+    ].join("\n"),
+  };
+}

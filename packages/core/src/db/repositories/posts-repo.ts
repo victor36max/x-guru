@@ -5,10 +5,12 @@ import type { FiveChecksState, PostKind } from "../types.js";
 import { DbConstraintError, requireEntity, requireRow } from "./errors.js";
 import { createPostsArtifactsRepository } from "./posts-artifacts-repo.js";
 import { createPostsQueryRepository } from "./posts-queries-repo.js";
+import { recordResurrectionRetryRow } from "./posts-resurrection-repo.js";
 import type {
   CreateScratchPostInput,
   FiveChecksInput,
   PublishPostOptions,
+  RecordResurrectionRetryOptions,
   UpdatePostInput,
   UpdatePostMetricsInput,
 } from "./posts-types.js";
@@ -18,6 +20,7 @@ export type {
   CreateScratchPostInput,
   FiveChecksInput,
   PublishPostOptions,
+  RecordResurrectionRetryOptions,
   UpdatePostInput,
   UpdatePostMetricsInput,
 };
@@ -272,5 +275,7 @@ export function createPostsRepository(db: XguruDb) {
       publishPostRow(db, postId, options),
     updatePostMetrics: (postId: string, metrics: UpdatePostMetricsInput) =>
       updatePostMetricsRow(db, postId, metrics),
+    recordResurrectionRetry: (postId: string, options?: RecordResurrectionRetryOptions) =>
+      recordResurrectionRetryRow(db, postId, options),
   };
 }

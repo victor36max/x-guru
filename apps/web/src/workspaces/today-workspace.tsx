@@ -1,6 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import type { V2BreakoutEvaluation } from "@x-guru/core";
-import { useCallback } from "react";
+import {
+  type V2BreakoutEvaluation,
+  evaluateMutualCircle,
+  selectWeeklyTopBookmarkedPosts,
+} from "@x-guru/core";
+import { useCallback, useMemo } from "react";
+import {
+  CircleOfFiftyCard,
+  PostsBeforeRepliesNudge,
+  WeeklyTopBookmarksCard,
+} from "../components/algorithm-guardrail-cards";
 import {
   STAGE_VISIBILITY_MAP,
   type TodayRecentPostDto,
@@ -149,6 +158,34 @@ function TodayCockpitSwitch({
   );
 }
 
+function useTodayAlgorithmCards(s: ReturnType<typeof useTodayWorkspaceState>) {
+  const mutualCircle = useMemo(
+    () =>
+      s.todayQuery.data?.mutualCircle ??
+      s.profileQuery.data?.mutualCircle ??
+      evaluateMutualCircle({ mutualCount: 0, followingCount: s.profile?.followingCount }),
+    [s.profile?.followingCount, s.profileQuery.data?.mutualCircle, s.todayQuery.data?.mutualCircle],
+  );
+  const topBookmarks = useMemo(
+    () =>
+      s.todayQuery.data?.topBookmarks ??
+      selectWeeklyTopBookmarkedPosts(
+        (s.todayQuery.data?.recentPosts ?? EMPTY_POSTS).map((post) => ({
+          id: post.id,
+          body: post.bodyPreview,
+          bookmarks: post.bookmarks,
+          views: post.views,
+          likes: post.likes,
+          publishedAt: post.publishedAt,
+          shape: post.shape,
+        })),
+        s.nowMs,
+      ),
+    [s.nowMs, s.todayQuery.data?.recentPosts, s.todayQuery.data?.topBookmarks],
+  );
+  return { mutualCircle, topBookmarks };
+}
+
 export function TodayWorkspace() {
   const s = useTodayWorkspaceState();
   const [showAllTools] = useShowAllTools();
@@ -158,6 +195,8 @@ export function TodayWorkspace() {
     STAGE_VISIBILITY_MAP[stageTier].showFullTodayCockpit ||
     s.profileQuery.isLoading;
   const isUncalibrated = s.profile !== undefined && s.profile.handle.trim().length === 0;
+  const isStageZeroOrOne = stageTier === "stage_0_foundation" || stageTier === "stage_1_signal";
+  const { mutualCircle, topBookmarks } = useTodayAlgorithmCards(s);
   const subtitle =
     s.profile === undefined
       ? "Loading your stage-focused daily loop…"
@@ -166,12 +205,21 @@ export function TodayWorkspace() {
     <div className="space-y-5">
       <TodayHeader isUncalibrated={isUncalibrated} subtitle={subtitle} />
       <TodayBanners isUncalibrated={isUncalibrated} s={s} />
+      <PostsBeforeRepliesNudge />
       <TodayStageMissionCard
         isLoading={s.profileQuery.isLoading}
         profileData={s.profileQuery.data}
         recentPosts={s.todayQuery.data?.recentPosts ?? EMPTY_POSTS}
         stageTier={stageTier}
       />
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {isStageZeroOrOne ? (
+          <CircleOfFiftyCard mutualCircle={mutualCircle} surface="enamel" />
+        ) : null}
+        <div className={isStageZeroOrOne ? "" : "lg:col-span-2"}>
+          <WeeklyTopBookmarksCard topBookmarks={topBookmarks} workspace="today" />
+        </div>
+      </div>
       <TodayFocusCards stageTier={stageTier} />
       <TodayCockpitSwitch s={s} showFullCockpit={showFullCockpit} />
     </div>

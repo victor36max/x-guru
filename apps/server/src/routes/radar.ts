@@ -5,13 +5,13 @@ import {
   type ReplyScaffoldId,
   checkReplyPace,
   detectAiSlop,
+  evaluateMutualCircle,
   evaluateReplyCap,
   lintReply,
   triageCriticComment,
-  validateMovingTrainQuote,
 } from "@x-guru/core";
 import type { UpsertCrmContactInput } from "@x-guru/core/db";
-import { buildQuoteIntentUrl, buildReplyIntentUrl } from "@x-guru/core/xapi";
+import { buildReplyIntentUrl } from "@x-guru/core/xapi";
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
 import {
@@ -26,6 +26,9 @@ import {
   parseNullableEnum,
   queryValidator,
 } from "../http-utils.js";
+import { type QuoteCoachRequest, createQuoteCoachRoutes } from "./radar-quote-coach.js";
+
+export type { QuoteCoachRequest };
 
 export interface LintReplyRequest {
   readonly text: string;
@@ -50,16 +53,6 @@ export interface LogReplyRequest {
 export interface TriageClassifyRequest {
   readonly commentText: string;
   readonly isAbusiveOverride?: boolean;
-}
-
-export interface QuoteCoachRequest {
-  readonly quoteText: string;
-  readonly quotePostUrl?: string;
-  readonly sourceAgeMinutes?: number;
-  readonly sourceIsClimbing?: boolean;
-  readonly topic?: string;
-  readonly topicHasPulse?: boolean;
-  readonly canStayForFirst20Replies?: boolean;
 }
 
 function parseLogReplyBody(body: Record<string, unknown>): LogReplyRequest {
@@ -169,22 +162,21 @@ function createReplyRoutes(ctx: ServerContext) {
     });
 }
 
+function buildCrmPayload(ctx: ServerContext) {
+  const db = ctx.getDb();
+  const profile = db.repos.profile.getOrCreateProfile();
+  const mutualStats = db.repos.engagement.getMutualCircleStats(ctx.now().toISOString());
+  return {
+    regulars: db.repos.engagement.listRecurringRegulars(),
+    dailyTargets: db.repos.engagement.listDailyReplyTargets(),
+    allContacts: db.repos.engagement.listRecurringRegulars({ minInteractions: 0, limit: 100 }),
+    mutualCircle: evaluateMutualCircle({ ...mutualStats, followingCount: profile.followingCount }),
+  };
+}
+
 function createCrmRoutes(ctx: ServerContext) {
   return new Hono()
-    .get("/crm", (c) => {
-      const db = ctx.getDb();
-      return c.json(
-        {
-          regulars: db.repos.engagement.listRecurringRegulars(),
-          dailyTargets: db.repos.engagement.listDailyReplyTargets(),
-          allContacts: db.repos.engagement.listRecurringRegulars({
-            minInteractions: 0,
-            limit: 100,
-          }),
-        },
-        200,
-      );
-    })
+    .get("/crm", (c) => c.json(buildCrmPayload(ctx), 200))
     .put(
       "/crm",
       jsonValidator<UpsertCrmContactInput>((body) => ({
@@ -253,42 +245,6 @@ function createTriageRoutes(ctx: ServerContext) {
         );
       },
     );
-}
-
-function createQuoteCoachRoutes() {
-  return new Hono().post(
-    "/quote-coach",
-    jsonValidator<QuoteCoachRequest>((body) => ({
-      quoteText: asRequiredString(body, "quoteText"),
-      quotePostUrl: asOptString(body, "quotePostUrl"),
-      sourceAgeMinutes: asOptNumber(body, "sourceAgeMinutes"),
-      sourceIsClimbing: asOptBoolean(body, "sourceIsClimbing"),
-      topic: asOptString(body, "topic"),
-      topicHasPulse: asOptBoolean(body, "topicHasPulse"),
-      canStayForFirst20Replies: asOptBoolean(body, "canStayForFirst20Replies"),
-    })),
-    (c) => {
-      const input = c.req.valid("json");
-      const validation = validateMovingTrainQuote({
-        sourceAgeMinutes: input.sourceAgeMinutes ?? 30,
-        sourceIsClimbing: input.sourceIsClimbing ?? true,
-        topic: input.topic ?? "building",
-        topicHasPulse: input.topicHasPulse,
-        quoteText: input.quoteText,
-        canStayForFirst20Replies: input.canStayForFirst20Replies ?? true,
-      });
-      return c.json(
-        {
-          validation,
-          intentUrl:
-            input.quotePostUrl === undefined
-              ? null
-              : buildQuoteIntentUrl({ quotePostUrl: input.quotePostUrl, text: input.quoteText }),
-        },
-        200,
-      );
-    },
-  );
 }
 
 export function createRadarRoutes(ctx: ServerContext) {

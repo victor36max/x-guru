@@ -10,6 +10,7 @@ import {
   agentUiToaster,
   consumeAgentBridgeSlot,
   consumeAgentNotifications,
+  dispatchAgentUiCommand,
   getAgentUiBridgeSnapshot,
   pollForDomElementAndBeacon,
   subscribeAgentUiBridge,
@@ -244,6 +245,27 @@ export function useAgentCalibrationStep(onStep: (step: 1 | 2 | 3 | 4) => void): 
       onStep(raw);
     }
   }, [onStep, pendingContext, stageTier]);
+}
+
+export function promoteReplyToStudio(replyText: string, sourceLabel?: string): boolean {
+  const trimmed = replyText.trim();
+  if (trimmed.length === 0) {
+    return false;
+  }
+  return dispatchAgentUiCommand(
+    {
+      commandId: `promote-reply-${String(Date.now())}-${String(Math.random()).slice(2, 8)}`,
+      action: "stage_studio",
+      sessionId: null,
+      issuedAt: new Date().toISOString(),
+      payload: {
+        target: "composer",
+        content: trimmed,
+        title: sourceLabel ?? "Promoted from Reply",
+      },
+    },
+    { bypassDedupe: true },
+  );
 }
 
 export function useAgentQuestDay(onDay: (day: number) => void): void {

@@ -1,4 +1,4 @@
-import { type MovingTrainQuoteValidation, validateMovingTrainQuote } from "@x-guru/core";
+import type { MovingTrainQuoteValidation } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
@@ -21,13 +21,18 @@ import {
   useAskAgent,
 } from "../../lib";
 import {
-  PreflightChecklist,
   type QuoteCoachFormState,
   QuoteDraftSection,
   QuoteSourceFields,
   type UpdateQuoteField,
-  trainBadge,
 } from "./quote-coach-fields";
+import {
+  PreflightChecklist,
+  buildLiveValidation,
+  buildQuoteCoachPayload,
+  parseAgeMinutes,
+  trainBadge,
+} from "./quote-preflight-checklist";
 
 export type { QuoteCoachFormState };
 
@@ -44,15 +49,7 @@ function useQuoteCoachMutations(p: QuoteCoachCardProps, parsedAge: number | null
   const queryClient = useQueryClient();
   const [serverValidation, setServerValidation] = useState<MovingTrainQuoteValidation | null>(null);
   const verifyMutation = useMutation({
-    mutationFn: () =>
-      runQuoteCoach({
-        quoteText: p.form.quoteText,
-        quotePostUrl: p.form.sourceUrl.trim() || undefined,
-        sourceAgeMinutes: parsedAge ?? 999,
-        sourceIsClimbing: parsedAge !== null && p.form.sourceIsClimbing,
-        topic: p.form.topic,
-        canStayForFirst20Replies: p.form.canStayForFirst20,
-      }),
+    mutationFn: () => runQuoteCoach(buildQuoteCoachPayload(p.form, parsedAge)),
     onSuccess: (res) => {
       setServerValidation(res.validation);
       p.onErrorMessage(null);
@@ -208,44 +205,6 @@ function QuoteCoachHeader({ badge }: { readonly badge: ReturnType<typeof trainBa
       </span>
     </div>
   );
-}
-
-function parseAgeMinutes(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return null;
-  }
-  const n = Number(trimmed);
-  return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
-}
-
-function buildLiveValidation(
-  form: QuoteCoachFormState,
-  parsedAge: number | null,
-): MovingTrainQuoteValidation {
-  const base = validateMovingTrainQuote({
-    sourceAgeMinutes: parsedAge ?? 999,
-    sourceIsClimbing: parsedAge !== null && form.sourceIsClimbing,
-    topic: form.topic,
-    quoteText: form.quoteText,
-    canStayForFirst20Replies: form.canStayForFirst20,
-  });
-  if (parsedAge !== null) {
-    return base;
-  }
-  return {
-    ...base,
-    checks: base.checks.map((check) =>
-      check.key === "stillClimbingUnder2h"
-        ? {
-            key: check.key,
-            label: check.label,
-            passed: false,
-            detail: "Enter a valid positive source post age in minutes (strictly <120m).",
-          }
-        : check,
-    ),
-  };
 }
 
 export function QuoteCoachCard(p: QuoteCoachCardProps) {

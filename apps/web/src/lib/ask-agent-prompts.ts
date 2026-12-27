@@ -207,5 +207,7 @@ export {
   buildProfileAuditAgentPrompt,
   buildQuestSpotlightAgentPrompt,
   buildQuoteCoachAgentPrompt,
+  buildResurrectionHookPrompt,
   buildSyncTriageAgentPrompt,
+  buildTopBookmarksFollowupPrompt,
 } from "./ask-agent-workspace-prompts";

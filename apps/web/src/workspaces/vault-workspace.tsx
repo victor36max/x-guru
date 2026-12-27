@@ -135,7 +135,7 @@ function VaultTabListBar({
   );
 }
 
-function VaultTabs(p: {
+interface VaultTabsProps {
   readonly profile: AccountProfileDto;
   readonly stageTier: StageTier;
   readonly topics: readonly TopicPillarDto[];
@@ -143,7 +143,11 @@ function VaultTabs(p: {
   readonly stories: readonly StoryDto[];
   readonly pinnedIntro: IntroVersionDto | null;
   readonly posts: readonly VaultLabPostDto[];
-}) {
+  readonly mutualCount?: number;
+  readonly serverPinnedPostText?: string | null;
+}
+
+function VaultTabs(p: VaultTabsProps) {
   const { activeTab, handleTabChange } = useVaultActiveTab();
   const [showAllTools, setShowAllTools] = useShowAllTools();
   const visibleTabs = getVisibleTabs("vault", p.stageTier, showAllTools);
@@ -171,9 +175,11 @@ function VaultTabs(p: {
         <div className="space-y-5">
           <VaultTopicsSection topics={p.topics} />
           <VaultProfileSection
+            mutualCount={p.mutualCount}
             pinnedIntro={p.pinnedIntro}
             profile={p.profile}
             recentPosts={p.posts}
+            serverPinnedPostText={p.serverPinnedPostText}
           />
         </div>
       </TabsPanel>
@@ -219,6 +225,20 @@ function useVaultWorkspaceData() {
   return { profileQuery, interviewsQuery, storiesQuery, introsQuery, postsQuery, handleRetry };
 }
 
+function VaultErrorAlert({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
+      role="alert"
+    >
+      <span>Could not load Vault data from the local X-Guru server.</span>
+      <Button className={BTN_SECONDARY} onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 export function VaultWorkspace() {
   const q = useVaultWorkspaceData();
   const isLoading =
@@ -238,17 +258,7 @@ export function VaultWorkspace() {
         stageLabel={formatStageTierBadge(stageTier)}
         storyCount={stories.length}
       />
-      {hasError ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
-          role="alert"
-        >
-          <span>Could not load Vault data from the local X-Guru server.</span>
-          <Button className={BTN_SECONDARY} onClick={q.handleRetry}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
+      {hasError ? <VaultErrorAlert onRetry={q.handleRetry} /> : null}
       {isLoading || profile === undefined || q.interviewsQuery.data === undefined ? (
         <div className={`${ENAMEL_CARD} space-y-3 p-5`}>
           <div className={`h-8 w-80 ${SKELETON_ENAMEL}`} />
@@ -257,9 +267,11 @@ export function VaultWorkspace() {
       ) : (
         <VaultTabs
           interviews={q.interviewsQuery.data}
+          mutualCount={q.profileQuery.data?.mutualCircle?.mutualCount}
           pinnedIntro={q.introsQuery.data?.pinned ?? null}
           posts={posts}
           profile={profile}
+          serverPinnedPostText={q.profileQuery.data?.pinnedPostText ?? null}
           stageTier={stageTier}
           stories={stories}
           topics={topics}

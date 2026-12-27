@@ -1,3 +1,5 @@
+import { ENGAGEMENT_POD_RECOMMENDATION, ENGAGEMENT_POD_RULE } from "./stall-diagnosis.js";
+
 export type RepairRowKey =
   | "under_200_views"
   | "views_fine_no_follows"
@@ -76,12 +78,20 @@ export interface RepairDiagnosticSignals {
   readonly uniqueRepliersLast10Posts?: number;
   readonly hasSingleHitWithoutRepeatFormat?: boolean;
   readonly hatesOpeningApp?: boolean;
+  readonly rapidDirectLinkLikesFlatline?: boolean;
+}
+
+export interface EngagementPodDiagnosis {
+  readonly detected: boolean;
+  readonly rule: string;
+  readonly recommendation: string;
 }
 
 export interface RepairDiagnosisResult {
   readonly primaryMatch: RepairTableRow | undefined;
   readonly matchedRows: readonly RepairTableRow[];
   readonly oneVariableRule: string;
+  readonly engagementPodDiagnosis: EngagementPodDiagnosis | null;
 }
 
 export function getRepairRow(key: RepairRowKey): RepairTableRow {
@@ -156,10 +166,20 @@ export function diagnoseRepairRows(signals: RepairDiagnosticSignals): RepairDiag
     }
   }
 
+  const engagementPodDiagnosis: EngagementPodDiagnosis | null =
+    signals.rapidDirectLinkLikesFlatline === true
+      ? {
+          detected: true,
+          rule: ENGAGEMENT_POD_RULE,
+          recommendation: ENGAGEMENT_POD_RECOMMENDATION,
+        }
+      : null;
+
   return {
     primaryMatch: matchedRows[0],
     matchedRows,
     oneVariableRule:
       "Do not fix everything at once. Pick one repair row, change that single variable, and give it 10 posts.",
+    engagementPodDiagnosis,
   };
 }

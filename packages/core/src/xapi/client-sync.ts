@@ -123,6 +123,7 @@ function persistSyncedProfileAndPosts(
     handle: profile.username,
     bio: profile.description,
     followerCount: followers,
+    followingCount: profile.followingCount,
     pinnedPostId: profile.pinnedTweetId,
     currentStage: stage,
     lastXSyncAt: rt.currentIso(),

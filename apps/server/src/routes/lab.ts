@@ -1,7 +1,12 @@
-import { EXPERIMENT_REPAIR_KEYS, POST_SHAPES } from "@x-guru/core";
+import {
+  EXPERIMENT_REPAIR_KEYS,
+  POST_SHAPES,
+  X_UNDER_THE_HOOD_URL,
+  scanBioAndPinnedLinks,
+} from "@x-guru/core";
 import type { LogOffPlatformConversionInput, StartExperimentInput } from "@x-guru/core/db";
 import { Hono } from "hono";
-import type { ServerContext } from "../context.js";
+import { type ServerContext, resolvePinnedPostText } from "../context.js";
 import {
   asNullableString,
   asOptNumber,
@@ -117,10 +122,17 @@ function createHealthRoutes(ctx: ServerContext) {
   return new Hono()
     .get("/health", (c) => {
       const db = ctx.getDb();
+      const profile = db.repos.profile.getOrCreateProfile();
+      const linkScan = scanBioAndPinnedLinks({
+        bioText: profile.bio,
+        pinnedPostText: resolvePinnedPostText(db),
+      });
       return c.json(
         {
           latest: db.repos.operations.getLatestHealthAudit() ?? null,
           history: db.repos.operations.listHealthAudits(),
+          linkScan,
+          underTheHoodUrl: X_UNDER_THE_HOOD_URL,
         },
         200,
       );

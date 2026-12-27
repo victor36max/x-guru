@@ -1,8 +1,19 @@
-import { SHADOWBAN_AUDIT_STEPS, SHADOWBAN_TRIGGERS, type ShadowbanTriggerId } from "@x-guru/core";
+import {
+  SHADOWBAN_AUDIT_STEPS,
+  SHADOWBAN_TRIGGERS,
+  type ShadowbanTriggerId,
+  X_UNDER_THE_HOOD_URL,
+} from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { useCallback } from "react";
-import { BTN_PRIMARY, CheckboxField, FormStatusLine, PORCELAIN_CARD } from "../../components/ui";
+import {
+  BTN_PORCELAIN_SECONDARY,
+  BTN_PRIMARY,
+  CheckboxField,
+  FormStatusLine,
+  PORCELAIN_CARD,
+} from "../../components/ui";
 import type { useLabHealthController } from "./lab-health-hooks";
 
 function TriggerCheckboxRow({
@@ -61,9 +72,20 @@ function ShadowbanHeader({
           Verify visibility directly from your account + a non-follower account.
         </p>
       </div>
-      <span className={pillClass} data-testid="shadowban-status-badge">
-        {label}
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          className={BTN_PORCELAIN_SECONDARY}
+          data-testid="shadowban-under-the-hood-link"
+          href={X_UNDER_THE_HOOD_URL}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          Open X &ldquo;Under the Hood&rdquo;
+        </a>
+        <span className={pillClass} data-testid="shadowban-status-badge">
+          {label}
+        </span>
+      </div>
     </div>
   );
 }

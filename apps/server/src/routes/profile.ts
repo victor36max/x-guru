@@ -4,6 +4,7 @@ import {
   type ByokLlmConfig,
   PLAN_TIERS,
   TOPIC_PILLAR_CATEGORIES,
+  auditStrangerPosts,
   deriveStageTier,
 } from "@x-guru/core";
 import type { TopicPillarInput, UpdateProfileInput } from "@x-guru/core/db";
@@ -14,7 +15,7 @@ import {
   saveLocalCredentials,
 } from "@x-guru/core/xapi";
 import { Hono } from "hono";
-import type { ServerContext } from "../context.js";
+import { type ServerContext, computeRollingMedianViews } from "../context.js";
 import {
   ValidationError,
   asNullableString,
@@ -156,6 +157,9 @@ function buildProfilePayload(ctx: ServerContext) {
   const profile = db.repos.profile.getOrCreateProfile();
   const credentials = getCredentialsStatus(ctx.credOpts);
   const lastXSyncAt = profile.lastXSyncAt;
+  const published = db.repos.posts.listPosts({ status: "published" });
+  const rollingMedianViews = computeRollingMedianViews(published);
+  const sfAudit = auditStrangerPosts(published.slice(0, 10).map((post) => post.body));
   return {
     profile,
     topics: db.repos.profile.listTopicPillars({ activeOnly: true }),
@@ -164,6 +168,16 @@ function buildProfilePayload(ctx: ServerContext) {
     hasSyncedProfile: lastXSyncAt !== null,
     lastXSyncAt,
     stageTier: deriveStageTier(profile.followerCount),
+    syncStats: {
+      recentPostsCount: published.length,
+      rollingMedianViews,
+      sfAudit: {
+        total: sfAudit.total,
+        strangerCount: sfAudit.strangerCount,
+        friendCount: sfAudit.friendCount,
+        strangerRatio: sfAudit.strangerRatio,
+      },
+    },
   };
 }
 

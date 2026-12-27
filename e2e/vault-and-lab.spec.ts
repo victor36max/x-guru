@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { enableFullCockpitMode } from "./e2e-helpers";
 
 function trackPageErrors(page: Page) {
   const consoleErrors: string[] = [];
@@ -117,6 +118,7 @@ test.describe("Workspaces 4 & 5 (Vault + Lab) offline E2E", () => {
   test("exercises Vault and Lab end-to-end with SQLite persistence and zero errors", async ({
     page,
   }) => {
+    await enableFullCockpitMode(page);
     const errors = trackPageErrors(page);
     await runVaultInterviewAndStoryE2e(page);
     await runVaultTopicsProfileAndMatrixE2e(page);

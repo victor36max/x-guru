@@ -1,21 +1,21 @@
-import type { RepairTableRow } from "@x-guru/core";
+import type { RepairTableRow, StageTier } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { useCallback, useState } from "react";
-import {
-  BTN_SECONDARY,
-  ENAMEL_CARD,
-  SKELETON_ENAMEL,
-  TAB_ITEM_ENAMEL,
-  TAB_LIST_ENAMEL,
-} from "../components/ui";
+import { BTN_SECONDARY, ENAMEL_CARD, SKELETON_ENAMEL } from "../components/ui";
 import {
   type ConversionsResponseDto,
+  type LabStageTabId,
   type VaultLabPostDto,
+  countHiddenTabs,
   formatHandle,
-  formatStageLabel,
+  formatStageTierBadge,
+  getVisibleTabs,
+  resolveActiveVisibleTab,
+  resolveStageTier,
   useAgentRouteTab,
   useLiveEvents,
+  useShowAllTools,
 } from "../lib";
 import {
   LabBatchesSection,
@@ -27,6 +27,7 @@ import {
   LabResurrectionSection,
   LabStallSection,
 } from "./lab/index";
+import { LabStageGatedNotice, LabTabListBar } from "./lab/lab-stage-bar";
 import { useLabWorkspaceQueries } from "./lab/use-lab-queries";
 
 const EMPTY_POSTS: readonly VaultLabPostDto[] = [];
@@ -166,43 +167,51 @@ function LabMonetizationPanel({
   );
 }
 
-const LAB_TABS = ["batches", "funnels", "repair", "health", "monetization"] as const;
+const LAB_TABS: readonly LabStageTabId[] = [
+  "batches",
+  "funnels",
+  "repair",
+  "health",
+  "monetization",
+];
+
+function isLabTab(value: string): value is LabStageTabId {
+  return (LAB_TABS as readonly string[]).includes(value);
+}
 
 function LabTabsShell({
   q,
   repliesToday,
   nowMs,
+  stageTier,
 }: {
   readonly q: ReturnType<typeof useLabWorkspaceQueries>;
   readonly repliesToday: number;
   readonly nowMs: number;
+  readonly stageTier: StageTier;
 }) {
-  const [activeTab, setActiveTab] = useState<string>("batches");
+  const [activeTab, setActiveTab] = useState<LabStageTabId>("batches");
+  const [showAllTools, setShowAllTools] = useShowAllTools();
   const handleTabChange = useCallback((next: string | null) => {
-    if (next !== null && (LAB_TABS as readonly string[]).includes(next)) {
-      setActiveTab(next);
-    }
+    if (next !== null && isLabTab(next)) setActiveTab(next);
   }, []);
   useAgentRouteTab("/lab", handleTabChange);
+  const visibleTabs = getVisibleTabs("lab", stageTier, showAllTools);
+  const handleRevealAll = useCallback(() => {
+    setShowAllTools(true);
+  }, [setShowAllTools]);
+  if (visibleTabs.length === 0) {
+    return <LabStageGatedNotice onRevealAll={handleRevealAll} stageTier={stageTier} />;
+  }
+  const effectiveTab = resolveActiveVisibleTab("lab", activeTab, stageTier, showAllTools);
   return (
-    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
-      <TabsList aria-label="Lab workspaces" className={TAB_LIST_ENAMEL}>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="batches">
-          Batches &amp; S/F
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="funnels">
-          Funnels &amp; Split
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="repair">
-          Stall, Repair &amp; Retry
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="health">
-          Health &amp; Shadowban
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="monetization">
-          Monetization &amp; Runway
-        </TabsTab>
-      </TabsList>
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={effectiveTab}>
+      <LabTabListBar
+        hiddenCount={countHiddenTabs("lab", stageTier)}
+        onRevealAll={handleRevealAll}
+        showAllTools={showAllTools}
+        visibleTabs={visibleTabs}
+      />
       <LabPrimaryPanels q={q} />
       <LabRepairAndHealthPanels nowMs={nowMs} q={q} repliesToday={repliesToday} />
       <LabMonetizationPanel nowMs={nowMs} q={q} />
@@ -210,9 +219,7 @@ function LabTabsShell({
   );
 }
 
-export function LabWorkspace() {
-  const { snapshot, nowMs } = useLiveEvents();
-  const q = useLabWorkspaceQueries();
+function getLabQueryFlags(q: ReturnType<typeof useLabWorkspaceQueries>) {
   const isLoading =
     q.profileQuery.isLoading ||
     q.batchesQuery.isLoading ||
@@ -225,15 +232,23 @@ export function LabWorkspace() {
     q.postsQuery.isError ||
     q.healthQuery.isError ||
     q.experimentsQuery.isError;
+  return { isLoading, hasError };
+}
+
+export function LabWorkspace() {
+  const { snapshot, nowMs } = useLiveEvents();
+  const q = useLabWorkspaceQueries();
+  const { isLoading, hasError } = getLabQueryFlags(q);
   const profile = q.profileQuery.data?.profile;
+  const stageTier = resolveStageTier(q.profileQuery.data);
+  const activeExpCount =
+    q.experimentsQuery.data?.active === null || q.experimentsQuery.data === undefined ? 0 : 1;
   return (
     <div className="space-y-5">
       <LabHeader
-        activeExpCount={
-          q.experimentsQuery.data?.active === null || q.experimentsQuery.data === undefined ? 0 : 1
-        }
+        activeExpCount={activeExpCount}
         handle={profile === undefined ? "@loading" : formatHandle(profile.handle)}
-        stageLabel={profile === undefined ? "Pre-1K" : formatStageLabel(profile.currentStage)}
+        stageLabel={formatStageTierBadge(stageTier)}
         totalPublished={q.batchesQuery.data?.totalPublished ?? 0}
         xApiEnabled={profile?.xApiEnabled ?? false}
       />
@@ -254,7 +269,12 @@ export function LabWorkspace() {
           <div className={`h-44 w-full ${SKELETON_ENAMEL}`} />
         </div>
       ) : (
-        <LabTabsShell nowMs={nowMs} q={q} repliesToday={snapshot?.dailyReplyCap.count ?? 0} />
+        <LabTabsShell
+          nowMs={nowMs}
+          q={q}
+          repliesToday={snapshot?.dailyReplyCap.count ?? 0}
+          stageTier={stageTier}
+        />
       )}
     </div>
   );

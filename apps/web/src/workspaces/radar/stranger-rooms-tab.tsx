@@ -3,13 +3,16 @@ import { useMemo } from "react";
 import { PORCELAIN_CARD } from "../../components/ui";
 import {
   type AccountProfileDto,
+  type AudienceCrmContactDto,
   type ReplyLogEntryDto,
   type TopicPillarDto,
   buildClientFollowIntentUrl,
   buildClientReplyIntentUrl,
   buildClientSearchIntentUrl,
   extractXPostIdFromUrl,
+  isSentHumanReply,
 } from "../../lib";
+import { DailyTargetsCard } from "./daily-targets-card";
 import { LetsConnectCard } from "./lets-connect-card";
 import { useStrangerRoomFlow } from "./stranger-flow-hook";
 import {
@@ -23,6 +26,8 @@ export interface StrangerRoomsTabProps {
   readonly profile: AccountProfileDto | undefined;
   readonly topics: readonly TopicPillarDto[];
   readonly replies: readonly ReplyLogEntryDto[];
+  readonly dailyTargets: readonly AudienceCrmContactDto[];
+  readonly isWhyTabVisible: boolean;
   readonly dailyReplyCount: number;
   readonly capStatus: ReplyCapStatus;
   readonly pace: ReplyPaceEvaluation | undefined;
@@ -153,14 +158,35 @@ export function StrangerRoomsTab(p: StrangerRoomsTabProps) {
     () => p.replies.filter((e) => e.isStrangerRoom).length,
     [p.replies],
   );
+  const repliedHandleSet = useMemo(() => {
+    const handles = new Set<string>();
+    for (const reply of p.replies) {
+      if (isSentHumanReply(reply)) {
+        handles.add(reply.targetHandle.toLowerCase());
+      }
+    }
+    return handles;
+  }, [p.replies]);
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <StrangerFlowCard p={p} s={state} strangerCount={strangerCount} />
-      <LetsConnectCard
-        onLoadResponderIntoFlow={state.onLoadResponder}
-        profile={p.profile}
-        topics={p.topics}
-      />
+      <div className="space-y-5">
+        <DailyTargetsCard
+          dailyTargets={p.dailyTargets}
+          onReplyToHandle={state.onLoadDailyTarget}
+          progressTestId={
+            p.isWhyTabVisible ? "rooms-daily-targets-progress" : "daily-targets-progress"
+          }
+          repliedHandleSet={repliedHandleSet}
+          showQuickAdd
+          testId={p.isWhyTabVisible ? "rooms-daily-5-targets-card" : "daily-5-targets-card"}
+        />
+        <LetsConnectCard
+          onLoadResponderIntoFlow={state.onLoadResponder}
+          profile={p.profile}
+          topics={p.topics}
+        />
+      </div>
     </div>
   );
 }

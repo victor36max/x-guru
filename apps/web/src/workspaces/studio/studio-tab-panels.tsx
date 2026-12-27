@@ -23,7 +23,8 @@ const EMPTY_WINDOWS: readonly AvailabilityWindow[] = [];
 
 type StudioCtrl = ReturnType<typeof useStudioController>;
 
-function StudioWritingPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
+function StudioWritingPanels(p: { readonly ctrl: StudioCtrl; readonly showHookLab: boolean }) {
+  const { ctrl } = p;
   const profile = ctrl.queries.profileQuery.data?.profile;
   const topics = ctrl.queries.profileQuery.data?.topics ?? EMPTY_TOPICS;
   const starters = ctrl.queries.startersQuery.data?.starters ?? EMPTY_STARTERS;
@@ -42,6 +43,7 @@ function StudioWritingPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
           onTrashCurrent={ctrl.onTrashCurrent}
           savePending={ctrl.savePending}
           savedMessage={ctrl.savedMessage}
+          showHookLab={p.showHookLab}
           topics={topics}
           trashPending={ctrl.trashPending}
         />
@@ -153,13 +155,15 @@ function StudioV2AndQueuePanels({
 export function StudioAllTabPanels({
   ctrl,
   nowMs,
+  showHookLab,
 }: {
   readonly ctrl: StudioCtrl;
   readonly nowMs: number;
+  readonly showHookLab: boolean;
 }) {
   return (
     <>
-      <StudioWritingPanels ctrl={ctrl} />
+      <StudioWritingPanels ctrl={ctrl} showHookLab={showHookLab} />
       <StudioIntroAndListPanels ctrl={ctrl} />
       <StudioVisualsAndPipelinePanels ctrl={ctrl} />
       <StudioV2AndQueuePanels ctrl={ctrl} nowMs={nowMs} />

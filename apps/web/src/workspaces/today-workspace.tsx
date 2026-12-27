@@ -1,167 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
 import type { V2BreakoutEvaluation } from "@x-guru/core";
 import { useCallback } from "react";
-import { TransitStationTrack } from "../components/transit-station-track";
 import {
-  type AccountProfileDto,
-  type ImportedPostDto,
-  type LiveAuditionItemDto,
-  type LiveSnapshotDto,
-  type QuestListResponseDto,
+  STAGE_VISIBILITY_MAP,
   type TodayRecentPostDto,
-  type TodayResponseDto,
   fetchProfile,
   fetchToday,
   fetchTodayQuest,
   formatHandle,
-  formatStageLabel,
+  formatStageTierBadge,
   queryKeys,
+  resolveStageTier,
   useLiveEvents,
+  useShowAllTools,
 } from "../lib";
 import {
-  AuditionHudCard,
   BreakoutV2Banner,
   CalibrationCallout,
-  DailyLogCard,
-  MonthFocusGuardCard,
-  OfflineAnchorCard,
-  PublicGoalScoreboardCard,
-  ReplyCapPaceCard,
-  SelfQuoteAndScratchCard,
   SprintWrapUpBanner,
   TodayErrorBanner,
+  TodayFocusCards,
   TodayHeader,
   TodayMutationErrorBanner,
-  TodayQuestCard,
-  TodaySprintCard,
-  TomorrowLinesCard,
+  TodayStageMissionCard,
   useDailyLogActions,
   useQuestDayActions,
   useTodayGuardrailMutations,
   useTodaySprintActions,
   useTomorrowLineForm,
 } from "./today";
+import { TodayFullCockpitBody } from "./today/today-cockpit-columns";
+import { Stage0FocusedSection } from "./today/today-stage0-view";
 
-const EMPTY_LINES: readonly string[] = [];
 const EMPTY_POSTS: readonly TodayRecentPostDto[] = [];
-const EMPTY_IMPORTED: readonly ImportedPostDto[] = [];
 const EMPTY_ALERTS: readonly V2BreakoutEvaluation[] = [];
-const EMPTY_AUDITIONS: readonly LiveAuditionItemDto[] = [];
-
-interface TodayGridProps {
-  readonly todayData: TodayResponseDto | undefined;
-  readonly questData: QuestListResponseDto | undefined;
-  readonly isLoading: boolean;
-  readonly isQuestLoading: boolean;
-  readonly isProfileLoading: boolean;
-  readonly profile: AccountProfileDto | undefined;
-  readonly live: LiveSnapshotDto | undefined;
-  readonly nowMs: number;
-  readonly sprintActions: ReturnType<typeof useTodaySprintActions>;
-  readonly dailyLogActions: ReturnType<typeof useDailyLogActions>;
-  readonly questActions: ReturnType<typeof useQuestDayActions>;
-  readonly lineForm: ReturnType<typeof useTomorrowLineForm>;
-  readonly guardrails: ReturnType<typeof useTodayGuardrailMutations>;
-}
-
-function TodayPrimaryColumn(p: TodayGridProps) {
-  return (
-    <div className="space-y-5">
-      <TodaySprintCard
-        isLoading={p.isLoading}
-        isPending={p.sprintActions.sprintPending}
-        onToggleBlock1={p.sprintActions.onToggleBlock1}
-        onToggleBlock2={p.sprintActions.onToggleBlock2}
-        onToggleBlock3={p.sprintActions.onToggleBlock3}
-        onToggleSlot={p.sprintActions.onToggleSlot}
-        sprint={p.todayData?.sprint}
-      />
-      <TodayQuestCard
-        errorMessage={p.questActions.errorMessage}
-        isLoading={p.isLoading && p.isQuestLoading}
-        isPending={p.questActions.isPending}
-        onUpdateDay={p.questActions.onUpdateDay}
-        questData={p.questData}
-        questSummary={p.todayData?.questSummary}
-      />
-      <MonthFocusGuardCard isLoading={p.isLoading} monthFocus={p.todayData?.monthFocus} />
-      <DailyLogCard
-        errorMessage={p.dailyLogActions.errorMessage}
-        isLoading={p.isLoading}
-        isPending={p.dailyLogActions.isPending}
-        onSave={p.dailyLogActions.onSave}
-        profile={p.profile}
-        recentPosts={p.todayData?.recentPosts ?? EMPTY_POSTS}
-        savedMessage={p.dailyLogActions.savedMessage}
-        sprint={p.todayData?.sprint}
-      />
-    </div>
-  );
-}
-
-function TodaySecondaryRituals(p: TodayGridProps) {
-  const secondaryLoading = p.isLoading || p.isProfileLoading;
-  return (
-    <>
-      <TomorrowLinesCard
-        isLoading={p.isLoading}
-        isPending={p.lineForm.linePending || p.sprintActions.sprintPending}
-        lineDraft={p.lineForm.lineDraft}
-        lineError={p.lineForm.lineError}
-        lines={p.todayData?.sprint.tomorrowThreeLinesJson ?? EMPTY_LINES}
-        onDraftChange={p.lineForm.setLineDraft}
-        onRemoveLine={p.sprintActions.onRemoveTomorrowLine}
-        onSubmit={p.lineForm.onSubmitLine}
-      />
-      <PublicGoalScoreboardCard
-        currentQuestDay={p.todayData?.questSummary.nextDay?.day ?? 30}
-        isLoading={secondaryLoading}
-        profile={p.profile}
-        sprint={p.todayData?.sprint}
-      />
-      <OfflineAnchorCard
-        isLoading={secondaryLoading}
-        isPending={p.sprintActions.sprintPending}
-        onToggleAnchor={p.sprintActions.onToggleAnchor}
-        profile={p.profile}
-        sprint={p.todayData?.sprint}
-      />
-    </>
-  );
-}
-
-function TodaySecondaryColumn(p: TodayGridProps) {
-  const effectiveLive = p.live ?? p.todayData?.live;
-  return (
-    <div className="space-y-5">
-      <AuditionHudCard
-        activeAuditions={effectiveLive?.activeAuditions ?? EMPTY_AUDITIONS}
-        errorMessage={p.guardrails.auditionError}
-        isLoading={p.isLoading}
-        isPending={p.guardrails.auditionPending}
-        nowMs={p.nowMs}
-        onUpdateViews={p.guardrails.onUpdateViews}
-      />
-      <ReplyCapPaceCard
-        errorMessage={p.guardrails.replyError}
-        isLoading={p.isLoading}
-        isPending={p.guardrails.replyPending}
-        live={effectiveLive}
-        onLogReply={p.guardrails.onLogReply}
-        replyPace={p.todayData?.replyPace}
-      />
-      <SelfQuoteAndScratchCard
-        deleteError={p.guardrails.deleteError}
-        expiredScratch={p.todayData?.expiredScratch ?? EMPTY_IMPORTED}
-        isDeletingPost={p.guardrails.deletingPost}
-        isLoading={p.isLoading}
-        onDeletePost={p.guardrails.onDeletePost}
-        selfQuoteDue={p.todayData?.selfQuoteDue ?? EMPTY_IMPORTED}
-      />
-      <TodaySecondaryRituals {...p} />
-    </div>
-  );
-}
 
 function useTodayWorkspaceState() {
   const { snapshot, nowMs } = useLiveEvents();
@@ -179,6 +51,7 @@ function useTodayWorkspaceState() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const sprintActions = useTodaySprintActions(todayQuery.data?.sprint);
   const dailyLogActions = useDailyLogActions(todayQuery.data?.sprint);
@@ -190,7 +63,6 @@ function useTodayWorkspaceState() {
     void questQuery.refetch();
     void profileQuery.refetch();
   }, [profileQuery, questQuery, todayQuery]);
-
   return {
     snapshot,
     nowMs,
@@ -237,41 +109,71 @@ function TodayBanners({
   );
 }
 
+function TodayCockpitSwitch({
+  s,
+  showFullCockpit,
+}: {
+  readonly s: ReturnType<typeof useTodayWorkspaceState>;
+  readonly showFullCockpit: boolean;
+}) {
+  const body = (
+    <TodayFullCockpitBody
+      dailyLogActions={s.dailyLogActions}
+      guardrails={s.guardrails}
+      isLoading={s.todayQuery.isLoading}
+      isProfileLoading={s.profileQuery.isLoading}
+      isQuestLoading={s.questQuery.isLoading}
+      lineForm={s.lineForm}
+      live={s.snapshot}
+      nowMs={s.nowMs}
+      profile={s.profile}
+      questActions={s.questActions}
+      questData={s.questQuery.data}
+      sprintActions={s.sprintActions}
+      todayData={s.todayQuery.data}
+    />
+  );
+  if (showFullCockpit) return body;
+  return (
+    <Stage0FocusedSection
+      guardrails={s.guardrails}
+      isLoading={s.todayQuery.isLoading}
+      isProfileLoading={s.profileQuery.isLoading}
+      live={s.snapshot}
+      profile={s.profile}
+      sprintActions={s.sprintActions}
+      todayData={s.todayQuery.data}
+    >
+      {body}
+    </Stage0FocusedSection>
+  );
+}
+
 export function TodayWorkspace() {
   const s = useTodayWorkspaceState();
+  const [showAllTools] = useShowAllTools();
+  const stageTier = resolveStageTier(s.profileQuery.data);
+  const showFullCockpit =
+    showAllTools ||
+    STAGE_VISIBILITY_MAP[stageTier].showFullTodayCockpit ||
+    s.profileQuery.isLoading;
   const isUncalibrated = s.profile !== undefined && s.profile.handle.trim().length === 0;
   const subtitle =
     s.profile === undefined
-      ? "Loading your 60-minute daily loop…"
-      : `${formatHandle(s.profile.handle)} · ${formatStageLabel(s.profile.currentStage)} · 60-minute daily operating loop`;
-  const gridProps: TodayGridProps = {
-    dailyLogActions: s.dailyLogActions,
-    guardrails: s.guardrails,
-    isLoading: s.todayQuery.isLoading,
-    isProfileLoading: s.profileQuery.isLoading,
-    isQuestLoading: s.questQuery.isLoading,
-    lineForm: s.lineForm,
-    live: s.snapshot,
-    nowMs: s.nowMs,
-    profile: s.profile,
-    questActions: s.questActions,
-    questData: s.questQuery.data,
-    sprintActions: s.sprintActions,
-    todayData: s.todayQuery.data,
-  };
-
+      ? "Loading your stage-focused daily loop…"
+      : `${formatHandle(s.profile.handle)} · ${formatStageTierBadge(stageTier)} · Stage-focused daily cockpit`;
   return (
     <div className="space-y-5">
       <TodayHeader isUncalibrated={isUncalibrated} subtitle={subtitle} />
       <TodayBanners isUncalibrated={isUncalibrated} s={s} />
-      <TransitStationTrack
-        isLoading={s.todayQuery.isLoading}
-        questSummary={s.todayQuery.data?.questSummary}
+      <TodayStageMissionCard
+        isLoading={s.profileQuery.isLoading}
+        profileData={s.profileQuery.data}
+        recentPosts={s.todayQuery.data?.recentPosts ?? EMPTY_POSTS}
+        stageTier={stageTier}
       />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <TodayPrimaryColumn {...gridProps} />
-        <TodaySecondaryColumn {...gridProps} />
-      </div>
+      <TodayFocusCards stageTier={stageTier} />
+      <TodayCockpitSwitch s={s} showFullCockpit={showFullCockpit} />
     </div>
   );
 }

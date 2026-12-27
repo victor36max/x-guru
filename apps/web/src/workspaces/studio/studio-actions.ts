@@ -145,9 +145,6 @@ export function useStudioViewCallbacks(
       setSavedMessage(null);
       setErrorMessage(null);
     }, [setDraft, setErrorMessage, setSavedMessage]),
-    onOpenHookLab: useCallback(() => {
-      setActiveTab("hooks");
-    }, [setActiveTab]),
     onOpenPublishGate: useCallback(() => {
       setGateOpen(true);
     }, [setGateOpen]),

@@ -84,11 +84,23 @@ export function makeCredentials(
 export function makeProfileResponse(
   profileOverrides: Partial<AccountProfileDto> = {},
   credOverrides: Partial<CredentialsStatusDto> = {},
+  responseOverrides: Partial<ProfileResponseDto> = {},
 ): ProfileResponseDto {
+  const profile = makeProfile(profileOverrides);
+  const credentials = makeCredentials({
+    hasXApiBearerToken: true,
+    maskedBearerToken: "****mock",
+    ...credOverrides,
+  });
   return {
-    profile: makeProfile(profileOverrides),
+    profile,
     topics: [],
-    credentials: makeCredentials(credOverrides),
+    credentials,
+    xApiConfigured: credentials.hasXApiBearerToken || credentials.hasXApiUserToken,
+    hasSyncedProfile: true,
+    lastXSyncAt: "2026-12-26T12:00:00.000Z",
+    stageTier: "stage_3_scale",
+    ...responseOverrides,
   };
 }
 

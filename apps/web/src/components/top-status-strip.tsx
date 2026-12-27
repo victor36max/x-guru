@@ -5,14 +5,17 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useCallback, useState } from "react";
 import {
   type LiveAuditionItemDto,
+  STAGE_VISIBILITY_MAP,
   fetchProfile,
   fetchXApiStatus,
   formatCountdownMs,
-  formatStageLabel,
+  formatStageTierBadge,
   queryKeys,
+  resolveStageTier,
   toggleXApi,
   useAskAgent,
   useLiveEvents,
+  useShowAllTools,
 } from "../lib";
 import { CommandPalette } from "./command-palette";
 import { MenuIcon, SWITCH_THUMB, SWITCH_TRACK, SparkleAgentIcon } from "./ui";
@@ -151,16 +154,20 @@ function useTopStripData() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const xapiQuery = useQuery({
     queryKey: queryKeys.xapiStatus,
     queryFn: fetchXApiStatus,
     staleTime: 15_000,
   });
+  const [showAllTools] = useShowAllTools();
+  const stageTier = resolveStageTier(profileQuery.data);
   return {
     snapshot,
     nowMs,
-    stage: profileQuery.data?.profile.currentStage ?? "pre_1k",
+    stageTier,
+    showIdleAudition: showAllTools || STAGE_VISIBILITY_MAP[stageTier].showIdleAuditionPill,
     xApiEnabled:
       toggle.optimisticXApi ??
       xapiQuery.data?.xApiEnabled ??
@@ -246,7 +253,7 @@ export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu
           data-testid="stage-badge"
         >
           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#1e5bff]" />
-          Stage: {formatStageLabel(d.stage)}
+          {formatStageTierBadge(d.stageTier)}
         </span>
         <XApiMasterPill
           isPending={d.togglePending}
@@ -258,7 +265,9 @@ export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <BreakoutPill count={breakoutCount} />
-        <AuditionPill activeAudition={d.snapshot?.activeAuditions[0]} nowMs={d.nowMs} />
+        {d.showIdleAudition || d.snapshot?.activeAuditions[0] !== undefined ? (
+          <AuditionPill activeAudition={d.snapshot?.activeAuditions[0]} nowMs={d.nowMs} />
+        ) : null}
         <ReplyCapPill
           capStatus={d.snapshot?.dailyReplyCap.capStatus ?? "ok"}
           count={d.snapshot?.dailyReplyCap.count ?? 0}

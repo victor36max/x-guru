@@ -1,65 +1,15 @@
-import {
-  type ReplyCapStatus,
-  type ReplyScaffold,
-  type ReplyScaffoldId,
-  detectAiSlop,
-  lintReply,
-} from "@x-guru/core";
+import type { ReplyCapStatus, ReplyScaffold } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { type SyntheticEvent, useCallback, useRef, useState } from "react";
-import { copyWithCallback, extractXPostIdFromUrl, logHumanReply, queryKeys } from "../../lib";
+import { copyWithCallback, logHumanReply, queryKeys } from "../../lib";
+import {
+  INITIAL_STRANGER_FLOW,
+  type StrangerFlowState,
+  submitStrangerReply,
+} from "./stranger-flow-helpers";
 
-export interface StrangerFlowState {
-  readonly threadUrl: string;
-  readonly targetHandle: string;
-  readonly readSummary: string;
-  readonly didReadFullPost: boolean;
-  readonly didFollowFirst: boolean;
-  readonly selectedScaffold: ReplyScaffoldId;
-  readonly replyBody: string;
-  readonly isMutual: boolean;
-  readonly frictionConfirmed: boolean;
-}
-
-const INITIAL_FLOW: StrangerFlowState = {
-  threadUrl: "",
-  targetHandle: "",
-  readSummary: "",
-  didReadFullPost: false,
-  didFollowFirst: false,
-  selectedScaffold: "question",
-  replyBody: "",
-  isMutual: false,
-  frictionConfirmed: false,
-};
-
-function validateStrangerSubmit(
-  flow: StrangerFlowState,
-  cleanHandle: string,
-  capStatus: ReplyCapStatus,
-): string | null {
-  if (!flow.didReadFullPost || !flow.didFollowFirst) {
-    return "Complete Steps 2 and 3 (Read to the end + Follow first) before logging your reply.";
-  }
-  if (cleanHandle.length === 0) {
-    return "Enter the stranger's @handle in Step 2.";
-  }
-  const trimmed = flow.replyBody.trim();
-  if (trimmed.length === 0) {
-    return "Write one specific question or standalone reply before logging.";
-  }
-  if (
-    !lintReply(trimmed).passed ||
-    detectAiSlop(trimmed, { parentPostText: flow.readSummary }).isSlop
-  ) {
-    return 'Fix flagged generic slop, AI-slop, or receptionist reply ("great post, bro" / "Thanks!") before logging.';
-  }
-  if (capStatus === "friction" && !flow.frictionConfirmed) {
-    return "Confirm the 80/day cap notice before logging another reply.";
-  }
-  return null;
-}
+export type { StrangerFlowState } from "./stranger-flow-helpers";
 
 function useStrangerLogMutation(
   onSuccess: (handle: string, dailyCount: number) => void,
@@ -158,6 +108,48 @@ function useStepInputHandlers(
   return { ...text, onDidReadChange, onDidFollowChange, onMutualChange, onFrictionChange };
 }
 
+function useLoadTargetHandlers(
+  setFlow: React.Dispatch<React.SetStateAction<StrangerFlowState>>,
+  readStartMsRef: { current: number | null },
+  setSavedMessage: (m: string | null) => void,
+  setErrorMessage: (m: string | null) => void,
+) {
+  const loadTarget = useCallback(
+    (patchFields: Partial<StrangerFlowState>, message: string) => {
+      readStartMsRef.current = Date.now();
+      setFlow((prev) => ({
+        ...prev,
+        ...patchFields,
+        didReadFullPost: false,
+        didFollowFirst: false,
+      }));
+      setErrorMessage(null);
+      setSavedMessage(message);
+    },
+    [readStartMsRef, setErrorMessage, setFlow, setSavedMessage],
+  );
+  const onLoadResponder = useCallback(
+    (handle: string, note: string) => {
+      loadTarget(
+        { targetHandle: handle, readSummary: note },
+        `Loaded @${handle.replace(/^@+/u, "")} into Step 2. Read their note and follow first.`,
+      );
+    },
+    [loadTarget],
+  );
+  const onLoadDailyTarget = useCallback(
+    (handle: string, isMutual: boolean) => {
+      const clean = handle.replace(/^@+/u, "");
+      loadTarget(
+        { targetHandle: clean, isMutual },
+        `Loaded @${clean} from Daily 5-Reply Target List into Step 2. Read their post and follow first.`,
+      );
+    },
+    [loadTarget],
+  );
+  return { onLoadResponder, onLoadDailyTarget };
+}
+
 function useActionHandlers(
   flow: StrangerFlowState,
   setFlow: React.Dispatch<React.SetStateAction<StrangerFlowState>>,
@@ -165,6 +157,12 @@ function useActionHandlers(
   setSavedMessage: (m: string | null) => void,
   setErrorMessage: (m: string | null) => void,
 ) {
+  const loadHandlers = useLoadTargetHandlers(
+    setFlow,
+    readStartMsRef,
+    setSavedMessage,
+    setErrorMessage,
+  );
   const onInsertQuestion = useCallback(
     (q: string) => {
       setFlow((prev) => ({
@@ -178,23 +176,6 @@ function useActionHandlers(
   const onInsertWhatBuilding = useCallback(() => {
     onInsertQuestion("What are you building?");
   }, [onInsertQuestion]);
-  const onLoadResponder = useCallback(
-    (handle: string, note: string) => {
-      readStartMsRef.current = Date.now();
-      setFlow((prev) => ({
-        ...prev,
-        targetHandle: handle,
-        readSummary: note,
-        didReadFullPost: false,
-        didFollowFirst: false,
-      }));
-      setErrorMessage(null);
-      setSavedMessage(
-        `Loaded @${handle.replace(/^@+/u, "")} into Step 2. Read their note and follow first.`,
-      );
-    },
-    [readStartMsRef, setErrorMessage, setFlow, setSavedMessage],
-  );
   const onCopyReply = useCallback(() => {
     const trimmed = flow.replyBody.trim();
     if (trimmed.length === 0) {
@@ -206,37 +187,11 @@ function useActionHandlers(
       setSavedMessage(copied ? "Copied Stranger-Room reply to clipboard." : "Copy reply manually.");
     });
   }, [flow.replyBody, setErrorMessage, setSavedMessage]);
-  return { onInsertQuestion, onInsertWhatBuilding, onLoadResponder, onCopyReply };
-}
-
-function submitStrangerReply(
-  flow: StrangerFlowState,
-  capStatus: ReplyCapStatus,
-  readStartMs: number | null,
-  mutate: ReturnType<typeof useStrangerLogMutation>["mutate"],
-  setErrorMessage: (m: string | null) => void,
-) {
-  const cleanHandle = flow.targetHandle.trim().replace(/^@+/u, "");
-  const err = validateStrangerSubmit(flow, cleanHandle, capStatus);
-  if (err !== null) {
-    setErrorMessage(err);
-    return;
-  }
-  const dwellSeconds = Math.max(1, Math.round((Date.now() - (readStartMs ?? Date.now())) / 1000));
-  mutate({
-    targetHandle: cleanHandle,
-    targetXPostId: extractXPostIdFromUrl(flow.threadUrl),
-    targetPostUrl: flow.threadUrl.trim() || null,
-    replyBody: flow.replyBody.trim(),
-    scaffoldUsed: flow.selectedScaffold,
-    isMutual: flow.isMutual,
-    isStrangerRoom: true,
-    dwellSeconds,
-  });
+  return { ...loadHandlers, onInsertQuestion, onInsertWhatBuilding, onCopyReply };
 }
 
 export function useStrangerRoomFlow(capStatus: ReplyCapStatus) {
-  const [flow, setFlow] = useState<StrangerFlowState>(INITIAL_FLOW);
+  const [flow, setFlow] = useState<StrangerFlowState>(INITIAL_STRANGER_FLOW);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const readStartMsRef = useRef<number | null>(null);
@@ -247,7 +202,7 @@ export function useStrangerRoomFlow(capStatus: ReplyCapStatus) {
     [],
   );
   const onLogged = useCallback((handle: string, dailyCount: number) => {
-    setFlow((prev) => ({ ...INITIAL_FLOW, threadUrl: prev.threadUrl }));
+    setFlow((prev) => ({ ...INITIAL_STRANGER_FLOW, threadUrl: prev.threadUrl }));
     readStartMsRef.current = null;
     setErrorMessage(null);
     setSavedMessage(`Logged Stranger-Room reply to @${handle} (${String(dailyCount)}/80 today).`);

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { type APIRequestContext, type Page, expect, test } from "@playwright/test";
 import { readPngDimensions } from "../packages/charts/src/contrast";
+import { enableFullCockpitMode } from "./e2e-helpers";
 import { startIsolatedXApiStack } from "./xapi-mock-harness";
 
 function trackPageErrors(page: Page) {
@@ -186,6 +187,7 @@ test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & Ask
   test("exports verified 2000x2000 PNG in browser, audits QA cards, and runs 9-step wizard offline", async ({
     page,
   }) => {
+    await enableFullCockpitMode(page);
     const errors = trackPageErrors(page);
     await verifyVisualCanvasAndPngExport(page);
     await verifyVisualQaAndStoryPipeline(page);
@@ -204,6 +206,7 @@ test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & Ask
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       await seedBreakoutWithXPostId(request, stack.serverUrl);
       const errors = trackPageErrors(page);
       await verifyV2StudioOfflineAndLiveSync(page, stack.webUrl);

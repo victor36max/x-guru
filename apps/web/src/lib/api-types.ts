@@ -42,6 +42,7 @@ export interface AccountProfileDto {
   readonly offlineAnchor: string;
   readonly currentStage: AccountStage;
   readonly xApiEnabled: boolean;
+  readonly lastXSyncAt?: string | null;
   readonly dailyCreditBudget: number;
   readonly availabilityWindowsJson: readonly AvailabilityWindow[];
   readonly createdAt: string;
@@ -64,6 +65,17 @@ export interface CredentialsStatusDto {
   readonly maskedUserToken: string | null;
 }
 
+export interface ProfileSyncStatsDto {
+  readonly recentPostsCount: number;
+  readonly rollingMedianViews: number;
+  readonly sfAudit: {
+    readonly total: number;
+    readonly strangerCount: number;
+    readonly friendCount: number;
+    readonly strangerRatio: number;
+  };
+}
+
 export interface ProfileResponseDto {
   readonly profile: AccountProfileDto;
   readonly topics: readonly TopicPillarDto[];
@@ -72,6 +84,7 @@ export interface ProfileResponseDto {
   readonly hasSyncedProfile?: boolean;
   readonly lastXSyncAt?: string | null;
   readonly stageTier?: StageTier;
+  readonly syncStats?: ProfileSyncStatsDto;
 }
 
 export interface UpdateProfilePayload {

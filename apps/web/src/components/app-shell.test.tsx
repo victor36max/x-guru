@@ -163,8 +163,8 @@ async function runRailAndDrawerChecks() {
   expect(within(nav).getByRole("link", { name: /Studio/iu })).toBeTruthy();
   expect(within(nav).getByRole("link", { name: /Radar & Rooms/iu })).toBeTruthy();
   expect(within(nav).getByRole("link", { name: /Vault/iu })).toBeTruthy();
-  expect(within(nav).getByRole("link", { name: /Lab/iu })).toBeTruthy();
-  expect(screen.getByTestId("stage-badge").textContent).toContain("Pre-1K");
+  expect(await within(nav).findByRole("link", { name: /Lab/iu })).toBeTruthy();
+  expect(screen.getByTestId("stage-badge").textContent).toContain("Stage 3 · 10K+");
 
   fireEvent.click(screen.getByRole("button", { name: "Collapse workspace rail" }));
   expect(screen.getByRole("button", { name: "Expand workspace rail" })).toBeTruthy();
@@ -224,7 +224,7 @@ describe("AppShell navigation and status strip", () => {
     mockShellFetch();
     renderAppAtRoute("/");
     await runRailAndDrawerChecks();
-    expect(screen.getByTestId("stage-badge").textContent).toContain("Pre-1K");
+    expect(screen.getByTestId("stage-badge").textContent).toContain("Stage 3 · 10K+");
   });
 
   it("toggles X API Master Switch and displays active audition, breakout, and cap states", async () => {

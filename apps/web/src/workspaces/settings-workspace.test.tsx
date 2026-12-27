@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "../lib";
+import { makeSyncProfileSuccessResponse } from "../test/sync-test-helpers";
 import {
   extractUrl,
   getActiveAgentEntries,
@@ -64,9 +65,7 @@ function handleSettingsMutation(
     };
     return jsonResponse({ credentials: state.profileResp.credentials });
   }
-  if (url.includes("/api/profile") && method === "PATCH") {
-    return applyProfilePatch(state, body);
-  }
+  if (url.includes("/api/profile") && method === "PATCH") return applyProfilePatch(state, body);
   if (url.includes("/api/xapi/toggle") && method === "PUT") {
     const enabled = body["enabled"] === true;
     state.xapiStatus = { ...state.xapiStatus, xApiEnabled: enabled };
@@ -80,6 +79,9 @@ function handleSettingsMutation(
     return state.failCacheClear
       ? jsonResponse({ error: "Cache storage locked" }, 500)
       : jsonResponse({ removed: 3, mode: "all" });
+  }
+  if (url.includes("/api/xapi/sync/profile") && method === "POST") {
+    return jsonResponse(makeSyncProfileSuccessResponse(state.profileResp.profile.handle));
   }
   return null;
 }
@@ -159,6 +161,10 @@ async function runXApiTabFlow() {
   renderAppAtRoute("/settings");
 
   fireEvent.click(await screen.findByRole("tab", { name: /X API & Budget/iu }));
+  expect(screen.getByText(/Connected X API \(Mandatory, Read-Only, Credit-Safe\)/iu)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("settings-sync-x-now-btn"));
+  expect(await screen.findByText(/Synced @builder_demo/iu)).toBeTruthy();
+
   fireEvent.click(screen.getByRole("switch", { name: /X API Manual Sync Master Toggle/iu }));
   expect(await screen.findByText(/X API set to ON/iu)).toBeTruthy();
 

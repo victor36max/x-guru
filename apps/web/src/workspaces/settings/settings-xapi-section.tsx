@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type SyntheticEvent, useCallback, useState } from "react";
+import { formatSyncFailureMessage } from "../../components/onboarding-gate-helpers";
 import {
   type AccountProfileDto,
   type CredentialsStatusDto,
@@ -8,30 +9,70 @@ import {
   patchProfile,
   queryKeys,
   saveCredentials,
+  syncXApiProfile,
   toggleXApi,
 } from "../../lib";
 import { XApiBudgetCard, XApiCredentialsForm } from "./settings-xapi-cards";
 import { useSyncedDraft } from "./use-synced-draft";
 
+function useInvalidateXApiQueries() {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.today });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.posts });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.postsPublished });
+  }, [queryClient]);
+}
+
+function useXApiSyncMutation(
+  handle: string,
+  onSuccess: (msg: string) => void,
+  onError: (msg: string) => void,
+  invalidate: () => void,
+) {
+  return useMutation({
+    mutationFn: async () => {
+      const cleanHandle = handle.trim().replace(/^@+/u, "");
+      if (cleanHandle.length === 0) {
+        throw new Error("Save your X @handle in Account & Anchor before syncing.");
+      }
+      const res = await syncXApiProfile(cleanHandle, 20, false, true);
+      if (!res.ok || res.data === undefined) throw new Error(formatSyncFailureMessage(res));
+      return res.data;
+    },
+    onSuccess: (data) => {
+      onSuccess(
+        `Synced @${data.profile.username} (${data.profile.followersCount.toLocaleString()} followers, ${String(data.importedPosts.posts.length)} posts).`,
+      );
+      invalidate();
+    },
+    onError: (err) => {
+      onError(err instanceof Error ? err.message : "Could not sync X profile right now.");
+    },
+  });
+}
+
 function useXApiControlMutations(
+  handle: string,
   onSuccess: (msg: string) => void,
   onError: (msg: string) => void,
   clearOptimistic: () => void,
   resetBudgetDraft: () => void,
 ) {
   const queryClient = useQueryClient();
-  const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
-  };
+  const invalidate = useInvalidateXApiQueries();
   const toggleMutation = useMutation({
     mutationFn: (enabled: boolean) => toggleXApi(enabled),
     onSuccess: (data) => {
       clearOptimistic();
       queryClient.setQueryData(queryKeys.xapiStatus, data.status);
       onSuccess(
-        data.xApiEnabled ? "X API set to ON (Manual Sync only)." : "X API set to OFF (Local Mode).",
+        data.xApiEnabled
+          ? "X API set to ON (Manual Sync only, zero polling)."
+          : "X API paused (Local Mode).",
       );
       invalidate();
     },
@@ -61,21 +102,37 @@ function useXApiControlMutations(
       onError(err instanceof Error ? err.message : "Could not clear X API cache.");
     },
   });
-  return { toggleMutation, budgetMutation, cacheMutation, invalidate };
+  const syncMutation = useXApiSyncMutation(handle, onSuccess, onError, invalidate);
+  return { toggleMutation, budgetMutation, cacheMutation, syncMutation, invalidate };
 }
 
 function buildXApiCredsPatch(bearerToken: string, oauthAccessToken: string) {
   const patch: { bearerToken?: string; oauthAccessToken?: string } = {};
-  if (bearerToken.trim().length > 0) {
-    patch.bearerToken = bearerToken.trim();
-  }
-  if (oauthAccessToken.trim().length > 0) {
-    patch.oauthAccessToken = oauthAccessToken.trim();
-  }
+  if (bearerToken.trim().length > 0) patch.bearerToken = bearerToken.trim();
+  if (oauthAccessToken.trim().length > 0) patch.oauthAccessToken = oauthAccessToken.trim();
   return patch;
 }
 
-function useXApiSectionController(initialBudget: number, revision: string) {
+function useXApiCredMutation(
+  onSuccess: (msg: string) => void,
+  onError: (msg: string) => void,
+  invalidate: () => void,
+  clearTokens: () => void,
+) {
+  return useMutation({
+    mutationFn: saveCredentials,
+    onSuccess: () => {
+      clearTokens();
+      onSuccess("X API v2 credentials saved locally with 0600 permissions.");
+      invalidate();
+    },
+    onError: (err) => {
+      onError(err instanceof Error ? err.message : "Could not save credentials.");
+    },
+  });
+}
+
+function useXApiSectionController(handle: string, initialBudget: number, revision: string) {
   const [optimisticEnabled, setOptimisticEnabled] = useState<boolean | null>(null);
   const budgetDraft = useSyncedDraft(String(initialBudget), revision);
   const [bearerToken, setBearerToken] = useState("");
@@ -85,6 +142,10 @@ function useXApiSectionController(initialBudget: number, revision: string) {
   const clearOptimistic = useCallback(() => {
     setOptimisticEnabled(null);
   }, []);
+  const clearTokens = useCallback(() => {
+    setBearerToken("");
+    setOauthAccessToken("");
+  }, []);
   const onSuccess = useCallback((msg: string) => {
     setStatusMessage(msg);
     setErrorMessage(null);
@@ -93,19 +154,14 @@ function useXApiSectionController(initialBudget: number, revision: string) {
     setErrorMessage(msg);
     setStatusMessage(null);
   }, []);
-  const ctrl = useXApiControlMutations(onSuccess, onError, clearOptimistic, budgetDraft.resetDraft);
-  const credMutation = useMutation({
-    mutationFn: saveCredentials,
-    onSuccess: () => {
-      setBearerToken("");
-      setOauthAccessToken("");
-      onSuccess("X API v2 credentials saved locally with 0600 permissions.");
-      ctrl.invalidate();
-    },
-    onError: (err) => {
-      onError(err instanceof Error ? err.message : "Could not save credentials.");
-    },
-  });
+  const ctrl = useXApiControlMutations(
+    handle,
+    onSuccess,
+    onError,
+    clearOptimistic,
+    budgetDraft.resetDraft,
+  );
+  const credMutation = useXApiCredMutation(onSuccess, onError, ctrl.invalidate, clearTokens);
   return {
     optimisticEnabled,
     setOptimisticEnabled,
@@ -127,6 +183,7 @@ interface SettingsXApiProps {
   readonly profile: AccountProfileDto;
   readonly credentials: CredentialsStatusDto;
   readonly xapiStatus: XApiStatusDto | undefined;
+  readonly lastXSyncAt?: string | null;
 }
 
 function useXApiSectionHandlers(s: ReturnType<typeof useXApiSectionController>) {
@@ -140,6 +197,9 @@ function useXApiSectionHandlers(s: ReturnType<typeof useXApiSectionController>) 
   const onClearCache = useCallback(() => {
     s.ctrl.cacheMutation.mutate();
   }, [s.ctrl.cacheMutation]);
+  const onSyncNow = useCallback(() => {
+    s.ctrl.syncMutation.mutate();
+  }, [s.ctrl.syncMutation]);
   const onBudgetSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -164,12 +224,19 @@ function useXApiSectionHandlers(s: ReturnType<typeof useXApiSectionController>) 
     },
     [s],
   );
-  return { onToggle, onClearCache, onBudgetSubmit, onCredentialsSubmit };
+  return { onToggle, onClearCache, onSyncNow, onBudgetSubmit, onCredentialsSubmit };
 }
 
-export function SettingsXApiSection({ profile, credentials, xapiStatus }: SettingsXApiProps) {
-  const s = useXApiSectionController(profile.dailyCreditBudget, profile.updatedAt);
+export function SettingsXApiSection({
+  profile,
+  credentials,
+  xapiStatus,
+  lastXSyncAt,
+}: SettingsXApiProps) {
+  const s = useXApiSectionController(profile.handle, profile.dailyCreditBudget, profile.updatedAt);
   const h = useXApiSectionHandlers(s);
+  const xApiConfigured =
+    xapiStatus?.xApiConfigured ?? (credentials.hasXApiBearerToken || credentials.hasXApiUserToken);
 
   return (
     <div className="space-y-5">
@@ -178,11 +245,16 @@ export function SettingsXApiSection({ profile, credentials, xapiStatus }: Settin
         cachePending={s.ctrl.cacheMutation.isPending}
         dailyBudget={s.dailyBudget}
         defaultBudget={profile.dailyCreditBudget}
+        handle={profile.handle}
+        lastXSyncAt={lastXSyncAt ?? xapiStatus?.lastXSyncAt ?? profile.lastXSyncAt ?? null}
         onBudgetChange={s.setDailyBudget}
         onBudgetSubmit={h.onBudgetSubmit}
         onClearCache={h.onClearCache}
+        onSyncNow={h.onSyncNow}
         onToggle={h.onToggle}
+        syncPending={s.ctrl.syncMutation.isPending}
         togglePending={s.ctrl.toggleMutation.isPending}
+        xApiConfigured={xApiConfigured}
         xApiEnabled={s.optimisticEnabled ?? xapiStatus?.xApiEnabled ?? profile.xApiEnabled}
         xapiStatus={xapiStatus}
       />

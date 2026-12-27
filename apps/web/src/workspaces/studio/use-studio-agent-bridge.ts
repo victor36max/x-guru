@@ -1,4 +1,4 @@
-import { POST_STARTERS } from "@x-guru/core";
+import { POST_STARTERS, type StageTier } from "@x-guru/core";
 import { useCallback, useEffect, useRef } from "react";
 import {
   type PendingContextChange,
@@ -8,6 +8,7 @@ import {
   type StageStudioCommandPayload,
   consumeAgentBridgeSlot,
   consumeAgentStudioStages,
+  ensureToolVisibleForNavigation,
   fetchPostDetails,
   pollForDomElementAndBeacon,
   useAgentRouteTab,
@@ -33,6 +34,7 @@ function isStudioTab(value: string): value is StudioTabId {
 
 export interface StudioAgentBridgeParams {
   readonly allPosts: readonly PostDto[];
+  readonly stageTier: StageTier;
   readonly setActiveTab: (tab: StudioTabId) => void;
   readonly setDraft: React.Dispatch<React.SetStateAction<StudioDraftState>>;
   readonly setGateOpen: (open: boolean) => void;
@@ -128,6 +130,7 @@ function findShipOrTrashStrip(): Element | null {
 
 function useStudioContextEffect(
   pendingContext: PendingContextChange | null,
+  stageTier: StageTier,
   setActiveTab: (tab: StudioTabId) => void,
 ): void {
   useEffect(() => {
@@ -137,9 +140,10 @@ function useStudioContextEffect(
     const modeValue = String(pendingContext.value);
     consumeAgentBridgeSlot("pendingContext", pendingContext.seq);
     if (isStudioTab(modeValue)) {
+      ensureToolVisibleForNavigation("/studio", modeValue, stageTier);
       setActiveTab(modeValue);
     }
-  }, [pendingContext, setActiveTab]);
+  }, [pendingContext, setActiveTab, stageTier]);
 }
 
 function applyStudioStageItem(
@@ -149,12 +153,14 @@ function applyStudioStageItem(
   if (payload.target === "composer") {
     applyComposerStage(payload, deps);
   } else if (payload.target === "hooks") {
+    ensureToolVisibleForNavigation("/studio", "hooks", deps.stageTier);
     applyHooksStage(payload, deps);
   } else if (payload.target === "starter") {
     applyStarterStage(payload, deps);
   } else if (payload.target === "intro") {
     deps.setActiveTab("intro");
   } else {
+    ensureToolVisibleForNavigation("/studio", "visual_canvas", deps.stageTier);
     deps.setActiveTab("visual_canvas");
   }
 }
@@ -163,7 +169,15 @@ function useStudioStageEffect(
   pendingStudioStages: readonly PendingStudioStage[],
   p: StudioAgentBridgeParams,
 ): void {
-  const { allPosts, setActiveTab, setDraft, setGateOpen, setSavedMessage, setErrorMessage } = p;
+  const {
+    allPosts,
+    stageTier,
+    setActiveTab,
+    setDraft,
+    setGateOpen,
+    setSavedMessage,
+    setErrorMessage,
+  } = p;
   useEffect(() => {
     if (pendingStudioStages.length === 0) {
       return;
@@ -172,6 +186,7 @@ function useStudioStageEffect(
     consumeAgentStudioStages(items.map((item) => item.seq));
     const deps = {
       allPosts,
+      stageTier,
       setActiveTab,
       setDraft,
       setGateOpen,
@@ -189,6 +204,7 @@ function useStudioStageEffect(
     setErrorMessage,
     setGateOpen,
     setSavedMessage,
+    stageTier,
   ]);
 }
 
@@ -241,7 +257,7 @@ export function useStudioAgentBridge(p: StudioAgentBridgeParams): void {
     [setActiveTab],
   );
   useAgentRouteTab("/studio", handleRouteTab);
-  useStudioContextEffect(snap.pendingContext, setActiveTab);
+  useStudioContextEffect(snap.pendingContext, p.stageTier, setActiveTab);
   useStudioStageEffect(snap.pendingStudioStages, p);
   useStudioPanelEffect(snap.pendingPanel, p.allPosts, p.setDraft, setActiveTab, p.setGateOpen);
 }

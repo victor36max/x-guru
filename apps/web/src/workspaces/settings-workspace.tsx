@@ -95,6 +95,7 @@ function SettingsTabs({ data, xapiStatus }: SettingsTabsProps) {
       <TabsPanel value="xapi">
         <SettingsXApiSection
           credentials={data.credentials}
+          lastXSyncAt={data.lastXSyncAt}
           profile={data.profile}
           xapiStatus={xapiStatus}
         />

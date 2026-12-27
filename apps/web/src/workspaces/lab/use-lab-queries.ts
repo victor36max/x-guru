@@ -70,6 +70,7 @@ export function useLabWorkspaceQueries() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 15_000,
+    retryOnMount: false,
   });
   const batchesQuery = useQuery({
     queryKey: queryKeys.batches,

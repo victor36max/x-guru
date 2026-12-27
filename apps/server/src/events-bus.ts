@@ -6,7 +6,55 @@ export type ServerSseEventType =
   | "breakout.alert"
   | "reply_cap.updated"
   | "xapi.toggle_changed"
-  | "db.changed";
+  | "db.changed"
+  | "ui.command";
+
+export const AGENT_UI_COMMAND_ACTIONS = [
+  "navigate",
+  "stage_studio",
+  "open_panel",
+  "focus_item",
+  "set_context",
+  "notify",
+] as const;
+
+export type AgentUiCommandAction = (typeof AGENT_UI_COMMAND_ACTIONS)[number];
+
+export interface AgentUiCommandEnvelope {
+  readonly commandId: string;
+  readonly action: AgentUiCommandAction;
+  readonly payload: Readonly<Record<string, unknown>>;
+  readonly sessionId: string | null;
+  readonly issuedAt: string;
+}
+
+const VALID_UI_ACTIONS = new Set<string>(AGENT_UI_COMMAND_ACTIONS);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isValidUiCommandEnvelope(value: unknown): value is AgentUiCommandEnvelope {
+  if (!isPlainRecord(value)) {
+    return false;
+  }
+  const commandId = value["commandId"];
+  const action = value["action"];
+  const payload = value["payload"];
+  const sessionId = value["sessionId"];
+  const issuedAt = value["issuedAt"];
+  return (
+    typeof commandId === "string" &&
+    commandId.trim().length > 0 &&
+    typeof action === "string" &&
+    VALID_UI_ACTIONS.has(action) &&
+    isPlainRecord(payload) &&
+    (sessionId === null || (typeof sessionId === "string" && sessionId.trim().length > 0)) &&
+    typeof issuedAt === "string" &&
+    issuedAt.trim().length > 0 &&
+    !Number.isNaN(Date.parse(issuedAt))
+  );
+}
 
 export interface ServerSseEvent {
   readonly id: string;
@@ -77,6 +125,21 @@ function stopWatcher(state: WatcherState): void {
   }
 }
 
+function validateUiCommandOrThrow(command: AgentUiCommandEnvelope): Record<string, unknown> {
+  if (!isValidUiCommandEnvelope(command)) {
+    throw new Error(
+      "Invalid ui.command envelope: commandId, action, payload, and issuedAt are required.",
+    );
+  }
+  return {
+    commandId: command.commandId,
+    action: command.action,
+    payload: command.payload,
+    sessionId: command.sessionId,
+    issuedAt: command.issuedAt,
+  };
+}
+
 /**
  * In-process SSE event bus + lazy SQLite WAL `PRAGMA data_version` watcher.
  * The cross-process SQLite watcher ONLY runs while >= 1 SSE client is subscribed
@@ -103,6 +166,8 @@ export function createServerEventBus(options: CreateEventBusOptions) {
 
   return {
     publish,
+    publishUiCommand: (command: AgentUiCommandEnvelope): ServerSseEvent =>
+      publish("ui.command", validateUiCommandOrThrow(command)),
     subscribe: (listener: ServerEventListener): (() => void) => {
       listeners.add(listener);
       startWatcher(options, state, (dataVersion) => {

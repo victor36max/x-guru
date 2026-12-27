@@ -1,3 +1,4 @@
+export * from "./agent-ui-bridge";
 export * from "./ai-api";
 export * from "./ai-types";
 export * from "./api-client";

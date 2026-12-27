@@ -1,3 +1,4 @@
+import { XGURU_UI_TOOL_NAMES, createUiAgentTools } from "../ui-tools.js";
 import { createDomainAgentTools } from "./domain.js";
 import type { AgentToolDeps, XguruAgentTool } from "./helpers.js";
 import { createPlaybookAgentTools } from "./playbook.js";
@@ -46,19 +47,32 @@ export const XGURU_PLAYBOOK_TOOL_NAMES = [
   "xguru_playbook_search",
 ] as const;
 
+export { XGURU_UI_TOOL_NAMES, createUiAgentTools };
+
 export const XGURU_AGENT_TOOL_NAMES = [
   ...XGURU_DOMAIN_TOOL_NAMES,
   ...XGURU_XAPI_TOOL_NAMES,
   ...XGURU_PLAYBOOK_TOOL_NAMES,
+  ...XGURU_UI_TOOL_NAMES,
 ] as const;
 
 export type XguruAgentToolName = (typeof XGURU_AGENT_TOOL_NAMES)[number];
 
-export function createAllXguruAgentTools(deps: AgentToolDeps): XguruAgentTool[] {
+export function createStatelessXguruAgentTools(deps: AgentToolDeps): XguruAgentTool[] {
   return [
     ...createDomainAgentTools(deps),
     ...createXApiAgentTools(deps),
     ...createPlaybookAgentTools(deps),
+  ];
+}
+
+export function createAllXguruAgentTools(
+  deps: AgentToolDeps,
+  sessionId: string | null = null,
+): XguruAgentTool[] {
+  return [
+    ...createStatelessXguruAgentTools(deps),
+    ...createUiAgentTools({ ctx: deps.ctx, sessionId }),
   ];
 }
 

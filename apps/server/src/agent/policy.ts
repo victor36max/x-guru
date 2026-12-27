@@ -9,6 +9,8 @@ const FORBIDDEN_AUTONOMOUS_PATTERN =
 
 const FORBIDDEN_POST_ACTIONS = new Set(["publish", "auto_publish", "post_to_x", "send_tweet"]);
 const FORBIDDEN_REPLY_ACTIONS = new Set(["auto_reply", "send_reply", "send_dm", "auto_dm"]);
+const FORBIDDEN_UI_STAGE_KEYS = ["autoPublish", "publish", "autoQueue", "lock"] as const;
+const FORBIDDEN_UI_STAGE_TARGETS = new Set(["publish", "queue", "auto_publish"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -30,6 +32,19 @@ function checkHitlActionPolicy(
       block: true,
       reason: `HITL policy blocked xguru_reply_tools action "${action}": the agent may never auto-reply or auto-DM on X.`,
     };
+  }
+  if (toolName === "xguru_ui_stage_studio") {
+    const target = typeof args["target"] === "string" ? args["target"].toLowerCase() : "";
+    if (
+      FORBIDDEN_UI_STAGE_TARGETS.has(target) ||
+      FORBIDDEN_UI_STAGE_KEYS.some((key) => args[key] === true)
+    ) {
+      return {
+        block: true,
+        reason:
+          "HITL policy blocked xguru_ui_stage_studio autonomous flag/target: UI staging may only populate editable content for human review (never publish, queue, or lock).",
+      };
+    }
   }
   return undefined;
 }

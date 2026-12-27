@@ -14,7 +14,12 @@ import {
   PORCELAIN_TAB_CLASS,
   SKELETON_PORCELAIN,
 } from "../../components/ui";
-import type { QuestDayRecordDto, QuestListResponseDto } from "../../lib";
+import {
+  type QuestDayRecordDto,
+  type QuestListResponseDto,
+  triggerAgentFocusBeacon,
+  useAgentQuestDay,
+} from "../../lib";
 import { ActiveMissionSpotlight, MissionToolLink } from "./today-quest-spotlight";
 
 const PHASE_TABS: readonly {
@@ -199,12 +204,37 @@ function QuestCardHeader({ completedCount }: { readonly completedCount: number }
   );
 }
 
-export function TodayQuestCard(p: TodayQuestCardProps) {
+function phaseForQuestDay(day: number): QuestPhaseId {
+  if (day <= 7) {
+    return "get_a_face";
+  }
+  if (day <= 14) {
+    return "make_noise";
+  }
+  if (day <= 21) {
+    return "find_the_shape";
+  }
+  return "ride_it";
+}
+
+function useQuestPhaseSelection(defaultPhase: QuestPhaseId | undefined) {
   const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
-  const activePhase = selectedPhase ?? p.questSummary?.currentPhase ?? "get_a_face";
   const onPhaseChange = useCallback((next: string | null) => {
     setSelectedPhase(next);
   }, []);
+  const handleAgentQuestDay = useCallback((day: number) => {
+    setSelectedPhase(phaseForQuestDay(day));
+    requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-testid="quest-day-row-${String(day)}"]`);
+      triggerAgentFocusBeacon(`quest_day:${String(day)}`, target);
+    });
+  }, []);
+  useAgentQuestDay(handleAgentQuestDay);
+  return { activePhase: selectedPhase ?? defaultPhase ?? "get_a_face", onPhaseChange };
+}
+
+export function TodayQuestCard(p: TodayQuestCardProps) {
+  const { activePhase, onPhaseChange } = useQuestPhaseSelection(p.questSummary?.currentPhase);
   const recordByDay = new Map<number, QuestDayRecordDto>();
   for (const row of p.questData?.days ?? []) {
     recordByDay.set(row.dayNumber, row);

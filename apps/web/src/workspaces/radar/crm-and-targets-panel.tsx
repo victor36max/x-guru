@@ -68,13 +68,7 @@ function RegularRowHeader({
   );
 }
 
-function RegularRow({
-  contact,
-  checkedInThisWeek,
-  isPending,
-  onCopyDm,
-  onRecordDm,
-}: {
+function RegularRow(p: {
   readonly contact: AudienceCrmContactDto;
   readonly checkedInThisWeek: boolean;
   readonly isPending: boolean;
@@ -82,25 +76,27 @@ function RegularRow({
   readonly onRecordDm: (handle: string) => void;
 }) {
   const handleCopy = useCallback(() => {
-    onCopyDm(contact.handle);
-  }, [contact.handle, onCopyDm]);
+    p.onCopyDm(p.contact.handle);
+  }, [p]);
   const handleRecord = useCallback(() => {
-    onRecordDm(contact.handle);
-  }, [contact.handle, onRecordDm]);
-
+    p.onRecordDm(p.contact.handle);
+  }, [p]);
   return (
-    <li className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3">
-      <RegularRowHeader checkedInThisWeek={checkedInThisWeek} contact={contact} />
+    <li
+      className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-3"
+      data-agent-item={`crm_contact:${p.contact.id}`}
+    >
+      <RegularRowHeader checkedInThisWeek={p.checkedInThisWeek} contact={p.contact} />
       <p className="text-[12px] text-[#475569]">
-        {contact.buildingWhatNotes.length > 0
-          ? `Building: ${contact.buildingWhatNotes}`
+        {p.contact.buildingWhatNotes.length > 0
+          ? `Building: ${p.contact.buildingWhatNotes}`
           : "Ask what they are working on — want nothing."}
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleCopy}>
           Copy Zero-Pitch DM
         </Button>
-        <Button className={BTN_PRIMARY} disabled={isPending} onClick={handleRecord}>
+        <Button className={BTN_PRIMARY} disabled={p.isPending} onClick={handleRecord}>
           Log Zero-Pitch Check-In
         </Button>
       </div>

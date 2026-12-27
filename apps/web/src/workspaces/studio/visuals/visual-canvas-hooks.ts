@@ -7,7 +7,7 @@ import {
 } from "@x-guru/charts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { createVisualAsset, queryKeys } from "../../../lib";
+import { createVisualAsset, queryKeys, useAgentChartStage } from "../../../lib";
 import { copyTextToClipboard } from "../studio-state";
 import {
   VISUAL_TEMPLATE_OPTIONS,
@@ -189,6 +189,31 @@ function useVisualCanvasState(handle: string) {
 
 export function useVisualCanvasController(handle: string, activePostId: string | null) {
   const state = useVisualCanvasState(handle);
+  const { handleKindChange, updateActiveSpec, setStatusMessage, activeSpec } = state;
+  const handleAgentChartStage = useCallback(
+    (chartAssetId: string, title?: string) => {
+      const directKind = parseChartKind(chartAssetId);
+      if (directKind !== null) {
+        handleKindChange(directKind);
+        setStatusMessage(
+          title === undefined
+            ? `Staged ${directKind.replaceAll("_", " ")} chart template from agent.`
+            : `Staged "${title}" (${directKind.replaceAll("_", " ")}) chart preview from agent.`,
+        );
+        return;
+      }
+      if (title !== undefined && title.trim().length > 0) {
+        updateActiveSpec({ ...activeSpec, title: title.trim() });
+      }
+      setStatusMessage(
+        title === undefined
+          ? `Staged chart asset ${chartAssetId} in Visual Canvas for review.`
+          : `Staged "${title}" (${chartAssetId}) in Visual Canvas for review.`,
+      );
+    },
+    [activeSpec, handleKindChange, setStatusMessage, updateActiveSpec],
+  );
+  useAgentChartStage(handleAgentChartStage);
   const exportHandlers = usePngAndSvgHandlers(
     state.activeSpec,
     state.svg,

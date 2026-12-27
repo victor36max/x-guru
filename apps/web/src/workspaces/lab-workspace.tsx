@@ -1,6 +1,7 @@
 import type { RepairTableRow } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { useCallback, useState } from "react";
 import {
   BTN_SECONDARY,
   ENAMEL_CARD,
@@ -13,6 +14,7 @@ import {
   type VaultLabPostDto,
   formatHandle,
   formatStageLabel,
+  useAgentRouteTab,
   useLiveEvents,
 } from "../lib";
 import {
@@ -165,6 +167,8 @@ function LabMonetizationPanel({
   );
 }
 
+const LAB_TABS = ["batches", "funnels", "repair", "health", "monetization"] as const;
+
 function LabTabsShell({
   q,
   repliesToday,
@@ -174,8 +178,15 @@ function LabTabsShell({
   readonly repliesToday: number;
   readonly nowMs: number;
 }) {
+  const [activeTab, setActiveTab] = useState<string>("batches");
+  const handleTabChange = useCallback((next: string | null) => {
+    if (next !== null && (LAB_TABS as readonly string[]).includes(next)) {
+      setActiveTab(next);
+    }
+  }, []);
+  useAgentRouteTab("/lab", handleTabChange);
   return (
-    <Tabs className="space-y-4" defaultValue="batches">
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
       <TabsList aria-label="Lab workspaces" className={TAB_LIST_ENAMEL}>
         <TabsTab className={TAB_ITEM_ENAMEL} value="batches">
           Batches &amp; S/F

@@ -17,6 +17,7 @@ import {
 } from "./studio-actions";
 import { useStudioMutations } from "./studio-mutations";
 import { type StudioDraftState, type StudioTabId, buildEmptyDraft } from "./studio-state";
+import { useStudioAgentBridge } from "./use-studio-agent-bridge";
 import { findBreakoutCandidates } from "./v2/v2-helpers";
 
 function useStudioQueries() {
@@ -144,6 +145,30 @@ function useStudioUiState() {
   };
 }
 
+function useStudioAllCallbacks(
+  ui: ReturnType<typeof useStudioUiState>,
+  m: ReturnType<typeof useStudioMutations>,
+) {
+  return {
+    ...useLoadAndPatchCallbacks(
+      ui.setDraft,
+      ui.setActiveTab,
+      ui.setSavedMessage,
+      ui.setErrorMessage,
+    ),
+    ...useHookAndStarterCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
+    ...useStudioViewCallbacks(
+      ui.setDraft,
+      ui.setActiveTab,
+      ui.setGateOpen,
+      ui.setSavedMessage,
+      ui.setErrorMessage,
+    ),
+    ...useStudioTransferCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
+    ...useStudioMutationHandlers(m, ui.draft.postId),
+  };
+}
+
 export function useStudioController(nowMs: number) {
   const queries = useStudioQueries();
   const ui = useStudioUiState();
@@ -157,6 +182,8 @@ export function useStudioController(nowMs: number) {
     [allPosts, nowMs],
   );
   const m = useStudioMutations(ui.draft, ui.setDraft, ui.setSavedMessage, ui.setErrorMessage);
+  useStudioAgentBridge({ allPosts, ...ui });
+  const callbacks = useStudioAllCallbacks(ui, m);
   return {
     queries,
     allPosts,
@@ -176,21 +203,6 @@ export function useStudioController(nowMs: number) {
     savePending: m.saveScratchMutation.isPending,
     trashPending: m.trashMutation.isPending,
     hooksSavePending: m.persistHooksMutation.isPending,
-    ...useLoadAndPatchCallbacks(
-      ui.setDraft,
-      ui.setActiveTab,
-      ui.setSavedMessage,
-      ui.setErrorMessage,
-    ),
-    ...useHookAndStarterCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
-    ...useStudioViewCallbacks(
-      ui.setDraft,
-      ui.setActiveTab,
-      ui.setGateOpen,
-      ui.setSavedMessage,
-      ui.setErrorMessage,
-    ),
-    ...useStudioTransferCallbacks(ui.setDraft, ui.setActiveTab, ui.setSavedMessage),
-    ...useStudioMutationHandlers(m, ui.draft.postId),
+    ...callbacks,
   };
 }

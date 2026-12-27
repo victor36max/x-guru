@@ -4,6 +4,7 @@ import {
   XGURU_AGENT_TOOL_NAMES,
   XGURU_DOMAIN_TOOL_NAMES,
   XGURU_PLAYBOOK_TOOL_NAMES,
+  XGURU_UI_TOOL_NAMES,
   XGURU_XAPI_TOOL_NAMES,
   type XguruAgentTool,
 } from "./index.js";
@@ -169,15 +170,16 @@ async function assertIterationTools(tools: readonly XguruAgentTool[], postId: st
   );
 }
 
-describe("Embedded Pi Agent 34-tool registry", () => {
-  it("registers 27 domain + 4 X API + 3 Playbook tools with zero shell/fs tools", () => {
+describe("Embedded Pi Agent 40-tool registry", () => {
+  it("registers 27 domain + 4 X API + 3 Playbook + 6 UI tools with zero shell/fs tools", () => {
     const ctx = createServerContext({ dataDir: tempDirs.make(), env: {}, now: FIXED_NOW });
     try {
       const tools = ctx.getAgent().getTools();
       expect(XGURU_DOMAIN_TOOL_NAMES).toHaveLength(27);
       expect(XGURU_XAPI_TOOL_NAMES).toHaveLength(4);
       expect(XGURU_PLAYBOOK_TOOL_NAMES).toHaveLength(3);
-      expect(XGURU_AGENT_TOOL_NAMES).toHaveLength(34);
+      expect(XGURU_UI_TOOL_NAMES).toHaveLength(6);
+      expect(XGURU_AGENT_TOOL_NAMES).toHaveLength(40);
       expect(tools.map((t) => t.name)).toEqual([...XGURU_AGENT_TOOL_NAMES]);
       expect(tools.some((t) => /^(?:bash|read|write|edit|exec|publish)/iu.test(t.name))).toBe(
         false,

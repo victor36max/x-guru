@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { DAY_46_PATIENCE_ANCHOR } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   BTN_SECONDARY,
   ENAMEL_CARD,
@@ -25,6 +25,7 @@ import {
   formatHandle,
   formatStageLabel,
   queryKeys,
+  useAgentRouteTab,
 } from "../lib";
 import {
   VaultInterviewSection,
@@ -75,14 +76,20 @@ function VaultHeader({
   );
 }
 
-function VaultTabs({
-  profile,
-  topics,
-  interviews,
-  stories,
-  pinnedIntro,
-  posts,
-}: {
+const VAULT_TABS = ["interview", "stories", "identity", "matrix"] as const;
+
+function useVaultActiveTab() {
+  const [activeTab, setActiveTab] = useState<string>("interview");
+  const handleTabChange = useCallback((next: string | null) => {
+    if (next !== null && (VAULT_TABS as readonly string[]).includes(next)) {
+      setActiveTab(next);
+    }
+  }, []);
+  useAgentRouteTab("/vault", handleTabChange);
+  return { activeTab, handleTabChange };
+}
+
+function VaultTabs(p: {
   readonly profile: AccountProfileDto;
   readonly topics: readonly TopicPillarDto[];
   readonly interviews: InterviewsResponseDto;
@@ -90,14 +97,15 @@ function VaultTabs({
   readonly pinnedIntro: IntroVersionDto | null;
   readonly posts: readonly VaultLabPostDto[];
 }) {
+  const { activeTab, handleTabChange } = useVaultActiveTab();
   return (
-    <Tabs className="space-y-4" defaultValue="interview">
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
       <TabsList aria-label="Vault workspaces" className={TAB_LIST_ENAMEL}>
         <TabsTab className={TAB_ITEM_ENAMEL} value="interview">
           Life Interview
         </TabsTab>
         <TabsTab className={TAB_ITEM_ENAMEL} value="stories">
-          Story Bank ({String(stories.length)})
+          Story Bank ({String(p.stories.length)})
         </TabsTab>
         <TabsTab className={TAB_ITEM_ENAMEL} value="identity">
           3-Topic Lock &amp; Profile
@@ -107,19 +115,23 @@ function VaultTabs({
         </TabsTab>
       </TabsList>
       <TabsPanel value="interview">
-        <VaultInterviewSection data={interviews} />
+        <VaultInterviewSection data={p.interviews} />
       </TabsPanel>
       <TabsPanel value="stories">
-        <VaultStoriesSection stories={stories} topics={topics} />
+        <VaultStoriesSection stories={p.stories} topics={p.topics} />
       </TabsPanel>
       <TabsPanel value="identity">
         <div className="space-y-5">
-          <VaultTopicsSection topics={topics} />
-          <VaultProfileSection pinnedIntro={pinnedIntro} profile={profile} recentPosts={posts} />
+          <VaultTopicsSection topics={p.topics} />
+          <VaultProfileSection
+            pinnedIntro={p.pinnedIntro}
+            profile={p.profile}
+            recentPosts={p.posts}
+          />
         </div>
       </TabsPanel>
       <TabsPanel value="matrix">
-        <VaultMatrixSection posts={posts} />
+        <VaultMatrixSection posts={p.posts} />
       </TabsPanel>
     </Tabs>
   );

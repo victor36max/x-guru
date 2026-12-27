@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@ui-sdk/react/dialog";
 import { useCallback, useState } from "react";
+import { useAgentCommandPaletteOpen } from "../lib/agent-ui-bridge";
 import {
   type PreparedStarter,
   type PreparedStory,
@@ -259,6 +260,11 @@ export function CommandPalette({ xApiEnabled }: { readonly xApiEnabled: boolean 
       setToggleError(null);
     }
   }, []);
+  const handleAgentOpen = useCallback(() => {
+    setToggleError(null);
+    setOpen(true);
+  }, []);
+  useAgentCommandPaletteOpen(handleAgentOpen);
   const queries = usePaletteQueries(open);
   const { handleAction, togglePending } = usePaletteAction(
     xApiEnabled,

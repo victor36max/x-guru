@@ -40,7 +40,10 @@ function ExpiredScratchRow(p: ScratchItemRowProps) {
   const preview = getPreview(p.post.body, 72, "(Empty scratchpad)");
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#e21d2d] bg-white px-4 py-3 text-[#0f172a]">
+    <li
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-[#e21d2d] bg-white px-4 py-3 text-[#0f172a]"
+      data-agent-item={`post:${p.post.id}`}
+    >
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-bold text-[#0f172a]">{preview}</p>
         <p className="tnum mt-0.5 text-[12px] font-medium text-[#b31623]">{p.ageLabel}</p>
@@ -79,6 +82,7 @@ function ActiveScratchChip(p: ScratchItemRowProps) {
           ? "flex items-center gap-2 rounded-[6px] border border-[#1e5bff] bg-[#eff4ff] px-3 py-1.5 text-[#0f172a]"
           : "flex items-center gap-2 rounded-[6px] border border-[#24345e] bg-[#080e24] px-3 py-1.5 text-[#dbe4f5]"
       }
+      data-agent-item={`post:${p.post.id}`}
     >
       <Button
         className="max-w-[220px] truncate text-left text-[12px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e5bff]"
@@ -162,14 +166,7 @@ function ExpiredScratchBanner({
   );
 }
 
-function ActiveScratchBar({
-  items,
-  activePostId,
-  trashPending,
-  onLoadPost,
-  onTrashPost,
-  onStartFresh,
-}: {
+function ActiveScratchBar(p: {
   readonly items: readonly EvaluatedScratch[];
   readonly activePostId: string | null;
   readonly trashPending: boolean;
@@ -178,33 +175,36 @@ function ActiveScratchBar({
   readonly onStartFresh: () => void;
 }) {
   return (
-    <div className={`${ENAMEL_CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+    <div
+      className={`${ENAMEL_CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}
+      data-testid="studio-scratchpad-strip"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[12px] font-semibold tracking-[0.04em] text-[#94a3b8] uppercase">
-          24h Scratchpads ({String(items.length)})
+          24h Scratchpads ({String(p.items.length)})
         </span>
-        {items.length === 0 ? (
+        {p.items.length === 0 ? (
           <span className="text-[12px] text-[#dbe4f5]">
             Clean desk — unfinished notes expire to Ship-or-Trash at 24h.
           </span>
         ) : (
-          items
+          p.items
             .slice(0, 4)
             .map(({ post, expiry }) => (
               <ActiveScratchChip
                 key={post.id}
                 ageLabel={`${String(Math.max(1, Math.ceil(expiry.remainingMs / 3_600_000)))}h left`}
-                isActive={post.id === activePostId}
-                onLoad={onLoadPost}
-                onTrash={onTrashPost}
+                isActive={post.id === p.activePostId}
+                onLoad={p.onLoadPost}
+                onTrash={p.onTrashPost}
                 post={post}
-                trashPending={trashPending}
+                trashPending={p.trashPending}
               />
             ))
         )}
       </div>
-      {activePostId === null ? null : (
-        <Button className={BTN_SECONDARY} onClick={onStartFresh}>
+      {p.activePostId === null ? null : (
+        <Button className={BTN_SECONDARY} onClick={p.onStartFresh}>
           New Blank Post
         </Button>
       )}

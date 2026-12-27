@@ -2,52 +2,6 @@ import type { CommentMineClusterType } from "../db/types.js";
 import type { AiPromptId } from "../rules/writing/ai-prompts.js";
 import type { AiSlopDetectionResult } from "../rules/writing/ai-slop.js";
 
-export const BYOK_PROVIDER_IDS = ["grok", "claude", "openai", "gemini"] as const;
-export type ByokProviderId = (typeof BYOK_PROVIDER_IDS)[number];
-
-export interface ByokProviderSpec {
-  readonly id: ByokProviderId;
-  readonly displayName: string;
-  readonly defaultBaseUrl: string;
-  readonly defaultModel: string;
-}
-
-export interface ByokChatMessage {
-  readonly role: "system" | "user" | "assistant";
-  readonly content: string;
-}
-
-export interface ByokCompletionRequest {
-  readonly provider: ByokProviderId;
-  readonly model?: string;
-  readonly baseUrl?: string;
-  readonly apiKey?: string;
-  readonly messages: readonly ByokChatMessage[];
-  readonly temperature?: number;
-  readonly maxTokens?: number;
-}
-
-export interface ByokCompletionResult {
-  readonly ok: true;
-  readonly provider: ByokProviderId;
-  readonly model: string;
-  readonly content: string;
-  readonly usage?: {
-    readonly inputTokens: number;
-    readonly outputTokens: number;
-  };
-}
-
-export interface ByokCompletionError {
-  readonly ok: false;
-  readonly mode: "unconfigured" | "invalid_base_url" | "http_error" | "invalid_response";
-  readonly provider: ByokProviderId;
-  readonly error: string;
-  readonly statusCode?: number;
-}
-
-export type ByokResponse = ByokCompletionResult | ByokCompletionError;
-
 export interface WordDiffSegment {
   readonly kind: "equal" | "removed" | "added";
   readonly text: string;
@@ -69,7 +23,7 @@ export interface BilingualCleanResult {
   readonly changesCount: number;
   readonly slopAudit: AiSlopDetectionResult;
   readonly preservedHumanMarkers: readonly string[];
-  readonly mode: "deterministic_offline" | "byok_llm";
+  readonly mode: "deterministic_offline";
   readonly notes: readonly string[];
 }
 

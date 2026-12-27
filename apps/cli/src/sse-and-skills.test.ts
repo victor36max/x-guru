@@ -154,6 +154,6 @@ describe("@x-guru/cli bin symlink resolution", () => {
     const output = execFileSync("bun", [linkPath, "--json", "--data-dir", dir, "status"], {
       encoding: "utf8",
     });
-    expect(JSON.parse(output)).toMatchObject({ profile: { xApiEnabled: false } });
+    expect(JSON.parse(output)).toMatchObject({ profile: { xApiEnabled: true } });
   });
 });

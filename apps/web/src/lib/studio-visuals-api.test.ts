@@ -135,7 +135,7 @@ describe("studio-visuals-api client (sync, multiplier, prompts)", () => {
       jsonResponse({ pack: { kind: "attacking_hook", title: "Attack" } }),
     );
     await expect(
-      buildContextPrompt("attacking_hook", { firstLine: "Hook", executeWithByok: false }),
+      buildContextPrompt("attacking_hook", { firstLine: "Hook" }),
     ).resolves.toMatchObject({ pack: { kind: "attacking_hook" } });
   });
 });

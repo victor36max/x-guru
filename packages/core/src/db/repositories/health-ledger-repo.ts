@@ -1,4 +1,4 @@
-import { count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, like, lt, sql } from "drizzle-orm";
 import type { XguruDb } from "../migrate.js";
 import {
   type HealthAuditRow,
@@ -158,6 +158,23 @@ function getDailyXApiUsageSummary(db: XguruDb, ledgerDate: string = todayUtcDate
   return { ledgerDate, totalCalls, billedCalls: totalCalls - cacheHits, cacheHits, billedUnits };
 }
 
+function getLastProfileSyncTimestamp(db: XguruDb): string | null {
+  const row = db
+    .select({ timestamp: xApiLedger.timestamp })
+    .from(xApiLedger)
+    .where(
+      and(
+        like(xApiLedger.endpoint, "/users/by/username/%"),
+        gte(xApiLedger.statusCode, 200),
+        lt(xApiLedger.statusCode, 300),
+      ),
+    )
+    .orderBy(desc(xApiLedger.timestamp))
+    .limit(1)
+    .get();
+  return row?.timestamp ?? null;
+}
+
 export function createHealthLedgerRepository(db: XguruDb) {
   return {
     createHealthAudit: (input: CreateHealthAuditInput) => createHealthAuditRow(db, input),
@@ -192,6 +209,7 @@ export function createHealthLedgerRepository(db: XguruDb) {
             .all(),
     recordXApiCall: (input: RecordXApiCallInput) => recordXApiCallRow(db, input),
     getDailyXApiUsage: (ledgerDate?: string) => getDailyXApiUsageSummary(db, ledgerDate),
+    getLastProfileSyncAt: () => getLastProfileSyncTimestamp(db),
     listXApiLedger: (ledgerDate?: string) =>
       ledgerDate === undefined
         ? db.select().from(xApiLedger).orderBy(desc(xApiLedger.timestamp)).all()

@@ -81,29 +81,19 @@ function useReadingNumbersMutation() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const promptMutation = useMutation({
-    mutationFn: (executeWithByok: boolean) =>
-      runReadingNumbersPrompt({ maxPosts: 100, executeWithByok }),
-    onSuccess: (res, executeWithByok) => {
+    mutationFn: () => runReadingNumbersPrompt({ maxPosts: 100 }),
+    onSuccess: (res) => {
       setPromptRes(res);
       setErrorMessage(null);
-      if (!executeWithByok) {
-        void copyToClipboard(res.pack.promptText);
-      }
-      setFeedback(
-        executeWithByok
-          ? "Ran Ch 16 Reading Your Numbers via BYOK."
-          : "Generated & copied Ch 16 Reading Your Numbers prompt.",
-      );
+      void copyToClipboard(res.pack.promptText);
+      setFeedback("Generated & copied Ch 16 Reading Your Numbers prompt.");
     },
     onError: (err) => {
       setErrorMessage(err instanceof Error ? err.message : "Could not generate prompt.");
     },
   });
   const onCopyPrompt = useCallback(() => {
-    promptMutation.mutate(false);
-  }, [promptMutation]);
-  const onRunByok = useCallback(() => {
-    promptMutation.mutate(true);
+    promptMutation.mutate();
   }, [promptMutation]);
   return {
     promptRes,
@@ -111,11 +101,10 @@ function useReadingNumbersMutation() {
     errorMessage,
     isPending: promptMutation.isPending,
     onCopyPrompt,
-    onRunByok,
   };
 }
 
-function ReadingNumbersPromptPanel({ hasByokConfigured }: { readonly hasByokConfigured: boolean }) {
+function ReadingNumbersPromptPanel() {
   const m = useReadingNumbersMutation();
   return (
     <div className="space-y-2.5 rounded-[6px] border border-[#24345e] bg-[#111b3e] p-4">
@@ -128,11 +117,6 @@ function ReadingNumbersPromptPanel({ hasByokConfigured }: { readonly hasByokConf
         <Button className={BTN_PRIMARY} disabled={m.isPending} onClick={m.onCopyPrompt}>
           {m.isPending ? "Building…" : "Generate & Copy Reading Your Numbers Prompt"}
         </Button>
-        {hasByokConfigured ? (
-          <Button className={BTN_SECONDARY} disabled={m.isPending} onClick={m.onRunByok}>
-            Run via BYOK Analyst
-          </Button>
-        ) : null}
       </div>
       {m.feedback === null ? null : (
         <output className="block text-[12px] font-semibold text-[#7ede99]">{m.feedback}</output>
@@ -147,9 +131,7 @@ function ReadingNumbersPromptPanel({ hasByokConfigured }: { readonly hasByokConf
           className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[11px] text-[#dbe4f5]"
           data-testid="reading-numbers-prompt-output"
         >
-          {m.promptRes.completion?.ok === true && m.promptRes.completion.content !== undefined
-            ? m.promptRes.completion.content
-            : m.promptRes.pack.promptText}
+          {m.promptRes.pack.promptText}
         </pre>
       )}
     </div>
@@ -158,10 +140,10 @@ function ReadingNumbersPromptPanel({ hasByokConfigured }: { readonly hasByokConf
 
 export interface LabBatchRetroDialogProps {
   readonly batch: BatchOfThirtyCohort;
-  readonly hasByokConfigured: boolean;
+  readonly hasByokConfigured?: boolean;
 }
 
-export function LabBatchRetroDialog({ batch, hasByokConfigured }: LabBatchRetroDialogProps) {
+export function LabBatchRetroDialog({ batch }: LabBatchRetroDialogProps) {
   return (
     <Dialog>
       <DialogTrigger className={BTN_PORCELAIN_SECONDARY}>
@@ -189,7 +171,7 @@ export function LabBatchRetroDialog({ batch, hasByokConfigured }: LabBatchRetroD
         <div className="space-y-4 overflow-y-auto p-5">
           <BatchRetroStatsGrid batch={batch} />
           <BatchOutliersBox batch={batch} />
-          <ReadingNumbersPromptPanel hasByokConfigured={hasByokConfigured} />
+          <ReadingNumbersPromptPanel />
         </div>
       </DialogContent>
     </Dialog>

@@ -78,6 +78,7 @@ async function publishSeedPost(
 }
 
 async function seedBreakoutWithXPostId(request: APIRequestContext, serverUrl: string) {
+  await request.put(`${serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
   const id1 = await publishSeedPost(request, serverUrl, "Baseline local SQLite note #1.", true);
   const id2 = await publishSeedPost(request, serverUrl, "Baseline local SQLite note #2.", true);
   const toggleOn = await request.put(`${serverUrl}/api/xapi/toggle`, { data: { enabled: true } });

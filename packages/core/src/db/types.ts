@@ -22,6 +22,27 @@ export type PlanTier = (typeof PLAN_TIERS)[number];
 export const ACCOUNT_STAGES = ["pre_1k", "1k_10k", "10k_plus"] as const;
 export type AccountStage = (typeof ACCOUNT_STAGES)[number];
 
+export const STAGE_TIERS = [
+  "stage_0_foundation",
+  "stage_1_signal",
+  "stage_2_winners",
+  "stage_3_scale",
+] as const;
+export type StageTier = (typeof STAGE_TIERS)[number];
+
+export function deriveStageTier(followerCount: number): StageTier {
+  if (followerCount >= 10_000) {
+    return "stage_3_scale";
+  }
+  if (followerCount >= 1000) {
+    return "stage_2_winners";
+  }
+  if (followerCount >= 100) {
+    return "stage_1_signal";
+  }
+  return "stage_0_foundation";
+}
+
 export const TOPIC_PILLAR_CATEGORIES = [
   "money",
   "love",

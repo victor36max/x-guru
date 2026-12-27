@@ -5,6 +5,7 @@ import type {
   PlanTier,
   PostStarter,
   ProfileMatchResult,
+  StageTier,
   TopicPillarCategory,
 } from "@x-guru/core";
 import type { ImportedPostDto } from "./today-api-types";
@@ -70,6 +71,10 @@ export interface ProfileResponseDto {
   readonly profile: AccountProfileDto;
   readonly topics: readonly TopicPillarDto[];
   readonly credentials: CredentialsStatusDto;
+  readonly xApiConfigured?: boolean;
+  readonly hasSyncedProfile?: boolean;
+  readonly lastXSyncAt?: string | null;
+  readonly stageTier?: StageTier;
 }
 
 export interface UpdateProfilePayload {
@@ -116,6 +121,10 @@ export interface XApiLedgerEntryDto {
 
 export interface XApiStatusDto {
   readonly xApiEnabled: boolean;
+  readonly xApiConfigured?: boolean;
+  readonly hasSyncedProfile?: boolean;
+  readonly lastXSyncAt?: string | null;
+  readonly stageTier?: StageTier;
   readonly dailyCreditBudget: number;
   readonly usageToday: {
     readonly ledgerDate: string;

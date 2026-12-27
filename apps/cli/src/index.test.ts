@@ -58,7 +58,7 @@ describe("@x-guru/cli status, today, daily & sync", () => {
   it("runs status, today, audition, runway, quest, daily log, tomorrow, anchor & sync", async () => {
     const dir = makeDir();
     seedPublishedPosts(dir);
-    expect((await execCliJson(dir, ["status"]))["profile"]).toMatchObject({ xApiEnabled: false });
+    expect((await execCliJson(dir, ["status"]))["profile"]).toMatchObject({ xApiEnabled: true });
     expect(await execCliHuman(dir, ["today"])).toContain("Today (2026-12-27)");
     expect(getArrayLength(await execCliJson(dir, ["audition", "status"]), "activeAuditions")).toBe(
       1,
@@ -94,12 +94,13 @@ describe("@x-guru/cli status, today, daily & sync", () => {
     expect((await execCliJson(dir, ["runway"]))["storyBankTarget"]).toBe(100);
     expect(await execCliJson(dir, ["sync", "--dry-run", "--handle", "builder"])).toMatchObject({
       dryRun: true,
-      xApiEnabled: false,
+      xApiEnabled: true,
     });
     expect(await execCliJson(dir, ["sync", "--dry-run"])).toMatchObject({ dryRun: true });
     expect(await execCliJson(dir, ["sync", "--handle", "builder"])).toMatchObject({
       ok: false,
-      mode: "offline",
+      mode: "missing_credentials",
+      reason: "x_api_credentials_missing",
     });
   });
 });

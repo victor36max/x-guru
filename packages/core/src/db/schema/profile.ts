@@ -13,7 +13,7 @@ import { nowUtcSql } from "./common.js";
 
 /**
  * 1. Singleton account profile & operational configuration.
- * X API Master Toggle defaults to OFF (false) with zero background polling.
+ * X API defaults to ON (true) for credit-safe manual sync (zero background polling).
  */
 export const accountProfile = sqliteTable(
   "account_profile",
@@ -28,7 +28,7 @@ export const accountProfile = sqliteTable(
     pinnedPostId: text("pinned_post_id"),
     offlineAnchor: text("offline_anchor").notNull().default(""),
     currentStage: text("current_stage").$type<AccountStage>().notNull().default("pre_1k"),
-    xApiEnabled: integer("x_api_enabled", { mode: "boolean" }).notNull().default(false),
+    xApiEnabled: integer("x_api_enabled", { mode: "boolean" }).notNull().default(true),
     dailyCreditBudget: integer("daily_credit_budget").notNull().default(20),
     byokLlmConfigJson: text("byok_llm_config_json", { mode: "json" }).$type<ByokLlmConfig | null>(),
     availabilityWindowsJson: text("availability_windows_json", { mode: "json" })

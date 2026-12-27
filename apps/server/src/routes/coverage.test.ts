@@ -1,5 +1,4 @@
 import { openDatabase } from "@x-guru/core/db";
-import { saveLocalCredentials } from "@x-guru/core/xapi";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -110,42 +109,27 @@ describe("Profile JSON configs & V2 comment mine persistence", () => {
   });
 });
 
-describe("Studio BYOK prompts & starters validation", () => {
-  it("executes BYOK prompts and bilingual cleaner and validates starter categories", async () => {
-    const fetchSpy = vi.fn<typeof fetch>(() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ choices: [{ message: { content: "10 blunt reasons." } }] }), {
-          status: 200,
-        }),
-      ),
-    );
-    const { app, dir } = createTestServer(fetchSpy);
-    saveLocalCredentials({ byok: { grokApiKey: "xai-key" } }, { dataDir: dir });
-    await app.request(
-      jsonReq("/api/profile", "PATCH", {
-        byokLlmConfigJson: { provider: "grok", model: "grok-3-mini" },
-      }),
-    );
+describe("Studio offline prompts & starters validation", () => {
+  it("runs deterministic offline prompts and bilingual cleaner without network calls and validates starter categories", async () => {
+    const fetchSpy = vi.fn<typeof fetch>(() => {
+      throw new Error("Studio routes must never make outbound LLM network calls");
+    });
+    const { app } = createTestServer(fetchSpy);
 
     expect((await app.request("/api/studio/starters")).status).toBe(200);
     expect((await app.request("/api/studio/starters?category=bad")).status).toBe(400);
     expect(
-      (
-        await app.request(
-          jsonReq("/api/studio/prompts/reading_numbers", "POST", { executeWithByok: true }),
-        )
-      ).status,
+      (await app.request(jsonReq("/api/studio/prompts/reading_numbers", "POST", {}))).status,
     ).toBe(200);
     expect((await app.request(jsonReq("/api/studio/prompts/unknown", "POST", {}))).status).toBe(
       400,
     );
-    expect(
+    await expect(
       (
-        await app.request(
-          jsonReq("/api/studio/bilingual/clean", "POST", { rawText: "rough", useByok: true }),
-        )
-      ).status,
-    ).toBe(200);
+        await app.request(jsonReq("/api/studio/bilingual/clean", "POST", { rawText: "rough" }))
+      ).json(),
+    ).resolves.toMatchObject({ mode: "deterministic_offline" });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

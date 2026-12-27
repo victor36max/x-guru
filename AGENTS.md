@@ -26,9 +26,9 @@ This project uses React 19 and `ui-sdk` (`@ui-sdk/react@0.1.0-beta.26` and `@ui-
 
 ## 3. Monorepo Layout (Bun Workspaces + Turborepo)
 
-- `packages/core` (`@x-guru/core`): Drizzle + SQLite WAL (`better-sqlite3@^13.2.0` N-API prebuilds — never downgrade to v12), domain rules, credit-safe X API client, optional BYOK helpers.
+- `packages/core` (`@x-guru/core`): Drizzle + SQLite WAL (`better-sqlite3@^13.2.0` N-API prebuilds — never downgrade to v12), domain rules, credit-safe X API client, deterministic offline writing/mining helpers.
 - `packages/charts` (`@x-guru/charts`): `2,000×2,000px` SVG + `@resvg/resvg-js` PNG visual shape engine.
-- `apps/server` (`@x-guru/server`): Hono `^4` API server + typed RPC + SSE stream (`GET /health` returns `200 OK`).
+- `apps/server` (`@x-guru/server`): Hono `^4` API server + typed RPC + SSE stream + embedded Pi Provider/OAuth runtime (`@earendil-works/pi-ai@1.12.0` + `proper-lockfile`, `<XGURU_DATA_DIR>/{auth,models,ai-settings}.json`, server-side OAuth state machine + hardened callback, explicit Pi import) (`GET /health` returns `200 OK`).
 - `apps/web` (`@x-guru/web`): Vite + React 19 + TanStack Router + TanStack Query + `@ui-sdk/react` + Tailwind CSS v4.
 - `apps/desktop` (`@x-guru/desktop`): Thin Electron 45 macOS wrapper (menu-bar HUD, notifications, global quick-capture hotkey).
 - `apps/cli` (`@x-guru/cli`): `xguru` CLI.
@@ -41,8 +41,8 @@ This project uses React 19 and `ui-sdk` (`@ui-sdk/react@0.1.0-beta.26` and `@ui-
 
 - **Local-first SQLite WAL:** Default database path is `~/.x-guru/xguru.db`, overridable via `XGURU_DATA_DIR`.
 - **Parallel-worktree-safe testing:** All unit, integration, and Playwright E2E tests MUST use a temporary `XGURU_DATA_DIR` and ephemeral or env-overridable ports (`PORT`, `XGURU_SERVER_PORT`, `WEB_PORT`) — never hardcoded `3000`/`5173` or `~/.x-guru/`.
-- **Credit-safe X API Master Toggle:** X API defaults to `OFF` with zero background polling; every feature must work 100% offline.
-- **Human authorship (strict HITL):** Zero AI-written auto-posts, zero auto-replies, zero auto-DMs.
+- **Mandatory credit-safe X API (read-only default):** X API defaults to `ON` (`xApiEnabled: true`) for live sync & agent read-only X tools, with zero background polling, SQLite response caching, daily credit budget guardrails, and clear `x_api_credentials_missing` setup guidance when unconfigured (while deterministic linters/charts still work offline).
+- **Embedded Pi Provider/OAuth & "Ask Agent" (strict HITL):** AI runs via `@earendil-works/pi-ai` server-side OAuth subscriptions, API keys, and custom `models.json` endpoints (tokens never enter the browser) with stage-focused progressive onboarding (`stage_0_foundation` -> `stage_1_signal` -> `stage_2_winners` -> `stage_3_scale`). Zero AI-written auto-posts, zero auto-replies, zero auto-DMs.
 - **No Drafts graveyard:** Unfinished scratchpads expire/prompt Ship-or-Trash after 24 hours.
 - **OSS hygiene:** Never commit personal creator data, local databases, or credentials to git.
 

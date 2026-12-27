@@ -15,7 +15,7 @@ function trackPageErrors(page: Page) {
 async function runVaultInterviewAndStoryE2e(page: Page) {
   await page.goto("/vault");
   await expect(page.getByRole("heading", { level: 1, name: "Vault" })).toBeVisible();
-  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+  await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
 
   await page.getByLabel(/Session Title/u).fill("E2E Life Interview");
   await page.getByRole("button", { name: /Start Interview Session/u }).click();

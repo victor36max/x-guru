@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import type { ServerContext } from "../context.js";
+import { createAiRoutes, createOAuthCallbackRoutes } from "./ai.js";
 import { createEventsRoutes } from "./events.js";
 import { createPostsRoutes } from "./posts.js";
 import { createProfileRoutes } from "./profile.js";
@@ -9,6 +10,8 @@ import { createTodayRoutes } from "./today.js";
 
 export function createApiRoutes(ctx: ServerContext) {
   return new Hono()
+    .route("/ai", createAiRoutes(ctx))
+    .route("/auth", createOAuthCallbackRoutes(ctx))
     .route("/events", createEventsRoutes(ctx))
     .route("/profile", createProfileRoutes(ctx))
     .route("/today", createTodayRoutes(ctx))

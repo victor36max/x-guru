@@ -88,7 +88,7 @@ function getOrCreateProfileRow(db: XguruDb | XguruTransaction): AccountProfileRo
     .insert(accountProfile)
     .values({
       id: DEFAULT_PROFILE_ID,
-      xApiEnabled: false,
+      xApiEnabled: true,
       createdAt: timestamp,
       updatedAt: timestamp,
     })

@@ -85,12 +85,29 @@ afterEach(() => {
   }
 });
 
-describe("X API OFF mode — zero outbound requests", () => {
-  it("returns valid offline fallbacks for all sync routes when OFF", async () => {
+describe("X API default ON (missing credentials) & explicit OFF mode — zero outbound requests", () => {
+  it("reports x_api_credentials_missing when ON without creds and returns offline fallbacks when OFF", async () => {
     const fetchSpy = vi.fn<typeof fetch>(() => {
-      throw new Error("No outbound requests allowed when OFF");
+      throw new Error("No outbound requests allowed without credentials or when OFF");
     });
     const { app } = createTestServer(fetchSpy);
+    await expect((await app.request("/api/xapi/status")).json()).resolves.toMatchObject({
+      xApiEnabled: true,
+      xApiConfigured: false,
+      hasSyncedProfile: false,
+      stageTier: "stage_0_foundation",
+    });
+    await expect(
+      (
+        await app.request(jsonReq("/api/xapi/sync/profile", "POST", { handle: "demo_builder" }))
+      ).json(),
+    ).resolves.toMatchObject({
+      ok: false,
+      mode: "missing_credentials",
+      reason: "x_api_credentials_missing",
+    });
+
+    await app.request(jsonReq("/api/xapi/toggle", "PUT", { enabled: false }));
     await expect((await app.request("/api/xapi/status")).json()).resolves.toMatchObject({
       xApiEnabled: false,
     });
@@ -222,6 +239,7 @@ describe("Strict HITL Publish Gate — offline & live pair", () => {
       read_aloud_confirmed: true,
       human_confirmation_token: token,
     };
+    await app.request(jsonReq("/api/xapi/toggle", "PUT", { enabled: false }));
     const offRes = await app.request(
       jsonReq(`/api/posts/${id}/publish`, "POST", {
         ...basePub,

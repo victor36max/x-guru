@@ -1,3 +1,4 @@
+import type { CredentialStore } from "@earendil-works/pi-ai";
 import {
   type SmallAccountAuditionStatus,
   type V2BreakoutEvaluation,
@@ -5,7 +6,6 @@ import {
   evaluateSmallAccountAudition,
   evaluateV2Breakout,
 } from "@x-guru/core";
-import { type ByokAdapter, createByokAdapter } from "@x-guru/core/ai";
 import { type PostRow, type XguruDatabaseHandle, openDatabase } from "@x-guru/core/db";
 import {
   type CredentialsStoreOptions,
@@ -13,6 +13,7 @@ import {
   X_API_BASE_URL,
   createXApiClient,
 } from "@x-guru/core/xapi";
+import { type AiRuntime, createAiRuntime } from "./ai/index.js";
 import { type ServerEventBus, createServerEventBus } from "./events-bus.js";
 
 export interface ServerContextOptions {
@@ -26,6 +27,10 @@ export interface ServerContextOptions {
   readonly xApiBaseUrl?: string;
   readonly now?: () => Date;
   readonly ssePollIntervalMs?: number;
+  readonly credentialStore?: CredentialStore;
+  readonly piAgentDir?: string;
+  readonly attemptTimeoutMs?: number;
+  readonly publicCallbackOrigin?: string;
 }
 
 export interface LiveAuditionItem {
@@ -53,7 +58,7 @@ export interface LiveSnapshot {
 export interface ServerContext {
   readonly getDb: () => XguruDatabaseHandle;
   readonly getXApi: () => XApiClient;
-  readonly getByok: () => ByokAdapter;
+  readonly getAi: () => AiRuntime;
   readonly eventBus: ServerEventBus;
   readonly now: () => Date;
   readonly dataDir: string | undefined;
@@ -185,7 +190,7 @@ function buildLazyClients(
   nowFn: () => Date,
 ) {
   let xApiClient: XApiClient | null = null;
-  let byokAdapter: ByokAdapter | null = null;
+  let aiRuntime: AiRuntime | null = null;
   const xApiBaseUrl = resolveSafeXApiBaseUrl(options.xApiBaseUrl, options.env);
   return {
     getXApi: (): XApiClient => {
@@ -198,12 +203,23 @@ function buildLazyClients(
       });
       return xApiClient;
     },
-    getByok: (): ByokAdapter => {
-      byokAdapter ??= createByokAdapter({
-        ...credOpts,
-        fetchFn: options.fetchFn,
+    getAi: (): AiRuntime => {
+      aiRuntime ??= createAiRuntime({
+        dataDir: options.dataDir,
+        env: options.env,
+        credentialStore: options.credentialStore,
+        piAgentDir: options.piAgentDir,
+        now: nowFn,
+        attemptTimeoutMs: options.attemptTimeoutMs,
+        publicCallbackOrigin: options.publicCallbackOrigin,
       });
-      return byokAdapter;
+      return aiRuntime;
+    },
+    closeAi: (): void => {
+      if (aiRuntime !== null) {
+        aiRuntime.close();
+        aiRuntime = null;
+      }
     },
   };
 }
@@ -218,7 +234,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
     dbHandle ??= openContextDb(options);
     return dbHandle;
   };
-  const { getXApi, getByok } = buildLazyClients(options, credOpts, getDb, nowFn);
+  const { getXApi, getAi, closeAi } = buildLazyClients(options, credOpts, getDb, nowFn);
   const eventBus = createServerEventBus({
     getSqlite: () => dbHandle?.sqlite ?? null,
     now: nowFn,
@@ -228,7 +244,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
   return {
     getDb,
     getXApi,
-    getByok,
+    getAi,
     eventBus,
     now: nowFn,
     dataDir: options.dataDir,
@@ -240,6 +256,7 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
       eventBus.publish("db.changed", { source: "in_process", entity, action, id: id ?? null });
     },
     close: () => {
+      closeAi();
       eventBus.close();
       if (ownsDb && dbHandle !== null) {
         dbHandle.close();

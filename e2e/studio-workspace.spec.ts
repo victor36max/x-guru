@@ -37,8 +37,8 @@ async function runHookLabAndPromote(page: Page) {
   await expect(page.getByLabel("Main Post Copy")).toContainText("12GB");
 }
 
-async function runOfflineWriteHookGateShipFlow(page: Page) {
-  await page.goto("/studio");
+async function runOfflineWriteHookGateShipFlow(page: Page, webUrl: string) {
+  await page.goto(`${webUrl}/studio`);
   await expect(page.getByRole("heading", { level: 1, name: "Studio" })).toBeVisible();
 
   await page
@@ -101,8 +101,6 @@ async function runIntroListAndBilingualToolsFlow(page: Page) {
 async function runLiveXApiPublishFlow(page: Page, webUrl: string) {
   await page.goto(`${webUrl}/studio`);
   await expect(page.getByRole("heading", { level: 1, name: "Studio" })).toBeVisible();
-
-  await page.getByRole("switch", { name: "X API Master Toggle" }).click();
   await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
 
   await page
@@ -130,13 +128,25 @@ async function runLiveXApiPublishFlow(page: Page, webUrl: string) {
 test.describe("Workspace 2a (Studio) E2E", () => {
   test("completes write -> 5-hook lab -> 5-check gate -> copy/x.com/intent + Studio tools offline", async ({
     page,
+    request,
+    baseURL,
   }) => {
-    const errors = trackPageErrors(page);
-    await runOfflineWriteHookGateShipFlow(page);
-    await runIntroListAndBilingualToolsFlow(page);
-    await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
-    expect(errors.consoleErrors).toStrictEqual([]);
-    expect(errors.pageErrors).toStrictEqual([]);
+    expect(baseURL, "Playwright baseURL must be configured").toBeTruthy();
+    if (baseURL === undefined) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+    const stack = await startIsolatedXApiStack(baseURL);
+    try {
+      const errors = trackPageErrors(page);
+      await request.put(`${stack.serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
+      await runOfflineWriteHookGateShipFlow(page, stack.webUrl);
+      await runIntroListAndBilingualToolsFlow(page);
+      await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+      expect(errors.consoleErrors).toStrictEqual([]);
+      expect(errors.pageErrors).toStrictEqual([]);
+    } finally {
+      await stack.cleanup();
+    }
   });
 
   test("publishes confirmed Main Post + Reply #1 with X API ON via mocked upstream", async ({

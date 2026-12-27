@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { deriveStageTier } from "./types.js";
 import { DbConstraintError, EntityNotFoundError } from "./index.js";
 import { createTestDbHarness } from "./test-harness.js";
 
@@ -9,12 +10,19 @@ afterEach(() => {
 });
 
 describe("account_profile repository", () => {
-  it("initializes with X API OFF and updates JSON config cleanly", () => {
+  it("initializes with X API ON by default, derives stageTier, and updates JSON config cleanly", () => {
     const { repos } = harness.createTestDb();
     const initial = repos.profile.getOrCreateProfile();
-    expect(initial.xApiEnabled).toBe(false);
+    expect(initial.xApiEnabled).toBe(true);
     expect(initial.planTier).toBe("free");
     expect(initial.currentStage).toBe("pre_1k");
+    expect(deriveStageTier(0)).toBe("stage_0_foundation");
+    expect(deriveStageTier(99)).toBe("stage_0_foundation");
+    expect(deriveStageTier(100)).toBe("stage_1_signal");
+    expect(deriveStageTier(999)).toBe("stage_1_signal");
+    expect(deriveStageTier(1000)).toBe("stage_2_winners");
+    expect(deriveStageTier(9999)).toBe("stage_2_winners");
+    expect(deriveStageTier(10_000)).toBe("stage_3_scale");
 
     const updated = repos.profile.updateProfile({
       handle: "builder_demo",

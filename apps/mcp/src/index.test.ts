@@ -69,12 +69,12 @@ describe("@x-guru/mcp cockpit tools", () => {
     const harness = await createLinkedMcpClient(dir);
     try {
       expect((await harness.callTool("xguru_status")).data["profile"]).toMatchObject({
-        xApiEnabled: false,
+        xApiEnabled: true,
       });
       expect((await harness.callTool("xguru_today")).isError).toBe(false);
       expect(
         (await harness.callTool("xguru_sync_preview", { handle: "builder" })).data,
-      ).toMatchObject({ dryRun: true, xApiEnabled: false });
+      ).toMatchObject({ dryRun: true, xApiEnabled: true });
       const topics = await harness.callTool("xguru_topics_set", {
         topics: [
           { slot: 1, label: "Local-First", category: "arguing" },

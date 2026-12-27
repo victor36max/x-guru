@@ -35,7 +35,7 @@ test.describe("X-Guru boot smoke", () => {
     await expect(nav.getByRole("link", { name: /Vault/u })).toBeVisible();
     await expect(nav.getByRole("link", { name: /Lab/u })).toBeVisible();
     await expect(page.getByTestId("stage-badge")).toContainText("Pre-1K");
-    await expect(page.getByTestId("xapi-master-pill")).toContainText("X API OFF · Local Mode");
+    await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
     await expect(page.getByTestId("reply-cap-pill")).toContainText("Replies: 0 / 80");
 
     expect(consoleErrors).toStrictEqual([]);

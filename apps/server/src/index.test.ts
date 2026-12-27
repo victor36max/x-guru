@@ -25,6 +25,24 @@ describe("@x-guru/server config and lifecycle", () => {
     });
   });
 
+  it("forwards XGURU_WEB_DIST_DIR and XGURU_MIGRATIONS_DIR when provided", () => {
+    expect(
+      resolveServerConfig({
+        XGURU_WEB_DIST_DIR: " /tmp/web-dist ",
+        XGURU_MIGRATIONS_DIR: " /tmp/migrations ",
+      }),
+    ).toStrictEqual({
+      hostname: "127.0.0.1",
+      port: 3001,
+      contextOptions: {
+        webDistDir: "/tmp/web-dist",
+        migrationsFolder: "/tmp/migrations",
+      },
+    });
+  });
+});
+
+describe("@x-guru/server lifecycle", () => {
   it("starts on an ephemeral port and responds to /health", async () => {
     let listeningPort = -1;
     const started = await startServer({ hostname: "127.0.0.1", port: 0 }, (info) => {

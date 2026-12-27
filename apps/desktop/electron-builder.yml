@@ -23,7 +23,8 @@ extraResources:
 mac:
   category: public.app-category.productivity
   darkModeSupport: true
-  identity: null
+  hardenedRuntime: true
+  gatekeeperAssess: false
   artifactName: "${productName}-${version}-${arch}.${ext}"
   target:
     - target: dmg

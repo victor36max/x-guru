@@ -37,7 +37,19 @@ export function resolveServerConfig(
   const hostname = firstNonEmpty(env["HOST"]) ?? "127.0.0.1";
   const rawPort = firstNonEmpty(env["XGURU_SERVER_PORT"], env["PORT"]);
   const port = parsePort(rawPort, 3001);
-  return { hostname, port };
+  const webDistDir = firstNonEmpty(env["XGURU_WEB_DIST_DIR"]);
+  const migrationsFolder = firstNonEmpty(env["XGURU_MIGRATIONS_DIR"]);
+  if (webDistDir === undefined && migrationsFolder === undefined) {
+    return { hostname, port };
+  }
+  return {
+    hostname,
+    port,
+    contextOptions: {
+      ...(webDistDir === undefined ? {} : { webDistDir }),
+      ...(migrationsFolder === undefined ? {} : { migrationsFolder }),
+    },
+  };
 }
 
 export interface StartedServer {

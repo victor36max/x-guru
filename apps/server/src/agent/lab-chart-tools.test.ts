@@ -16,7 +16,7 @@ afterEach(() => {
   tempDirs.cleanup();
 });
 
-const ALL_FIVE_CHART_SPECS = [
+const ALL_CHART_SPECS = [
   {
     kind: "quadrant",
     title: "Developer Databases",
@@ -178,7 +178,7 @@ function setupSymlinkConfinementChecks(dataDir: string) {
   const outsideFile = join(outsideDir, "a.png");
   writeFileSync(outsideFile, "x", "utf8");
   symlinkSync(outsideFile, join(dataDir, "linked.png"));
-  for (const spec of ALL_FIVE_CHART_SPECS) {
+  for (const spec of ALL_CHART_SPECS) {
     expect(toVisualAssetSpec(parseAgentChartSpec(spec)).items.length).toBeGreaterThan(0);
   }
   expect(() => resolveConfinedChartOutPath(dataDir, " ")).toThrow(/empty/u);
@@ -200,20 +200,20 @@ async function runConfinedChartRendering() {
     expect(
       (
         await execTool(tools, "xguru_chart_render", {
-          spec: ALL_FIVE_CHART_SPECS[0],
+          spec: ALL_CHART_SPECS[0],
           outPath: "../escape.png",
         })
       ).isError,
     ).toBe(true);
     const safe = await execTool(tools, "xguru_chart_render", {
-      spec: ALL_FIVE_CHART_SPECS[4],
+      spec: ALL_CHART_SPECS[4],
       outPath: "charts/modes.png",
       saveAsset: true,
     });
     expect(safe.isError).toBe(false);
     expect(existsSync(join(dataDir, "charts", "modes.png"))).toBe(true);
     const fgRender = await execTool(tools, "xguru_chart_render", {
-      spec: ALL_FIVE_CHART_SPECS[5],
+      spec: ALL_CHART_SPECS[5],
       outPath: "charts/field-guide-02.png",
       saveAsset: true,
     });

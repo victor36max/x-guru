@@ -243,6 +243,16 @@ export type ChartSpec =
   | TableChartSpec
   | FieldGuideSlideChartSpec;
 
+export function isSupportedChartDimensions(
+  width: number | undefined,
+  height: number | undefined,
+): boolean {
+  if (width === CHART_DIMENSION_PX && height === CHART_DIMENSION_PX) {
+    return true;
+  }
+  return width === FIELD_GUIDE_PORTRAIT_WIDTH_PX && height === FIELD_GUIDE_PORTRAIT_HEIGHT_PX;
+}
+
 export function getChartDimensions(spec: ChartSpec): {
   readonly width: number;
   readonly height: number;

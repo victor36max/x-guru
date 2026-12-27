@@ -11,61 +11,21 @@ import type {
   FieldGuideSlideChartSpec,
   FieldGuideTocItem,
 } from "../types.js";
+import { computeCoverHeroLayout, type FieldGuideFrameMetrics } from "./field-guide-layout.js";
 
-export interface FieldGuideFrameMetrics {
-  readonly width: number;
-  readonly height: number;
-  readonly contentLeft: number;
-  readonly contentRight: number;
-  readonly contentWidth: number;
-  readonly isPortrait: boolean;
-}
+export type { FieldGuideFrameMetrics };
 
-function computeCoverHeroLayout(spec: FieldGuideSlideChartSpec, m: FieldGuideFrameMetrics) {
-  const titleSize = m.isPortrait ? 72 : 82;
-  const titleLineH = m.isPortrait ? 86 : 96;
-  const titleLines = wrapText(spec.title, m.contentWidth - 40, titleSize, 3);
-  const titleBottomY = 248 + Math.max(titleLines.length - 1, 0) * titleLineH;
-  const accentText = spec.accentPhrase?.trim() ?? "";
-  const accentSize = m.isPortrait ? 56 : 64;
-  const accentLineH = m.isPortrait ? 68 : 76;
-  const accentLines =
-    accentText.length > 0 ? wrapText(accentText, m.contentWidth - 60, accentSize, 2) : [];
-  const accentStartY = titleBottomY + (accentLines.length > 0 ? 78 : 0);
-  const accentBottomY =
-    accentLines.length > 0
-      ? accentStartY + Math.max(accentLines.length - 1, 0) * accentLineH
-      : titleBottomY;
-  const subText = spec.subtitle?.trim() ?? "";
-  const subLines = subText.length > 0 ? wrapText(subText, m.contentWidth - 120, 34, 2) : [];
-  const subStartY = accentBottomY + 56;
-  const ruleY = Math.min(
-    592,
-    subLines.length > 0 ? subStartY + (subLines.length - 1) * 44 + 34 : accentBottomY + 42,
-  );
-  return {
-    titleSize,
-    titleLineH,
-    titleLines,
-    accentSize,
-    accentLineH,
-    accentLines,
-    accentStartY,
-    subLines,
-    subStartY,
-    ruleY,
-  };
-}
-
-function renderCoverHero(spec: FieldGuideSlideChartSpec, m: FieldGuideFrameMetrics): string {
+function renderCoverHero(
+  h: ReturnType<typeof computeCoverHeroLayout>,
+  m: FieldGuideFrameMetrics,
+): string {
   const cx = m.width / 2;
-  const h = computeCoverHeroLayout(spec, m);
   return (
     `<g data-role="fg-cover-hero">` +
     renderMultilineText({
       lines: h.titleLines,
       x: cx,
-      y: 248,
+      y: h.titleStartY,
       lineHeightPx: h.titleLineH,
       fontSizePx: h.titleSize,
       fontWeight: 700,
@@ -90,14 +50,14 @@ function renderCoverHero(spec: FieldGuideSlideChartSpec, m: FieldGuideFrameMetri
       lines: h.subLines,
       x: cx,
       y: h.subStartY,
-      lineHeightPx: 44,
-      fontSizePx: 34,
+      lineHeightPx: h.subLineH,
+      fontSizePx: h.subSize,
       fontWeight: 600,
       fill: P.inkSecondary,
       anchor: "middle",
       dataRole: "chart-subtitle",
     }) +
-    `<rect x="${fmt(cx - 54)}" y="${fmt(h.ruleY)}" width="108" height="6" rx="3" fill="${P.vermilionAccent}"/>` +
+    `<rect x="${fmt(cx - 54)}" y="${fmt(h.ruleY)}" width="108" height="6" rx="3" fill="${P.vermilionAccent}" data-role="fg-cover-rule"/>` +
     `</g>`
   );
 }
@@ -144,10 +104,10 @@ function renderPipelineStepBox(
 function renderCoverPipeline(
   steps: readonly FieldGuidePipelineStep[],
   m: FieldGuideFrameMetrics,
+  cardY: number,
+  cardH: number,
 ): string {
   const visible = steps.slice(0, 4);
-  const cardY = 636;
-  const cardH = 340;
   const card =
     `<rect x="${fmt(m.contentLeft)}" y="${fmt(cardY)}" width="${fmt(m.contentWidth)}" height="${String(cardH)}" rx="16" fill="${P.paperCard}" stroke="${P.hairline}" stroke-width="2.5"/>` +
     `<text x="${fmt(m.contentLeft + 36)}" y="${fmt(cardY + 48)}" fill="${P.inkSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="26" font-weight="700" letter-spacing="0.1em">THE PIPELINE</text>`;
@@ -247,7 +207,10 @@ export function renderFieldGuideCoverBody(
   spec: FieldGuideSlideChartSpec,
   m: FieldGuideFrameMetrics,
 ): string {
-  const splitTopY = 1028;
+  const hero = computeCoverHeroLayout(spec, m);
+  const cardH = 340;
+  const topRuleY = hero.cardY + cardH + 24;
+  const splitTopY = topRuleY + 20;
   const splitBottomY = 1806;
   const gutter = 72;
   const leftW = Math.floor((m.contentWidth - gutter) * 0.48);
@@ -255,12 +218,12 @@ export function renderFieldGuideCoverBody(
   const rightX = m.contentLeft + leftW + gutter;
   const dividerX = m.contentLeft + leftW + gutter / 2;
 
-  const topRule = `<line x1="${fmt(m.contentLeft)}" y1="1008" x2="${fmt(m.contentRight)}" y2="1008" stroke="${P.hairline}" stroke-width="2"/>`;
-  const verticalRule = `<line x1="${fmt(dividerX)}" y1="${String(splitTopY + 6)}" x2="${fmt(dividerX)}" y2="${String(splitBottomY)}" stroke="${P.hairline}" stroke-width="2.5"/>`;
+  const topRule = `<line x1="${fmt(m.contentLeft)}" y1="${fmt(topRuleY)}" x2="${fmt(m.contentRight)}" y2="${fmt(topRuleY)}" stroke="${P.hairline}" stroke-width="2"/>`;
+  const verticalRule = `<line x1="${fmt(dividerX)}" y1="${fmt(splitTopY + 6)}" x2="${fmt(dividerX)}" y2="${String(splitBottomY)}" stroke="${P.hairline}" stroke-width="2.5"/>`;
 
   return (
-    renderCoverHero(spec, m) +
-    renderCoverPipeline(spec.pipelineSteps ?? [], m) +
+    renderCoverHero(hero, m) +
+    renderCoverPipeline(spec.pipelineSteps ?? [], m, hero.cardY, cardH) +
     topRule +
     renderSummaryColumn(
       spec.summaryParagraphs ?? [],

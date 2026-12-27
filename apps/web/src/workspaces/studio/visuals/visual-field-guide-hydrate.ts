@@ -73,8 +73,9 @@ function hydrateVisualBlock(
   items: readonly SpecItem[],
   fallback: FieldGuideVisualBlock | undefined,
 ): FieldGuideVisualBlock | undefined {
+  if (meta === undefined) return fallback;
   const kind = parseVisualKind(readStr(meta, "visualKind"));
-  if (kind === undefined) return fallback;
+  if (kind === undefined) return undefined;
   const bars: FieldGuideVisualBar[] = [];
   const flow: FieldGuideVisualFlowNode[] = [];
   let comparison: FieldGuideVisualComparison | undefined;
@@ -108,10 +109,10 @@ function hydrateVisualBlock(
   return {
     kind,
     caption: readStr(meta, "visualCaption"),
-    bars: bars.length > 0 ? bars : fallback?.bars,
-    comparison: comparison ?? fallback?.comparison,
-    flow: flow.length > 0 ? flow : fallback?.flow,
-    callout: callout ?? fallback?.callout,
+    bars: bars.length > 0 ? bars : undefined,
+    comparison,
+    flow: flow.length > 0 ? flow : undefined,
+    callout,
   };
 }
 
@@ -155,6 +156,23 @@ function collectListItems(items: readonly SpecItem[]) {
   return { pipelineSteps, summaryParagraphs, tocItems, dataRows, fixSteps };
 }
 
+function pickOptionalStr(
+  meta: SpecItem | undefined,
+  key: string,
+  fallbackValue: string | undefined,
+): string | undefined {
+  return meta === undefined ? fallbackValue : readStr(meta, key);
+}
+
+function pickOptionalList<T>(
+  hasMeta: boolean,
+  parsed: readonly T[],
+  fallbackList: readonly T[] | undefined,
+): readonly T[] | undefined {
+  if (parsed.length > 0) return parsed;
+  return hasMeta ? undefined : fallbackList;
+}
+
 export function hydrateFieldGuideSlide(
   asset: VisualAssetDto,
   fallback: FieldGuideSlideChartSpec,
@@ -162,35 +180,41 @@ export function hydrateFieldGuideSlide(
 ): FieldGuideSlideChartSpec {
   const items = asset.specJson.items;
   const meta = items.find((entry) => readStr(entry, "rowKind") === "meta");
+  const hasMeta = meta !== undefined;
   const lists = collectListItems(items);
   const inferredAspect: FieldGuideAspectRatio =
     parseAspect(readStr(meta, "aspectRatio")) ?? (asset.widthPx === 1600 ? "4:5" : "1:1");
+  const rawSubtitle = asset.specJson.subtitle?.trim() ?? "";
 
   return {
     ...fallback,
     ...base,
+    subtitle: hasMeta ? (rawSubtitle.length > 0 ? rawSubtitle : undefined) : base.subtitle,
     variant: parseVariant(readStr(meta, "variant")) ?? fallback.variant,
     aspectRatio: inferredAspect,
     eyebrow: readStr(meta, "eyebrow") ?? fallback.eyebrow,
-    accentPhrase: readStr(meta, "accentPhrase") ?? fallback.accentPhrase,
+    accentPhrase: pickOptionalStr(meta, "accentPhrase", fallback.accentPhrase),
     slideNumber: readNum(meta, "slideNumber") ?? asset.carouselSlideOrder,
     totalSlides: readNum(meta, "totalSlides") ?? fallback.totalSlides,
-    editionTag: readStr(meta, "editionTag") ?? fallback.editionTag,
-    tocHeading: readStr(meta, "tocHeading") ?? fallback.tocHeading,
-    ruleNumber: readStr(meta, "ruleNumber") ?? fallback.ruleNumber,
-    problemQuote: readStr(meta, "problemQuote") ?? fallback.problemQuote,
-    mistakeHeading: readStr(meta, "mistakeHeading") ?? fallback.mistakeHeading,
-    mistakeBody: readStr(meta, "mistakeBody") ?? fallback.mistakeBody,
-    dataHeading: readStr(meta, "dataHeading") ?? fallback.dataHeading,
-    proofNote: readStr(meta, "proofNote") ?? fallback.proofNote,
-    fixLabel: readStr(meta, "fixLabel") ?? fallback.fixLabel,
-    fixThesis: readStr(meta, "fixThesis") ?? fallback.fixThesis,
-    pipelineSteps: lists.pipelineSteps.length > 0 ? lists.pipelineSteps : fallback.pipelineSteps,
-    summaryParagraphs:
-      lists.summaryParagraphs.length > 0 ? lists.summaryParagraphs : fallback.summaryParagraphs,
-    tocItems: lists.tocItems.length > 0 ? lists.tocItems : fallback.tocItems,
-    dataRows: lists.dataRows.length > 0 ? lists.dataRows : fallback.dataRows,
-    fixSteps: lists.fixSteps.length > 0 ? lists.fixSteps : fallback.fixSteps,
+    editionTag: pickOptionalStr(meta, "editionTag", fallback.editionTag),
+    tocHeading: pickOptionalStr(meta, "tocHeading", fallback.tocHeading),
+    ruleNumber: pickOptionalStr(meta, "ruleNumber", fallback.ruleNumber),
+    problemQuote: pickOptionalStr(meta, "problemQuote", fallback.problemQuote),
+    mistakeHeading: pickOptionalStr(meta, "mistakeHeading", fallback.mistakeHeading),
+    mistakeBody: pickOptionalStr(meta, "mistakeBody", fallback.mistakeBody),
+    dataHeading: pickOptionalStr(meta, "dataHeading", fallback.dataHeading),
+    proofNote: pickOptionalStr(meta, "proofNote", fallback.proofNote),
+    fixLabel: pickOptionalStr(meta, "fixLabel", fallback.fixLabel),
+    fixThesis: pickOptionalStr(meta, "fixThesis", fallback.fixThesis),
+    pipelineSteps: pickOptionalList(hasMeta, lists.pipelineSteps, fallback.pipelineSteps),
+    summaryParagraphs: pickOptionalList(
+      hasMeta,
+      lists.summaryParagraphs,
+      fallback.summaryParagraphs,
+    ),
+    tocItems: pickOptionalList(hasMeta, lists.tocItems, fallback.tocItems),
+    dataRows: pickOptionalList(hasMeta, lists.dataRows, fallback.dataRows),
+    fixSteps: pickOptionalList(hasMeta, lists.fixSteps, fallback.fixSteps),
     visual: hydrateVisualBlock(meta, items, fallback.visual),
   };
 }

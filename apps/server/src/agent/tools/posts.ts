@@ -1,7 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { bool, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
-import { renderChartPng, validateChartSpec } from "@x-guru/charts";
 import {
   POST_KINDS,
   POST_SHAPES,
@@ -10,12 +7,8 @@ import {
 } from "@x-guru/core";
 import type { XguruDatabaseHandle } from "@x-guru/core/db";
 import { buildOfflinePublishPack, createHumanPublishConfirmationToken } from "@x-guru/core/xapi";
+import { executeChartRenderPipeline } from "../../chart-render-service.js";
 import type { ServerContext } from "../../context.js";
-import {
-  parseAgentChartSpec,
-  resolveConfinedChartOutPath,
-  toVisualAssetSpec,
-} from "./chart-spec.js";
 import { type AgentToolDeps, type XguruAgentTool, defineXguruTool } from "./helpers.js";
 
 interface PostWorkflowArgs {
@@ -144,22 +137,6 @@ function makePostWorkflowTool(ctx: ServerContext): XguruAgentTool {
   });
 }
 
-function writeChartFileIfRequested(
-  dataDir: string,
-  outPath: string | undefined,
-  png: Uint8Array,
-): string | null {
-  if (outPath === undefined || outPath.trim().length === 0) {
-    return null;
-  }
-  const writtenPath = resolveConfinedChartOutPath(dataDir, outPath);
-  mkdirSync(dirname(writtenPath), { recursive: true });
-  const tempPath = `${writtenPath}.${crypto.randomUUID()}.tmp`;
-  writeFileSync(tempPath, png);
-  renameSync(tempPath, writtenPath);
-  return writtenPath;
-}
-
 function executeChartRender(
   deps: AgentToolDeps,
   args: {
@@ -169,33 +146,11 @@ function executeChartRender(
     readonly saveAsset?: boolean;
   },
 ) {
-  const spec = parseAgentChartSpec(args.spec);
-  const qa = validateChartSpec(spec);
-  if (!qa.ok) {
-    throw new Error(`Chart spec failed QA: ${qa.issues.map((i) => i.code).join(", ")}`);
-  }
-  const rendered = renderChartPng(spec);
-  const writtenPath = writeChartFileIfRequested(deps.getDataDir(), args.outPath, rendered.png);
-  const slideOrder =
-    spec.kind === "field_guide_slide" ? spec.slideNumber : (spec.slideIndicator?.current ?? 1);
-  const savedAsset =
-    args.saveAsset === true || args.postId !== undefined
-      ? deps.ctx.getDb().repos.posts.createVisualAsset({
-          postId: args.postId ?? null,
-          templateType: spec.kind,
-          title: spec.title,
-          specJson: toVisualAssetSpec(spec),
-          watermarkHandle: qa.normalizedWatermark,
-          disclaimerText: spec.disclaimer,
-          widthPx: rendered.width,
-          heightPx: rendered.height,
-          renderedPngPath: writtenPath,
-          carouselSlideOrder: slideOrder,
-        })
-      : null;
-  if (savedAsset !== null) {
-    deps.ctx.emitMutation("visual_assets", "create", savedAsset.id);
-  }
+  const { spec, qa, rendered, writtenPath, savedAsset } = executeChartRenderPipeline(
+    deps.ctx,
+    deps.getDataDir(),
+    args,
+  );
   return {
     kind: spec.kind,
     width: rendered.width,

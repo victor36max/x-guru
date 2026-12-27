@@ -174,10 +174,13 @@ describe("@x-guru/charts core contract", () => {
 
   it("bundles Figtree static TTF fonts for cross-platform deterministic PNG rendering", () => {
     const fonts = getBundledFontPaths();
-    expect(fonts).toHaveLength(3);
+    expect(fonts).toHaveLength(6);
     expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-Regular.ttf"))).toBe(true);
+    expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-Italic.ttf"))).toBe(true);
     expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-SemiBold.ttf"))).toBe(true);
+    expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-SemiBoldItalic.ttf"))).toBe(true);
     expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-Bold.ttf"))).toBe(true);
+    expect(fonts.some((fontPath) => fontPath.endsWith("Figtree-BoldItalic.ttf"))).toBe(true);
   });
 });
 

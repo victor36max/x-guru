@@ -2,11 +2,13 @@ import type {
   FieldGuideDataRow,
   FieldGuideFixStep,
   FieldGuideSlideChartSpec,
+  FieldGuideVisualBlock,
   FieldGuideVisualKind,
 } from "@x-guru/charts";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { Textarea } from "@ui-sdk/react/textarea";
 import { useCallback } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
@@ -24,6 +26,7 @@ import {
   defaultVisualForKind,
   patchItemAt,
 } from "./visual-field-guide-rule-rows";
+import { FieldGuideVisualBlockEditor } from "./visual-field-guide-visual-editor";
 
 const VISUAL_KIND_ITEMS: SelectOption<FieldGuideVisualKind>[] = [
   { value: "bars", label: "Horizontal Signal Bars" },
@@ -62,7 +65,13 @@ function useRuleHeaderHandlers(
     },
     [onChange, spec],
   );
-  return { handleRuleNum, handleQuote, handleVisualKind, handleVisualCaption };
+  const handleVisualChange = useCallback(
+    (visual: FieldGuideVisualBlock) => {
+      onChange({ ...spec, visual });
+    },
+    [onChange, spec],
+  );
+  return { handleRuleNum, handleQuote, handleVisualKind, handleVisualCaption, handleVisualChange };
 }
 
 function useRuleTextHandlers(
@@ -70,8 +79,8 @@ function useRuleTextHandlers(
   onChange: (next: FieldGuideSlideChartSpec) => void,
 ) {
   const handleMistake = useCallback(
-    (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      onChange({ ...spec, mistakeBody: event.target.value });
+    (mistakeBody: string) => {
+      onChange({ ...spec, mistakeBody });
     },
     [onChange, spec],
   );
@@ -198,10 +207,11 @@ function RuleFixSection({
 interface RuleHeaderProps {
   readonly spec: FieldGuideSlideChartSpec;
   readonly h: ReturnType<typeof useRuleHeaderHandlers>;
-  readonly onMistake: (event: React.ChangeEvent<HTMLTextAreaElement>) => void;
+  readonly onMistake: (mistakeBody: string) => void;
 }
 
 function RuleHeaderAndMistakeFields({ spec, h, onMistake }: RuleHeaderProps) {
+  const activeVisual = spec.visual ?? defaultVisualForKind("bars");
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -217,17 +227,18 @@ function RuleHeaderAndMistakeFields({ spec, h, onMistake }: RuleHeaderProps) {
           items={VISUAL_KIND_ITEMS}
           label="Schematic Visual Block"
           onValueChange={h.handleVisualKind}
-          value={spec.visual?.kind ?? "bars"}
+          value={activeVisual.kind}
         />
         <Field className="space-y-1">
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>Visual Caption</FieldLabel>
           <Input
             className={PORCELAIN_INPUT}
             onValueChange={h.handleVisualCaption}
-            value={spec.visual?.caption ?? ""}
+            value={activeVisual.caption ?? ""}
           />
         </Field>
       </div>
+      <FieldGuideVisualBlockEditor onChange={h.handleVisualChange} visual={activeVisual} />
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>Problem Quote (Italic)</FieldLabel>
         <Input
@@ -238,9 +249,9 @@ function RuleHeaderAndMistakeFields({ spec, h, onMistake }: RuleHeaderProps) {
       </Field>
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>The Mistake (Left Column)</FieldLabel>
-        <textarea
+        <Textarea
           className={PORCELAIN_TEXTAREA}
-          onChange={onMistake}
+          onValueChange={onMistake}
           rows={3}
           value={spec.mistakeBody ?? ""}
         />

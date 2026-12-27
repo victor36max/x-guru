@@ -7,8 +7,11 @@ import { CHART_DIMENSION_PX, type ChartSpec } from "./types.js";
 
 const BUNDLED_FONT_FILES = [
   "Figtree-Regular.ttf",
+  "Figtree-Italic.ttf",
   "Figtree-SemiBold.ttf",
+  "Figtree-SemiBoldItalic.ttf",
   "Figtree-Bold.ttf",
+  "Figtree-BoldItalic.ttf",
 ] as const;
 
 export interface PngRenderOptions {

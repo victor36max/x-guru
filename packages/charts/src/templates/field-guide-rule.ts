@@ -8,20 +8,20 @@ import {
 } from "../text-utils.js";
 import { CHART_TYPOGRAPHY, EDITORIAL_PAPER_COLORS as P } from "../tokens.js";
 import type { FieldGuideDataRow, FieldGuideFixStep, FieldGuideSlideChartSpec } from "../types.js";
-import type { FieldGuideFrameMetrics } from "./field-guide-cover.js";
+import { computeRuleHeaderLayout, type FieldGuideFrameMetrics } from "./field-guide-layout.js";
 import { renderFieldGuideVisualBlock } from "./field-guide-visuals.js";
 
-function renderProblemQuote(quoteRaw: string | undefined, m: FieldGuideFrameMetrics): string {
-  const quoteText = quoteRaw?.trim() ?? "";
-  const quoteLines = quoteText.length > 0 ? wrapText(quoteText, m.contentWidth - 34, 32, 2) : [];
-  if (quoteLines.length === 0) return "";
-  const quoteTopY = 382;
+function renderProblemQuote(
+  h: ReturnType<typeof computeRuleHeaderLayout>,
+  m: FieldGuideFrameMetrics,
+): string {
+  if (h.quoteLines.length === 0) return "";
   return (
-    `<rect x="${fmt(m.contentLeft)}" y="${String(quoteTopY - 24)}" width="6" height="${String(quoteLines.length * 42 + 10)}" rx="3" fill="${P.vermilionAccent}"/>` +
+    `<rect x="${fmt(m.contentLeft)}" y="${fmt(h.quoteBarTopY)}" width="6" height="${String(h.quoteBarHeight)}" rx="3" fill="${P.vermilionAccent}" data-role="fg-problem-quote-bar"/>` +
     renderMultilineText({
-      lines: quoteLines,
+      lines: h.quoteLines,
       x: m.contentLeft + 24,
-      y: quoteTopY + 8,
+      y: h.quoteFirstBaselineY,
       lineHeightPx: 42,
       fontSizePx: 32,
       fontWeight: 600,
@@ -32,48 +32,36 @@ function renderProblemQuote(quoteRaw: string | undefined, m: FieldGuideFrameMetr
   );
 }
 
-function renderRuleHeader(spec: FieldGuideSlideChartSpec, m: FieldGuideFrameMetrics): string {
-  const rawNum =
-    spec.ruleNumber !== undefined && spec.ruleNumber.trim().length > 0
-      ? spec.ruleNumber.trim()
-      : String(spec.slideNumber).padStart(2, "0");
-  const numDisplay = truncateLineToWidth(rawNum, 220, 138);
-  const headlineX =
-    m.contentLeft + Math.max(150, Math.ceil(estimateTextWidthPx(numDisplay, 138))) + 28;
-  const headlineW = Math.max(400, m.contentRight - headlineX);
-  const titleSize = m.isPortrait ? 52 : 58;
-  const titleLineH = m.isPortrait ? 62 : 68;
-  const titleLines = wrapText(spec.title, headlineW, titleSize, 2);
-  const accentText = spec.accentPhrase?.trim() ?? "";
-  const accentSize = m.isPortrait ? 38 : 42;
-  const accentLines = accentText.length > 0 ? wrapText(accentText, headlineW, accentSize, 1) : [];
-
+function renderRuleHeader(
+  h: ReturnType<typeof computeRuleHeaderLayout>,
+  m: FieldGuideFrameMetrics,
+): string {
   return (
     `<g data-role="fg-rule-header">` +
-    `<text x="${fmt(m.contentLeft)}" y="314" fill="${P.vermilionAccent}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="138" font-weight="700" font-variant-numeric="tabular-nums" data-role="fg-rule-number">${escapeXml(numDisplay)}</text>` +
+    `<text x="${fmt(m.contentLeft)}" y="${String(h.ruleNumBaselineY)}" fill="${P.vermilionAccent}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="138" font-weight="700" font-variant-numeric="tabular-nums" data-role="fg-rule-number">${escapeXml(h.numDisplay)}</text>` +
     renderMultilineText({
-      lines: titleLines,
-      x: headlineX,
-      y: 238,
-      lineHeightPx: titleLineH,
-      fontSizePx: titleSize,
+      lines: h.titleLines,
+      x: h.headlineX,
+      y: h.titleStartY,
+      lineHeightPx: h.titleLineH,
+      fontSizePx: h.titleSize,
       fontWeight: 700,
       fill: P.inkPrimary,
       letterSpacing: "-0.015em",
       dataRole: "chart-title",
     }) +
     renderMultilineText({
-      lines: accentLines,
-      x: headlineX,
-      y: 238 + Math.max(titleLines.length - 1, 0) * titleLineH + 54,
+      lines: h.accentLines,
+      x: h.headlineX,
+      y: h.accentStartY,
       lineHeightPx: 48,
-      fontSizePx: accentSize,
+      fontSizePx: h.accentSize,
       fontWeight: 700,
       fontStyle: "italic",
       fill: P.vermilionAccent,
       dataRole: "fg-accent-phrase",
     }) +
-    renderProblemQuote(spec.problemQuote, m) +
+    renderProblemQuote(h, m) +
     `</g>`
   );
 }
@@ -248,14 +236,17 @@ export function renderFieldGuideRuleBody(
   spec: FieldGuideSlideChartSpec,
   m: FieldGuideFrameMetrics,
 ): string {
+  const header = computeRuleHeaderLayout(spec, m);
+  const visualHeight = 364;
   const visualSvg = renderFieldGuideVisualBlock(spec.visual, {
     x: m.contentLeft,
-    y: 478,
+    y: header.visualY,
     width: m.contentWidth,
-    height: 374,
+    height: visualHeight,
   });
 
-  const bodyTopY = 892;
+  const bodyDividerY = Math.max(876, header.visualY + visualHeight + 20);
+  const bodyTopY = bodyDividerY + 16;
   const gutter = 64;
   const leftW = Math.floor((m.contentWidth - gutter) * 0.46);
   const rightW = m.contentWidth - gutter - leftW;
@@ -263,11 +254,11 @@ export function renderFieldGuideRuleBody(
   const dividerX = m.contentLeft + leftW + gutter / 2;
 
   const bodyDivider =
-    `<line x1="${fmt(m.contentLeft)}" y1="876" x2="${fmt(m.contentRight)}" y2="876" stroke="${P.hairline}" stroke-width="2"/>` +
-    `<line x1="${fmt(dividerX)}" y1="${String(bodyTopY + 4)}" x2="${fmt(dividerX)}" y2="1358" stroke="${P.hairline}" stroke-width="2.5"/>`;
+    `<line x1="${fmt(m.contentLeft)}" y1="${fmt(bodyDividerY)}" x2="${fmt(m.contentRight)}" y2="${fmt(bodyDividerY)}" stroke="${P.hairline}" stroke-width="2"/>` +
+    `<line x1="${fmt(dividerX)}" y1="${fmt(bodyTopY + 4)}" x2="${fmt(dividerX)}" y2="1358" stroke="${P.hairline}" stroke-width="2.5"/>`;
 
   return (
-    renderRuleHeader(spec, m) +
+    renderRuleHeader(header, m) +
     visualSvg +
     bodyDivider +
     renderMistakeColumn(

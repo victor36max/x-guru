@@ -6,7 +6,8 @@ import type {
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
-import { useCallback } from "react";
+import { Textarea } from "@ui-sdk/react/textarea";
+import { useCallback, useState } from "react";
 import {
   BTN_DANGER_PORCELAIN,
   BTN_PORCELAIN_SECONDARY,
@@ -15,19 +16,21 @@ import {
   PORCELAIN_TEXTAREA,
 } from "../../../components/ui";
 import { useStableRowKeys } from "./use-stable-row-keys";
-import { patchItemAt } from "./visual-field-guide-rule-rows";
+import { parseSummaryParagraphs, patchItemAt } from "./visual-field-guide-rule-rows";
+
+interface CoverRowProps<T> {
+  readonly index: number;
+  readonly item: T;
+  readonly onPatch: (idx: number, patch: Partial<T>) => void;
+  readonly onRemove: (idx: number) => void;
+}
 
 function CoverStepRow({
   index,
-  step,
+  item: step,
   onPatch,
   onRemove,
-}: {
-  readonly index: number;
-  readonly step: FieldGuidePipelineStep;
-  readonly onPatch: (idx: number, patch: Partial<FieldGuidePipelineStep>) => void;
-  readonly onRemove: (idx: number) => void;
-}) {
+}: CoverRowProps<FieldGuidePipelineStep>) {
   const handleLabel = useCallback(
     (label: string) => {
       onPatch(index, { label });
@@ -43,7 +46,6 @@ function CoverStepRow({
   const handleRemove = useCallback(() => {
     onRemove(index);
   }, [index, onRemove]);
-
   return (
     <div className="grid items-end gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 sm:grid-cols-12">
       <Field className="space-y-1 sm:col-span-5">
@@ -63,17 +65,7 @@ function CoverStepRow({
   );
 }
 
-function TocItemRow({
-  index,
-  item,
-  onPatch,
-  onRemove,
-}: {
-  readonly index: number;
-  readonly item: FieldGuideTocItem;
-  readonly onPatch: (idx: number, patch: Partial<FieldGuideTocItem>) => void;
-  readonly onRemove: (idx: number) => void;
-}) {
+function TocItemRow({ index, item, onPatch, onRemove }: CoverRowProps<FieldGuideTocItem>) {
   const handleNum = useCallback(
     (number: string) => {
       onPatch(index, { number });
@@ -89,7 +81,6 @@ function TocItemRow({
   const handleRemove = useCallback(() => {
     onRemove(index);
   }, [index, onRemove]);
-
   return (
     <div className="grid items-end gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 sm:grid-cols-12">
       <Field className="space-y-1 sm:col-span-2">
@@ -117,6 +108,16 @@ function useCoverTextHandlers(
   spec: FieldGuideSlideChartSpec,
   onChange: (next: FieldGuideSlideChartSpec) => void,
 ) {
+  const externalJoined = (spec.summaryParagraphs ?? []).join("\n");
+  const [summaryRaw, setSummaryRaw] = useState(externalJoined);
+  const [lastSyncedJoined, setLastSyncedJoined] = useState(externalJoined);
+  if (externalJoined !== lastSyncedJoined) {
+    setLastSyncedJoined(externalJoined);
+    if (parseSummaryParagraphs(summaryRaw).join("\n") !== externalJoined) {
+      setSummaryRaw(externalJoined);
+    }
+  }
+
   const handleEdition = useCallback(
     (editionTag: string) => {
       onChange({ ...spec, editionTag });
@@ -130,16 +131,13 @@ function useCoverTextHandlers(
     [onChange, spec],
   );
   const handleSummary = useCallback(
-    (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-      const paragraphs = event.target.value
-        .split(/\n+/u)
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0);
-      onChange({ ...spec, summaryParagraphs: paragraphs });
+    (raw: string) => {
+      setSummaryRaw(raw);
+      onChange({ ...spec, summaryParagraphs: parseSummaryParagraphs(raw) });
     },
     [onChange, spec],
   );
-  return { handleEdition, handleTocHeading, handleSummary };
+  return { summaryRaw, handleEdition, handleTocHeading, handleSummary };
 }
 
 function useCoverPipelineHandlers(
@@ -225,9 +223,9 @@ function CoverListsSection({
           <CoverStepRow
             key={pipe.stepKeys.rowKeys[idx]}
             index={idx}
+            item={step}
             onPatch={pipe.handlePatchStep}
             onRemove={pipe.handleRemoveStep}
-            step={step}
           />
         ))}
       </div>
@@ -262,7 +260,6 @@ export function FieldGuideCoverFields({
   const txt = useCoverTextHandlers(spec, onChange);
   const pipe = useCoverPipelineHandlers(spec, onChange);
   const toc = useCoverTocHandlers(spec, onChange);
-
   return (
     <div className="space-y-3" data-testid="field-guide-cover-fields">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -285,11 +282,11 @@ export function FieldGuideCoverFields({
       </div>
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>Summary Paragraphs (one per line)</FieldLabel>
-        <textarea
+        <Textarea
           className={PORCELAIN_TEXTAREA}
-          onChange={txt.handleSummary}
+          onValueChange={txt.handleSummary}
           rows={3}
-          value={(spec.summaryParagraphs ?? []).join("\n")}
+          value={txt.summaryRaw}
         />
       </Field>
       <CoverListsSection pipe={pipe} toc={toc} />

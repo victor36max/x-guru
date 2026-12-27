@@ -5,6 +5,7 @@ import {
   CHART_DIMENSION_PX,
   FIELD_GUIDE_PORTRAIT_HEIGHT_PX,
   FIELD_GUIDE_PORTRAIT_WIDTH_PX,
+  isSupportedChartDimensions,
 } from "./types.js";
 
 export interface SvgAuditReport {
@@ -104,13 +105,6 @@ function auditSvgWatermarkAndDisclaimer(
   return { hasWatermark, watermarkHandle, hasDisclaimer };
 }
 
-function isSupportedChartSize(width: number | undefined, height: number | undefined): boolean {
-  if (width === CHART_DIMENSION_PX && height === CHART_DIMENSION_PX) {
-    return true;
-  }
-  return width === FIELD_GUIDE_PORTRAIT_WIDTH_PX && height === FIELD_GUIDE_PORTRAIT_HEIGHT_PX;
-}
-
 function auditSvgDimensions(
   svg: string,
   issues: ChartQaIssue[],
@@ -122,7 +116,7 @@ function auditSvgDimensions(
   const width = parseNumericAttr(svg, "width");
   const height = parseNumericAttr(svg, "height");
   const viewBox = /<svg[^>]*\bviewBox="([^"]+)"/u.exec(svg)?.[1];
-  const validSize = isSupportedChartSize(width, height);
+  const validSize = isSupportedChartDimensions(width, height);
   const expectedViewBox =
     validSize && width !== undefined && height !== undefined
       ? `0 0 ${String(width)} ${String(height)}`

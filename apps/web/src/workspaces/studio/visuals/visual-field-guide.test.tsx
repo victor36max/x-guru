@@ -1,11 +1,64 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import type { FieldGuideSlideChartSpec } from "@x-guru/charts";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupStudioFetch } from "../../../test/studio-test-helpers";
 import { renderAppAtRoute, setFieldValue } from "../../../test/test-helpers";
+import { FieldGuideCoverFields } from "./visual-field-guide-cover-fields";
+import { defaultFieldGuideSlideSpec } from "./visual-field-guide-defaults";
+
+function readFieldValue(element: HTMLElement): string {
+  if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+    return element.value;
+  }
+  throw new Error("Expected input or textarea element");
+}
+
+function readPreviewSvg(): string {
+  const img = screen.getByTestId("visual-canvas-svg-preview");
+  return decodeURIComponent(img.getAttribute("src") ?? "");
+}
 
 async function selectOption(namePattern: RegExp, optionPattern: RegExp) {
   fireEvent.click(screen.getByRole("combobox", { name: namePattern }));
   fireEvent.click(await screen.findByRole("option", { name: optionPattern }));
+}
+
+async function editAllFourSchematicVisualBlocks() {
+  expect(screen.getByTestId("fg-visual-editor-bars")).toBeTruthy();
+  setFieldValue(screen.getByLabelText("Bar 1 Label"), "Custom Signal Bar");
+  setFieldValue(screen.getByLabelText("Bar 1 Value"), "92%");
+  setFieldValue(screen.getByLabelText("Bar 1 Score"), "92");
+  fireEvent.click(screen.getAllByRole("checkbox", { name: "Accent" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Bar 1" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Signal Bar" }));
+
+  await selectOption(/Schematic Visual Block/iu, /Left vs Right Comparison/iu);
+  expect(screen.getByTestId("fg-visual-editor-comparison")).toBeTruthy();
+  setFieldValue(screen.getByLabelText("Left Card Label"), "BEFORE RULE");
+  setFieldValue(screen.getByLabelText("Left Card Value"), "12 views");
+  setFieldValue(screen.getByLabelText("Left Card Subtext"), "Zero replies");
+  setFieldValue(screen.getByLabelText("Right Card Label"), "AFTER RULE");
+  setFieldValue(screen.getByLabelText("Right Card Value"), "420 views");
+  setFieldValue(screen.getByLabelText("Right Card Subtext"), "Mutual boost");
+  expect(readPreviewSvg()).toContain("420 views");
+
+  await selectOption(/Schematic Visual Block/iu, /Horizontal Process Flow/iu);
+  expect(screen.getByTestId("fg-visual-editor-flow")).toBeTruthy();
+  setFieldValue(screen.getByLabelText("Flow Step 1"), "Draft First");
+  setFieldValue(screen.getByLabelText("Flow Step 1 Subtext"), "Offline hooks");
+  fireEvent.click(screen.getAllByRole("checkbox", { name: "Accent" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Add Flow Node" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Flow Step 4" }));
+  expect(readPreviewSvg()).toContain("Draft First");
+
+  await selectOption(/Schematic Visual Block/iu, /Editorial Stat Callout/iu);
+  expect(screen.getByTestId("fg-visual-editor-callout")).toBeTruthy();
+  setFieldValue(screen.getByLabelText("Callout Badge"), "AUDITION WINDOW");
+  setFieldValue(screen.getByLabelText("Callout Stat"), "3.8x");
+  setFieldValue(screen.getByLabelText("Callout Caption"), "Lift when Line 1 ships before replies");
+  expect(readPreviewSvg()).toContain("3.8x");
+
+  await selectOption(/Schematic Visual Block/iu, /Horizontal Signal Bars/iu);
 }
 
 async function editRuleSlideControls() {
@@ -16,10 +69,9 @@ async function editRuleSlideControls() {
   setFieldValue(screen.getByLabelText("Rule Numeral"), "03");
   setFieldValue(screen.getByLabelText("Problem Quote (Italic)"), '"Still stuck at 90 views"');
   setFieldValue(screen.getByLabelText("Visual Caption"), "Algorithm score weight");
-  setFieldValue(
-    screen.getByLabelText("The Mistake (Left Column)"),
-    "Spending 45 minutes on cold stranger replies.",
-  );
+  const mistakeField = screen.getByLabelText("The Mistake (Left Column)");
+  expect(mistakeField.dataset["slot"]).toBe("textarea");
+  setFieldValue(mistakeField, "Spending 45 minutes on cold stranger replies.");
   setFieldValue(
     screen.getByLabelText("Real-Account Proof Note (Optional)"),
     "Measured across 30-post batch.",
@@ -34,10 +86,7 @@ async function editRuleSlideControls() {
   setFieldValue(screen.getByLabelText("Data Row 1 Label"), "Mutual weight");
   setFieldValue(screen.getAllByLabelText("Value")[0]!, "20 pts (4x)");
   fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
-  await selectOption(/Schematic Visual Block/iu, /Left vs Right Comparison/iu);
-  await selectOption(/Schematic Visual Block/iu, /Horizontal Process Flow/iu);
-  await selectOption(/Schematic Visual Block/iu, /Editorial Stat Callout/iu);
-  await selectOption(/Schematic Visual Block/iu, /Horizontal Signal Bars/iu);
+  await editAllFourSchematicVisualBlocks();
 }
 
 async function editCoverSlideAndSave() {
@@ -49,10 +98,16 @@ async function editCoverSlideAndSave() {
   expect(screen.getByTestId("field-guide-cover-fields")).toBeTruthy();
   setFieldValue(screen.getByLabelText("Edition Tag (Top Right)"), "JAN 2027 EDITION");
   setFieldValue(screen.getByLabelText("TOC Column Heading"), "INSIDE THIS GUIDE");
-  setFieldValue(
-    screen.getByLabelText("Summary Paragraphs (one per line)"),
-    "Paragraph one.\nParagraph two.",
-  );
+
+  const summaryField = screen.getByLabelText("Summary Paragraphs (one per line)");
+  expect(summaryField.dataset["slot"]).toBe("textarea");
+  setFieldValue(summaryField, "Paragraph one ");
+  expect(readFieldValue(summaryField)).toBe("Paragraph one ");
+  setFieldValue(summaryField, "Paragraph one\n");
+  expect(readFieldValue(summaryField)).toBe("Paragraph one\n");
+  setFieldValue(summaryField, "Paragraph one.\nParagraph two.");
+  expect(readFieldValue(summaryField)).toBe("Paragraph one.\nParagraph two.");
+
   fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
   fireEvent.click(screen.getByRole("button", { name: "Add Pipeline Step" }));
   setFieldValue(screen.getByLabelText("Pipeline Step 1"), "Ship Original");
@@ -76,7 +131,7 @@ describe("StudioWorkspace — Field Guide Slide Editor & Ask Agent", () => {
     vi.unstubAllGlobals();
   });
 
-  it("edits Rule & Cover variants, switches 4:5 portrait aspect, and saves to DB", async () => {
+  it("edits Rule & Cover variants, schematic visual blocks, spaces/newlines, and saves to DB", async () => {
     setupStudioFetch();
     renderAppAtRoute("/studio");
     fireEvent.click(await screen.findByRole("tab", { name: /Visual Canvas \(2000px\)/iu }));
@@ -95,4 +150,24 @@ describe("StudioWorkspace — Field Guide Slide Editor & Ask Agent", () => {
     fireEvent.click(await screen.findByTestId("field-guide-ask-agent-btn"));
     expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
   }, 15_000);
+
+  it("syncs Cover Summary textarea on external spec updates without stripping spaces or newlines", () => {
+    const initial: FieldGuideSlideChartSpec = {
+      ...defaultFieldGuideSlideSpec("@demo"),
+      variant: "cover",
+      summaryParagraphs: ["Alpha line"],
+    };
+    const onChange = vi.fn<(next: FieldGuideSlideChartSpec) => void>();
+    const { rerender } = render(<FieldGuideCoverFields onChange={onChange} spec={initial} />);
+    const textarea = screen.getByLabelText("Summary Paragraphs (one per line)");
+    setFieldValue(textarea, "Alpha line \n");
+    expect(readFieldValue(textarea)).toBe("Alpha line \n");
+    rerender(
+      <FieldGuideCoverFields
+        onChange={onChange}
+        spec={{ ...initial, summaryParagraphs: ["External one", "External two"] }}
+      />,
+    );
+    expect(readFieldValue(textarea)).toBe("External one\nExternal two");
+  });
 });

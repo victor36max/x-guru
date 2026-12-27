@@ -6,6 +6,7 @@ import {
   CHART_DIMENSION_PX,
   FIELD_GUIDE_PORTRAIT_HEIGHT_PX,
   FIELD_GUIDE_PORTRAIT_WIDTH_PX,
+  isSupportedChartDimensions,
 } from "./types.js";
 
 export const MAX_X_CAROUSEL_SLIDES = 4;
@@ -35,17 +36,10 @@ export interface CarouselQaReport {
   readonly issues: readonly ChartQaIssue[];
 }
 
-function isAllowedSlideDimensions(width: number, height: number): boolean {
-  if (width === CHART_DIMENSION_PX && height === CHART_DIMENSION_PX) {
-    return true;
-  }
-  return width === FIELD_GUIDE_PORTRAIT_WIDTH_PX && height === FIELD_GUIDE_PORTRAIT_HEIGHT_PX;
-}
-
 function auditSlidePng(slideNumber: number, png: Uint8Array, issues: ChartQaIssue[]): void {
   try {
     const dims = readPngDimensions(png);
-    if (!isAllowedSlideDimensions(dims.width, dims.height)) {
+    if (!isSupportedChartDimensions(dims.width, dims.height)) {
       issues.push({
         code: "SLIDE_PNG_DIMENSION_MISMATCH",
         severity: "error",
@@ -72,7 +66,7 @@ function auditSlideMedia(
   if (
     slide.width !== undefined &&
     slide.height !== undefined &&
-    !isAllowedSlideDimensions(slide.width, slide.height)
+    !isSupportedChartDimensions(slide.width, slide.height)
   ) {
     issues.push({
       code: "SLIDE_DIMENSION_MISMATCH",

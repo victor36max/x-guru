@@ -1,13 +1,6 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { type ChartSpec, renderChartPng, validateChartSpec } from "@x-guru/charts";
 import { resolveDataDir } from "@x-guru/core/node";
 import { Hono } from "hono";
-import {
-  parseAgentChartSpec,
-  resolveConfinedChartOutPath,
-  toVisualAssetSpec,
-} from "../agent/tools/chart-spec.js";
+import { executeChartRenderPipeline } from "../chart-render-service.js";
 import type { ServerContext } from "../context.js";
 import {
   ValidationError,
@@ -44,65 +37,6 @@ function parseChartRenderBody(body: Record<string, unknown>): ChartRenderRequest
   };
 }
 
-function parseAndValidateSpec(rawSpec: Record<string, unknown>) {
-  let spec: ChartSpec;
-  try {
-    spec = parseAgentChartSpec(rawSpec);
-  } catch (error) {
-    throw new ValidationError(error instanceof Error ? error.message : "Invalid ChartSpec.");
-  }
-  const qa = validateChartSpec(spec);
-  if (!qa.ok) {
-    throw new ValidationError(`Chart spec failed QA: ${qa.issues.map((i) => i.code).join(", ")}`);
-  }
-  return { spec, qa };
-}
-
-function writeConfinedChartPng(ctx: ServerContext, outPath: string, png: Uint8Array): string {
-  const dataDir = ctx.dataDir ?? resolveDataDir(ctx.env);
-  let targetPath: string;
-  try {
-    targetPath = resolveConfinedChartOutPath(dataDir, outPath);
-  } catch (error) {
-    throw new ValidationError(error instanceof Error ? error.message : "Invalid chart outPath.");
-  }
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tempPath = `${targetPath}.${crypto.randomUUID()}.tmp`;
-  writeFileSync(tempPath, png);
-  renameSync(tempPath, targetPath);
-  return targetPath;
-}
-
-function executeRenderRequest(ctx: ServerContext, input: ChartRenderRequest) {
-  const { spec, qa } = parseAndValidateSpec(input.spec);
-  const rendered = renderChartPng(spec);
-  const writtenPath =
-    input.outPath !== undefined && input.outPath.trim().length > 0
-      ? writeConfinedChartPng(ctx, input.outPath, rendered.png)
-      : null;
-  const slideOrder =
-    spec.kind === "field_guide_slide" ? spec.slideNumber : (spec.slideIndicator?.current ?? 1);
-  const savedAsset =
-    input.saveAsset === true || input.postId !== undefined
-      ? ctx.getDb().repos.posts.createVisualAsset({
-          postId: input.postId ?? null,
-          templateType: spec.kind,
-          title: spec.title,
-          specJson: toVisualAssetSpec(spec),
-          watermarkHandle: qa.normalizedWatermark,
-          disclaimerText: spec.disclaimer,
-          widthPx: rendered.width,
-          heightPx: rendered.height,
-          renderedPngPath: writtenPath,
-          carouselSlideOrder: slideOrder,
-        })
-      : null;
-  if (savedAsset !== null) {
-    ctx.emitMutation("visual_assets", "create", savedAsset.id);
-  }
-  return { spec, qa, rendered, writtenPath, savedAsset };
-}
-
 export function createChartsRoutes(ctx: ServerContext) {
   return new Hono().post(
     "/render",
@@ -110,7 +44,12 @@ export function createChartsRoutes(ctx: ServerContext) {
     (c) => {
       try {
         const input = c.req.valid("json");
-        const { spec, qa, rendered, writtenPath, savedAsset } = executeRenderRequest(ctx, input);
+        const dataDir = ctx.dataDir ?? resolveDataDir(ctx.env);
+        const { spec, qa, rendered, writtenPath, savedAsset } = executeChartRenderPipeline(
+          ctx,
+          dataDir,
+          input,
+        );
         if (input.format === "png") {
           return new Response(Buffer.from(rendered.png), {
             status: 200,

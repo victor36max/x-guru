@@ -128,6 +128,10 @@ function useStudioUiState(stageTier: StageTier) {
     ensureToolVisibleForNavigation("/studio", "v2_studio", stageTier);
     setActiveTab("v2_studio");
   }, [stageTier]);
+  const onOpenHookLab = useCallback(() => {
+    ensureToolVisibleForNavigation("/studio", "hooks", stageTier);
+    setActiveTab("hooks");
+  }, [stageTier]);
   return {
     activeTab,
     setActiveTab,
@@ -135,6 +139,7 @@ function useStudioUiState(stageTier: StageTier) {
     setDraft,
     gateOpen,
     setGateOpen,
+    onOpenHookLab,
     onOpenV2Studio,
     savedMessage,
     setSavedMessage,
@@ -192,6 +197,7 @@ export function useStudioController(nowMs: number) {
     draft: ui.draft,
     gateOpen: ui.gateOpen,
     setGateOpen: ui.setGateOpen,
+    onOpenHookLab: ui.onOpenHookLab,
     onOpenV2Studio: ui.onOpenV2Studio,
     savedMessage: ui.savedMessage,
     errorMessage: ui.errorMessage,

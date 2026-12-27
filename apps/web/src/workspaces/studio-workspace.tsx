@@ -10,6 +10,7 @@ import {
   formatHandle,
   formatStageTierBadge,
   getVisibleTabs,
+  isTabVisible,
   resolveActiveVisibleTab,
   resolveStageTier,
   useAskAgent,
@@ -106,44 +107,42 @@ interface StudioTabsBodyProps {
   readonly onRevealAll: () => void;
 }
 
-function StudioTabsBody({
-  ctrl,
-  nowMs,
-  stageTier,
-  showAllTools,
-  effectiveTab,
-  onRevealAll,
-}: StudioTabsBodyProps) {
+function StudioTabsBody(p: StudioTabsBodyProps) {
+  const { ctrl } = p;
   const profile = ctrl.queries.profileQuery.data?.profile;
-  const visibleTabs = getVisibleTabs("studio", stageTier, showAllTools);
+  const visibleTabs = getVisibleTabs("studio", p.stageTier, p.showAllTools);
   return (
     <>
       <StudioBreakoutBanner breakouts={ctrl.breakouts} onOpenV2={ctrl.onOpenV2Studio} />
       <StudioShipOrTrashStrip
         activePostId={ctrl.draft.postId}
-        nowMs={nowMs}
+        nowMs={p.nowMs}
         onLoadPost={ctrl.onLoadPost}
         onStartFresh={ctrl.onStartFresh}
         onTrashPost={ctrl.onTrashPost}
         scratchPosts={ctrl.lists.scratchPosts}
         trashPending={ctrl.trashPending}
       />
-      <Tabs className="space-y-4" onValueChange={ctrl.onTabChange} value={effectiveTab}>
+      <Tabs className="space-y-4" onValueChange={ctrl.onTabChange} value={p.effectiveTab}>
         <StudioTabBar
           breakoutCount={ctrl.breakouts.length}
-          hiddenCount={countHiddenTabs("studio", stageTier)}
-          onRevealAll={onRevealAll}
+          hiddenCount={countHiddenTabs("studio", p.stageTier)}
+          onRevealAll={p.onRevealAll}
           queuedCount={ctrl.lists.queuedPosts.length}
-          showAllTools={showAllTools}
+          showAllTools={p.showAllTools}
           visibleTabs={visibleTabs}
         />
-        <StudioAllTabPanels ctrl={ctrl} nowMs={nowMs} />
+        <StudioAllTabPanels
+          ctrl={ctrl}
+          nowMs={p.nowMs}
+          showHookLab={isTabVisible("studio", "hooks", p.stageTier, p.showAllTools)}
+        />
       </Tabs>
       <StudioPublishGateDialog
         availabilityWindows={profile?.availabilityWindowsJson ?? EMPTY_WINDOWS}
         draft={ctrl.draft}
         existingScheduledMs={ctrl.lists.existingScheduledMs}
-        nowMs={nowMs}
+        nowMs={p.nowMs}
         onEnsurePostSaved={ctrl.persistDraftNow}
         onOpenChange={ctrl.setGateOpen}
         onPatchDraft={ctrl.onPatchDraft}

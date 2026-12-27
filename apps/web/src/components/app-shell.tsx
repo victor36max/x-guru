@@ -25,10 +25,10 @@ function useOnboardingGateState(currentPath: string) {
     queryFn: fetchProfile,
     staleTime: 30_000,
   });
-  const onSyncStart = useCallback(() => {
-    setOnboardingInProgress(true);
-  }, []);
-  const onSyncComplete = useCallback(() => {
+  if (currentPath.startsWith("/settings") && onboardingInProgress) {
+    setOnboardingInProgress(false);
+  }
+  const markOnboardingInProgress = useCallback(() => {
     setOnboardingInProgress(true);
   }, []);
   const onSyncAbort = useCallback(() => {
@@ -58,8 +58,8 @@ function useOnboardingGateState(currentPath: string) {
     profileData: profileQuery.data,
     showBootSkeleton,
     showGate,
-    onSyncStart,
-    onSyncComplete,
+    onSyncStart: markOnboardingInProgress,
+    onSyncComplete: markOnboardingInProgress,
     onSyncAbort,
     onFinish,
     onSkipOffline,

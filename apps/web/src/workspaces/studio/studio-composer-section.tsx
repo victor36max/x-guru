@@ -27,6 +27,7 @@ export interface StudioComposerSectionProps {
   readonly trashPending: boolean;
   readonly savedMessage: string | null;
   readonly errorMessage: string | null;
+  readonly showHookLab: boolean;
   readonly onPatchDraft: (patch: Partial<StudioDraftState>) => void;
   readonly onSaveScratch: () => void;
   readonly onOpenHookLab: () => void;
@@ -66,6 +67,7 @@ function ComposerHeader(p: ComposerHeaderProps) {
 interface ComposerBodyFieldsProps {
   readonly draft: StudioDraftState;
   readonly draftedHooksCount: number;
+  readonly showHookLab: boolean;
   readonly onBodyChange: (v: string) => void;
   readonly onReplyChange: (v: string) => void;
 }
@@ -83,7 +85,9 @@ function ComposerBodyFields(p: ComposerBodyFieldsProps) {
           value={p.draft.body}
         />
         <FieldDescription className={FIELD_DESC_PORCELAIN}>
-          5-Hook Lab status: {String(p.draftedHooksCount)}/5 candidate first lines drafted.
+          {p.showHookLab
+            ? `5-Hook Lab status: ${String(p.draftedHooksCount)}/5 candidate first lines drafted.`
+            : "Line 1 decides if a cold reader stops. Keep it concrete and under 125 characters."}
           {p.draft.starterId === null ? "" : ` Linked starter: ${p.draft.starterId}.`}
         </FieldDescription>
       </Field>
@@ -111,6 +115,7 @@ interface ComposerFooterProps {
   readonly hasPostId: boolean;
   readonly bodyEmpty: boolean;
   readonly draftedHooksCount: number;
+  readonly showHookLab: boolean;
   readonly savePending: boolean;
   readonly trashPending: boolean;
   readonly savedMessage: string | null;
@@ -143,9 +148,11 @@ function ComposerFooter(p: ComposerFooterProps) {
             <span>Trash</span>
           </Button>
         ) : null}
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onOpenHookLab}>
-          5-Hook Lab ({String(p.draftedHooksCount)}/5)
-        </Button>
+        {p.showHookLab ? (
+          <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onOpenHookLab}>
+            5-Hook Lab ({String(p.draftedHooksCount)}/5)
+          </Button>
+        ) : null}
         <Button
           className={BTN_PORCELAIN_SECONDARY}
           disabled={p.savePending || p.bodyEmpty}
@@ -197,33 +204,41 @@ function useComposerHandlers(
   return { onBodyChange, onReplyChange, onSplitLinks, onApplyChairMirror };
 }
 
+function getComposerMetrics(draft: StudioDraftState) {
+  const trimmed = draft.body.trim();
+  return {
+    line1Length: extractFirstTwoLines(draft.body).line1.length,
+    wordCount: trimmed.length === 0 ? 0 : trimmed.split(/\s+/u).length,
+    hooksCount: draft.hooks.filter((h) => h.text.trim().length > 0).length,
+    bodyEmpty: trimmed.length === 0,
+  };
+}
+
 export function StudioComposerSection(props: StudioComposerSectionProps) {
   const { draft, onPatchDraft } = props;
-  const { line1 } = extractFirstTwoLines(draft.body);
-  const wordCount = draft.body.trim().length === 0 ? 0 : draft.body.trim().split(/\s+/u).length;
-  const hooksCount = draft.hooks.filter((h) => h.text.trim().length > 0).length;
+  const m = getComposerMetrics(draft);
   const h = useComposerHandlers(draft, onPatchDraft);
-
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
       <section className={PORCELAIN_CARD}>
         <ComposerHeader
           charCount={draft.body.length}
-          line1Length={line1.length}
-          wordCount={wordCount}
+          line1Length={m.line1Length}
+          wordCount={m.wordCount}
         />
         <div className="space-y-4 p-5">
           <ComposerMetaRow draft={draft} onPatchDraft={onPatchDraft} topics={props.topics} />
           <ComposerBodyFields
             draft={draft}
-            draftedHooksCount={hooksCount}
+            draftedHooksCount={m.hooksCount}
             onBodyChange={h.onBodyChange}
             onReplyChange={h.onReplyChange}
+            showHookLab={props.showHookLab}
           />
         </div>
         <ComposerFooter
-          bodyEmpty={draft.body.trim().length === 0}
-          draftedHooksCount={hooksCount}
+          bodyEmpty={m.bodyEmpty}
+          draftedHooksCount={m.hooksCount}
           errorMessage={props.errorMessage}
           hasPostId={draft.postId !== null}
           onOpenHookLab={props.onOpenHookLab}
@@ -232,6 +247,7 @@ export function StudioComposerSection(props: StudioComposerSectionProps) {
           onTrashCurrent={props.onTrashCurrent}
           savePending={props.savePending}
           savedMessage={props.savedMessage}
+          showHookLab={props.showHookLab}
           trashPending={props.trashPending}
         />
       </section>

@@ -146,11 +146,13 @@ function stageDesktopBundle(releaseVersion) {
 
   stageDesktopDist(desktopDistSrc, join(stageDir, "dist"));
   stageNativeDeps();
-  stageRuntimePackageTree(join(resourcesDir, "pi-node-modules"), PI_RUNTIME_PACKAGES, [
+  const piNodeModulesDir = join(resourcesDir, "pi-node-modules");
+  stageRuntimePackageTree(piNodeModulesDir, PI_RUNTIME_PACKAGES, [
     desktopDir,
     join(repoRoot, "apps", "server"),
     repoRoot,
   ]);
+  verifyStagedPiOAuthModules(piNodeModulesDir);
   cpSync(webDistSrc, join(resourcesDir, "web-dist"), { recursive: true, dereference: true });
   cpSync(migrationsSrc, join(resourcesDir, "migrations"), { recursive: true, dereference: true });
   cpSync(skillsSrc, join(resourcesDir, "skills"), { recursive: true, dereference: true });

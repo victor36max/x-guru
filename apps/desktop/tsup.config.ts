@@ -1,5 +1,12 @@
 import { defineConfig } from "tsup";
 
+const DESKTOP_EXTERNAL = [
+  "electron",
+  "better-sqlite3",
+  "@resvg/resvg-js",
+  /^@earendil-works\/pi-/u,
+];
+
 export default defineConfig([
   {
     entry: {
@@ -10,7 +17,7 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     platform: "node",
-    external: ["electron", "better-sqlite3", "@resvg/resvg-js", /^@earendil-works\/pi-/u],
+    external: DESKTOP_EXTERNAL,
   },
   {
     entry: {
@@ -34,7 +41,7 @@ export default defineConfig([
       "@hono/node-server",
       "drizzle-orm",
     ],
-    external: ["electron", "better-sqlite3", "@resvg/resvg-js", /^@earendil-works\/pi-/u],
+    external: DESKTOP_EXTERNAL,
   },
   {
     entry: {

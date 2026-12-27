@@ -24,6 +24,8 @@ export interface SmokeReport {
 
 const SMOKE_ROUTES: readonly DesktopWorkspaceRoute[] = ["/", "/studio", "/radar", "/vault", "/lab"];
 const EXPECTED_MIN_SKILLS_COUNT = 10;
+const OAUTH_POLL_MAX_CHECKS = 40;
+const OAUTH_POLL_INTERVAL_MS = 50;
 
 async function navigateSequentially(
   controller: DesktopController,
@@ -87,9 +89,26 @@ async function pollOAuthStream(
     return true;
   }
   await new Promise<void>((resolveDelay) => {
-    setTimeout(resolveDelay, 40);
+    setTimeout(resolveDelay, OAUTH_POLL_INTERVAL_MS);
   });
   return pollOAuthStream(serverUrl, attemptId, checksRemaining - 1);
+}
+
+async function cancelOAuthAttempt(serverUrl: string, attemptId: string): Promise<boolean> {
+  try {
+    const cancelRes = await fetch(`${serverUrl}/api/ai/auth/cancel/${attemptId}`, {
+      method: "POST",
+    });
+    if (!cancelRes.ok) {
+      return false;
+    }
+    const parsed: unknown = await cancelRes.json();
+    const attempt =
+      isPlainRecord(parsed) && isPlainRecord(parsed["attempt"]) ? parsed["attempt"] : null;
+    return attempt !== null && attempt["status"] === "cancelled";
+  } catch {
+    return false;
+  }
 }
 
 async function verifyOAuthLazyLoader(serverUrl: string): Promise<boolean> {
@@ -110,13 +129,14 @@ async function verifyOAuthLazyLoader(serverUrl: string): Promise<boolean> {
     return false;
   }
 
+  let loadedOk = false;
+  let cancelledOk = false;
   try {
-    return await pollOAuthStream(serverUrl, attemptId, 10);
+    loadedOk = await pollOAuthStream(serverUrl, attemptId, OAUTH_POLL_MAX_CHECKS);
   } finally {
-    await fetch(`${serverUrl}/api/ai/auth/cancel/${attemptId}`, { method: "POST" }).catch(() => {
-      // Best-effort cleanup of smoke OAuth attempt.
-    });
+    cancelledOk = await cancelOAuthAttempt(serverUrl, attemptId);
   }
+  return loadedOk && cancelledOk;
 }
 
 async function verifyPiAgentEndpoints(serverUrl: string): Promise<{

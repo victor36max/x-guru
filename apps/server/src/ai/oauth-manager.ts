@@ -45,8 +45,13 @@ export class OAuthAttemptManager {
 
   private emit(attempt: InternalAttempt, event: OAuthAttemptEvent): void {
     attempt.notices.push(event);
-    for (const listener of attempt.listeners) {
-      listener(event);
+    for (const listener of Array.from(attempt.listeners)) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate subscriber failures so a broken SSE client cannot abort an in-flight OAuth login
+        // or skip notifying other active subscribers.
+      }
     }
   }
 
@@ -103,7 +108,10 @@ export class OAuthAttemptManager {
             ? this.callbacks.register(request, origin)
             : undefined;
         if (registered !== undefined && request.state !== undefined) {
-          attempt.registeredStates.add(request.state);
+          const trimmedState = request.state.trim();
+          if (trimmedState.length > 0) {
+            attempt.registeredStates.add(trimmedState);
+          }
         }
         return Promise.resolve(registered);
       },

@@ -31,6 +31,7 @@ export {
   hasDuplicateQueryParams,
   type OAuthCallbackResponse,
 } from "./oauth-callback.js";
+export { isTerminalStatus } from "./oauth-events.js";
 export {
   DEFAULT_ATTEMPT_TIMEOUT_MS,
   OAuthAttemptManager,

@@ -3,6 +3,7 @@ import {
   type AuthCheck,
   type AuthContext,
   type AuthResult,
+  type Provider,
   type ProviderHeaders,
   mergeHeaders,
 } from "@earendil-works/pi-ai";
@@ -119,8 +120,12 @@ async function resolveCustomApiKey(
     storedKey !== undefined && storedKey.length > 0
       ? storedKey
       : await resolveConfigSecretValue(config.apiKey, ctx);
+  const hasExplicitKey = config.apiKey !== undefined && config.apiKey.trim().length > 0;
   const effectiveKey =
-    configKey ?? (config.baseUrl !== undefined && config.baseUrl.length > 0 ? "local" : undefined);
+    configKey ??
+    (!hasExplicitKey && config.baseUrl !== undefined && config.baseUrl.length > 0
+      ? "local"
+      : undefined);
   if (effectiveKey === undefined) {
     return undefined;
   }
@@ -146,5 +151,95 @@ export function createCustomApiKeyAuth(
     name: `${config.name ?? providerId} API key`,
     check: ({ ctx, credential }) => checkCustomApiKey(config, ctx, credential?.key),
     resolve: ({ ctx, credential }) => resolveCustomApiKey(config, ctx, credential?.key),
+  };
+}
+
+function applyAuthHeaderIfRequested(
+  headers: ProviderHeaders | undefined,
+  apiKey: string | undefined,
+  authHeader: boolean | undefined,
+): ProviderHeaders | undefined {
+  return authHeader === true && apiKey !== undefined && apiKey.length > 0
+    ? mergeHeaders(headers, { Authorization: `Bearer ${apiKey}` })
+    : headers;
+}
+
+function withFallbackBaseUrl(
+  resolved: AuthResult | undefined,
+  baseUrl: string | undefined,
+): AuthResult | undefined {
+  if (resolved === undefined || resolved.auth.baseUrl !== undefined || baseUrl === undefined) {
+    return resolved;
+  }
+  return { ...resolved, auth: { ...resolved.auth, baseUrl } };
+}
+
+function hasExplicitConfigApiKey(config: CustomProviderConfig): boolean {
+  return config.apiKey !== undefined && config.apiKey.trim().length > 0;
+}
+
+async function resolveBuiltinWithOverride(
+  builtinAuth: ApiKeyAuth | undefined,
+  customAuth: ApiKeyAuth,
+  config: CustomProviderConfig,
+  baseUrl: string | undefined,
+  input: Parameters<ApiKeyAuth["resolve"]>[0],
+) {
+  if (hasExplicitConfigApiKey(config)) {
+    return withFallbackBaseUrl(await customAuth.resolve(input), baseUrl);
+  }
+  const baseResolved = builtinAuth === undefined ? undefined : await builtinAuth.resolve(input);
+  if (baseResolved === undefined) {
+    return withFallbackBaseUrl(await customAuth.resolve(input), baseUrl);
+  }
+  const extraHeaders = await resolveHeaderMap(config.headers, input.ctx);
+  const mergedHeaders = mergeHeaders(baseResolved.auth.headers, extraHeaders);
+  return {
+    ...baseResolved,
+    auth: {
+      ...baseResolved.auth,
+      baseUrl: baseUrl ?? baseResolved.auth.baseUrl,
+      headers: applyAuthHeaderIfRequested(
+        mergedHeaders,
+        baseResolved.auth.apiKey,
+        config.authHeader,
+      ),
+    },
+  };
+}
+
+export function wrapBuiltinApiKey(
+  builtin: Provider,
+  config: CustomProviderConfig,
+  baseUrl: string | undefined,
+): ApiKeyAuth | undefined {
+  const builtinAuth = builtin.auth.apiKey;
+  const explicitKey = hasExplicitConfigApiKey(config);
+  if (
+    !explicitKey &&
+    config.headers === undefined &&
+    config.baseUrl === undefined &&
+    config.authHeader !== true
+  ) {
+    return builtinAuth;
+  }
+  const customAuth = createCustomApiKeyAuth(builtin.id, config);
+  const login =
+    builtinAuth?.login === undefined
+      ? undefined
+      : (interaction: Parameters<NonNullable<ApiKeyAuth["login"]>>[0]) =>
+          builtinAuth.login!(interaction);
+
+  return {
+    name: builtinAuth?.name ?? `${builtin.name} API key`,
+    login,
+    check: async (input) => {
+      if (explicitKey) {
+        return customAuth.check?.(input);
+      }
+      const found = builtinAuth?.check === undefined ? undefined : await builtinAuth.check(input);
+      return found ?? customAuth.check?.(input);
+    },
+    resolve: (input) => resolveBuiltinWithOverride(builtinAuth, customAuth, config, baseUrl, input),
   };
 }

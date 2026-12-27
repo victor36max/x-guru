@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import lockfile from "proper-lockfile";
 
@@ -17,7 +17,37 @@ const SYNC_LOCK_OPTIONS = {
   realpath: false,
 } as const;
 
+const SYNC_LOCK_MAX_RETRIES = 15;
+const SYNC_LOCK_MIN_DELAY_MS = 20;
+const SYNC_LOCK_MAX_DELAY_MS = 250;
+const SYNC_SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
+
 const inProcessQueues = new Map<string, Promise<unknown>>();
+
+function isErrorWithCode(error: unknown, code: string): boolean {
+  return typeof error === "object" && error !== null && "code" in error && error.code === code;
+}
+
+function sleepSyncMs(delayMs: number): void {
+  if (delayMs > 0) {
+    Atomics.wait(SYNC_SLEEP_BUFFER, 0, 0, delayMs);
+  }
+}
+
+function acquireSyncLockWithRetry(filePath: string): () => void {
+  let delayMs = SYNC_LOCK_MIN_DELAY_MS;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return lockfile.lockSync(filePath, SYNC_LOCK_OPTIONS);
+    } catch (error: unknown) {
+      if (!isErrorWithCode(error, "ELOCKED") || attempt >= SYNC_LOCK_MAX_RETRIES) {
+        throw error;
+      }
+      sleepSyncMs(delayMs);
+      delayMs = Math.min(SYNC_LOCK_MAX_DELAY_MS, Math.round(delayMs * 1.5));
+    }
+  }
+}
 
 function runSerializedForPath<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
   const prev = inProcessQueues.get(filePath) ?? Promise.resolve();
@@ -38,9 +68,13 @@ function runSerializedForPath<T>(filePath: string, fn: () => Promise<T>): Promis
 
 export function ensurePrivateFileExists(filePath: string, initialContent = "{}\n"): void {
   mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-  if (!existsSync(filePath)) {
-    writeFileSync(filePath, initialContent, { encoding: "utf8", mode: 0o600 });
+  try {
+    writeFileSync(filePath, initialContent, { encoding: "utf8", mode: 0o600, flag: "wx" });
     chmodSync(filePath, 0o600);
+  } catch (error: unknown) {
+    if (!isErrorWithCode(error, "EEXIST")) {
+      throw error;
+    }
   }
 }
 
@@ -75,7 +109,7 @@ export function withPrivateFileLockSync<T>(
   initialContent = "{}\n",
 ): T {
   ensurePrivateFileExists(filePath, initialContent);
-  const release = lockfile.lockSync(filePath, SYNC_LOCK_OPTIONS);
+  const release = acquireSyncLockWithRetry(filePath);
   try {
     return fn();
   } finally {

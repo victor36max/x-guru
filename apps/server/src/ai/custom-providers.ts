@@ -1,9 +1,7 @@
 import {
   type Api,
-  type ApiKeyAuth,
   type Model,
   type Provider,
-  type ProviderHeaders,
   type ProviderStreams,
   createProvider,
   isModelType,
@@ -17,7 +15,7 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import {
   createCustomApiKeyAuth,
   resolveConfigSecretValue,
-  resolveHeaderMap,
+  wrapBuiltinApiKey,
 } from "./custom-provider-auth.js";
 import { isCompatibleApi } from "./models-config-parse.js";
 import type {
@@ -114,75 +112,6 @@ export function buildStandaloneCustomProvider(
     models,
     api: apiMap,
   });
-}
-
-function applyAuthHeaderIfRequested(
-  headers: ProviderHeaders | undefined,
-  apiKey: string | undefined,
-  authHeader: boolean | undefined,
-): ProviderHeaders | undefined {
-  return authHeader === true && apiKey !== undefined && apiKey.length > 0
-    ? mergeHeaders(headers, { Authorization: `Bearer ${apiKey}` })
-    : headers;
-}
-
-async function resolveBuiltinWithOverride(
-  builtinAuth: ApiKeyAuth | undefined,
-  customAuth: ApiKeyAuth,
-  config: CustomProviderConfig,
-  baseUrl: string | undefined,
-  input: Parameters<ApiKeyAuth["resolve"]>[0],
-) {
-  const baseResolved = builtinAuth === undefined ? undefined : await builtinAuth.resolve(input);
-  if (baseResolved === undefined) {
-    return customAuth.resolve(input);
-  }
-  const extraHeaders = await resolveHeaderMap(config.headers, input.ctx);
-  const mergedHeaders = mergeHeaders(baseResolved.auth.headers, extraHeaders);
-  return {
-    ...baseResolved,
-    auth: {
-      ...baseResolved.auth,
-      baseUrl: baseUrl ?? baseResolved.auth.baseUrl,
-      headers: applyAuthHeaderIfRequested(
-        mergedHeaders,
-        baseResolved.auth.apiKey,
-        config.authHeader,
-      ),
-    },
-  };
-}
-
-function wrapBuiltinApiKey(
-  builtin: Provider,
-  config: CustomProviderConfig,
-  baseUrl: string | undefined,
-): ApiKeyAuth | undefined {
-  const builtinAuth = builtin.auth.apiKey;
-  if (
-    config.apiKey === undefined &&
-    config.headers === undefined &&
-    config.baseUrl === undefined &&
-    config.authHeader !== true
-  ) {
-    return builtinAuth;
-  }
-  const customAuth = createCustomApiKeyAuth(builtin.id, config);
-  const login =
-    builtinAuth?.login === undefined
-      ? undefined
-      : (interaction: Parameters<NonNullable<ApiKeyAuth["login"]>>[0]) =>
-          builtinAuth.login!(interaction);
-
-  return {
-    name: builtinAuth?.name ?? `${builtin.name} API key`,
-    login,
-    check: async (input) => {
-      const found = builtinAuth?.check === undefined ? undefined : await builtinAuth.check(input);
-      return found ?? customAuth.check?.(input);
-    },
-    resolve: (input) => resolveBuiltinWithOverride(builtinAuth, customAuth, config, baseUrl, input),
-  };
 }
 
 function buildOverriddenModels(

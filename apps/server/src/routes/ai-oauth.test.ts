@@ -213,3 +213,68 @@ describe("OAuth attempt timeout", () => {
     );
   });
 });
+
+function createProgressPkceOAuth(expectedState: string) {
+  const basePkce = createPkceOAuth(expectedState);
+  return {
+    ...basePkce,
+    async login(interaction: Parameters<typeof basePkce.login>[0]) {
+      const cred = await basePkce.login(interaction);
+      interaction.notify({ type: "progress", message: "Exchanging token..." });
+      return cred;
+    },
+  };
+}
+
+function subscribeUntilTerminal(
+  rt: ReturnType<typeof harness.createServer>,
+  attemptId: string,
+): { readonly events: string[]; readonly done: Promise<void>; readonly unsubscribe: () => void } {
+  const events: string[] = [];
+  let resolveDone: (() => void) | undefined;
+  const done = new Promise<void>((resolve) => {
+    resolveDone = resolve;
+  });
+  const sub = rt.ctx.getAi().subscribeAuthAttempt(attemptId, (evt) => {
+    events.push(evt.type);
+    if (evt.type === "done" || evt.type === "error") {
+      resolveDone?.();
+    }
+  });
+  return { events, done, unsubscribe: () => sub?.unsubscribe() };
+}
+
+describe("OAuth SSE listener isolation & trimmed state release", () => {
+  it("isolates throwing/closed SSE listeners during notify & done and releases trimmed states", async () => {
+    const rt = harness.createServer({ publicCallbackOrigin: "http://127.0.0.1:4321" });
+    registerOAuthMock(rt, "mock-resilient", createProgressPkceOAuth("  padded-state-77  "));
+    const attemptId = await readAttemptId(
+      await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-resilient" })),
+    );
+    await delayMs(20);
+
+    const badSub = rt.ctx.getAi().subscribeAuthAttempt(attemptId, () => {
+      throw new Error("Simulated disconnected SSE controller");
+    });
+    const healthy = subscribeUntilTerminal(rt, attemptId);
+    const sseResp = await rt.app.request(`/api/ai/auth/stream/${attemptId}`);
+    expect(sseResp.status).toBe(200);
+    await sseResp.body?.cancel();
+
+    const cbUrl =
+      "http://127.0.0.1:4321/api/auth/oauth/callback?state=padded-state-77&code=resilient-ok";
+    expect((await rt.app.request(cbUrl)).status).toBe(200);
+    await healthy.done;
+
+    expect(healthy.events).toStrictEqual(["progress", "done"]);
+    expect(rt.ctx.getAi().getAuthAttempt(attemptId)?.status).toBe("done");
+    expect(await rt.ctx.getAi().credentialStore.read("mock-resilient")).toMatchObject({
+      type: "oauth",
+      access: "secret-access-resilient-ok",
+    });
+    expect((await rt.app.request(cbUrl)).status).toBe(400);
+
+    badSub?.unsubscribe();
+    healthy.unsubscribe();
+  });
+});

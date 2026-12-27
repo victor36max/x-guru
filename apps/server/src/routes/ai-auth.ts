@@ -1,6 +1,6 @@
 import type { AuthType } from "@earendil-works/pi-ai";
 import { Hono } from "hono";
-import type { OAuthAttemptEvent } from "../ai/index.js";
+import { type OAuthAttemptEvent, isTerminalStatus } from "../ai/index.js";
 import type { ServerContext } from "../context.js";
 import {
   asOptString,
@@ -48,8 +48,21 @@ function closeStreamQuietly(controller: ReadableStreamDefaultController<Uint8Arr
   }
 }
 
-function isEndedAttemptStatus(status: string): boolean {
-  return status === "done" || status === "error" || status === "cancelled";
+function enqueueSseNotice(
+  controller: ReadableStreamDefaultController<Uint8Array>,
+  encoder: TextEncoder,
+  event: OAuthAttemptEvent,
+  closeStream: () => void,
+): void {
+  try {
+    controller.enqueue(encoder.encode(formatSseFrame(event)));
+  } catch {
+    closeStream();
+    return;
+  }
+  if (isTerminalEvent(event)) {
+    closeStream();
+  }
 }
 
 function wireSseStreamController(
@@ -58,7 +71,7 @@ function wireSseStreamController(
   attemptId: string,
   signal: AbortSignal,
   once: boolean,
-  onUnsub: (fn: (() => void) | null) => void,
+  onCloseRef: (fn: (() => void) | null) => void,
 ): void {
   const encoder = new TextEncoder();
   let closed = false;
@@ -68,18 +81,15 @@ function wireSseStreamController(
       return;
     }
     closed = true;
+    signal.removeEventListener("abort", closeStream);
     unsubscribe?.();
     unsubscribe = null;
-    onUnsub(null);
+    onCloseRef(null);
     closeStreamQuietly(controller);
   };
   const sendEvent = (event: OAuthAttemptEvent) => {
-    if (closed) {
-      return;
-    }
-    controller.enqueue(encoder.encode(formatSseFrame(event)));
-    if (isTerminalEvent(event)) {
-      closeStream();
+    if (!closed) {
+      enqueueSseNotice(controller, encoder, event, closeStream);
     }
   };
   const sub = ai.subscribeAuthAttempt(attemptId, sendEvent);
@@ -88,14 +98,14 @@ function wireSseStreamController(
     return;
   }
   unsubscribe = sub.unsubscribe;
-  onUnsub(sub.unsubscribe);
+  onCloseRef(closeStream);
   for (const notice of sub.snapshot.notices) {
     sendEvent(notice);
     if (closed) {
       return;
     }
   }
-  if (once || isEndedAttemptStatus(sub.snapshot.status)) {
+  if (once || isTerminalStatus(sub.snapshot.status)) {
     closeStream();
     return;
   }
@@ -112,16 +122,16 @@ function createAuthStreamResponse(
   if (ai.getAuthAttempt(attemptId) === undefined) {
     return null;
   }
-  let unsubscribe: (() => void) | null = null;
+  let closeStream: (() => void) | null = null;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       wireSseStreamController(controller, ai, attemptId, signal, once, (fn) => {
-        unsubscribe = fn;
+        closeStream = fn;
       });
     },
     cancel() {
-      unsubscribe?.();
-      unsubscribe = null;
+      closeStream?.();
+      closeStream = null;
     },
   });
   return new Response(stream, {

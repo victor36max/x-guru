@@ -2,7 +2,7 @@ import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ValidationError } from "../http-utils.js";
+import { ValidationError, isPlainRecord } from "../http-utils.js";
 import { withPrivateFileLockSync, writePrivateFileAtomicSync } from "./atomic-file.js";
 import { type AiDefaultsConfig, type AiSettingsFile, THINKING_LEVEL_OPTIONS } from "./types.js";
 
@@ -13,10 +13,6 @@ export const DEFAULT_AI_DEFAULTS: AiDefaultsConfig = {
   modelId: null,
   thinkingLevel: "medium",
 };
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function isThinkingLevel(value: string): value is ModelThinkingLevel {
   return (THINKING_LEVEL_OPTIONS as readonly string[]).includes(value);

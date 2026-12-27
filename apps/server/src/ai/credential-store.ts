@@ -6,13 +6,10 @@ import type {
 } from "@earendil-works/pi-ai";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isPlainRecord } from "../http-utils.js";
 import { withPrivateFileLock, writePrivateFileAtomicSync } from "./atomic-file.js";
 
 export const DEFAULT_AUTH_FILENAME = "auth.json";
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function isValidCredential(value: unknown): value is Credential {
   if (!isPlainRecord(value)) {

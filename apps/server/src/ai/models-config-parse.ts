@@ -1,6 +1,6 @@
 import type { ModelInputModality, ProviderHeaders } from "@earendil-works/pi-ai";
 import type { ProviderCompat } from "@earendil-works/pi-ai/providers/compat-schema";
-import { ValidationError } from "../http-utils.js";
+import { ValidationError, isPlainRecord } from "../http-utils.js";
 import {
   COMPATIBLE_APIS,
   type CompatibleApi,
@@ -8,10 +8,6 @@ import {
   type CustomModelCostConfig,
   type CustomModelOverrideConfig,
 } from "./types.js";
-
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function isCompatibleApi(value: string): value is CompatibleApi {
   return (COMPATIBLE_APIS as readonly string[]).includes(value);

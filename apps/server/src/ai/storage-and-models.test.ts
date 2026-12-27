@@ -34,8 +34,8 @@ function makeTestAuthContext(): AuthContext {
   };
 }
 
-function writeSampleModelsFile(dir: string): void {
-  saveModelsJsonFile(dir, {
+function writeSampleModelsFile(dir: string): Promise<string> {
+  return saveModelsJsonFile(dir, {
     providers: {
       ollama: {
         name: "Local Ollama",
@@ -183,7 +183,7 @@ describe("Compatible APIs, secrets resolution & runtime loading", () => {
     expect(await resolveConfigSecretValue("   ", authCtx)).toBeUndefined();
 
     const dir = makeTempDir();
-    writeSampleModelsFile(dir);
+    await writeSampleModelsFile(dir);
     const loaded = loadModelsJsonFile(dir);
     expect(Object.keys(loaded.providers)).toStrictEqual(["ollama", "proxy", "openai"]);
 

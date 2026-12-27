@@ -65,6 +65,10 @@ function createSyntheticBuiltinProvider(resolveBuiltinKey = true) {
     auth: {
       apiKey: {
         name: "Anthropic API key",
+        check: () =>
+          Promise.resolve(
+            resolveBuiltinKey ? { type: "api_key", source: "ANTHROPIC_API_KEY" } : undefined,
+          ),
         resolve: () =>
           Promise.resolve(
             resolveBuiltinKey
@@ -166,5 +170,69 @@ describe("Built-in provider override authHeader handling", () => {
     expect(resolvedFallback?.auth.headers).toMatchObject({
       Authorization: "Bearer env-secret-42",
     });
+  });
+});
+
+describe("Built-in provider override config.apiKey precedence", () => {
+  it("prefers explicit config.apiKey over ambient builtinAuth and preserves baseUrl fallback", async () => {
+    const authCtx = makeAuthContext();
+    const signal = new AbortController().signal;
+    const { builtin } = createSyntheticBuiltinProvider(true);
+
+    const wrappedProxy = wrapBuiltinProviderWithConfig(builtin, {
+      baseUrl: "https://proxy.example.com/v1",
+      apiKey: "$CUSTOM_GATEWAY_KEY",
+      authHeader: true,
+    });
+    expect(await wrappedProxy.auth.apiKey?.check?.({ ctx: authCtx, signal })).toStrictEqual({
+      type: "api_key",
+      source: "CUSTOM_GATEWAY_KEY",
+    });
+    expect(await wrappedProxy.auth.apiKey?.resolve({ ctx: authCtx, signal })).toMatchObject({
+      source: "CUSTOM_GATEWAY_KEY",
+      auth: {
+        apiKey: "env-secret-42",
+        baseUrl: "https://proxy.example.com/v1",
+        headers: { Authorization: "Bearer env-secret-42" },
+      },
+    });
+
+    const wrappedKeyOnly = wrapBuiltinProviderWithConfig(builtin, {
+      apiKey: "$CUSTOM_GATEWAY_KEY",
+    });
+    expect(await wrappedKeyOnly.auth.apiKey?.resolve({ ctx: authCtx, signal })).toMatchObject({
+      source: "CUSTOM_GATEWAY_KEY",
+      auth: { apiKey: "env-secret-42", baseUrl: "https://api.anthropic.com" },
+    });
+  });
+});
+
+describe("Built-in provider override stored key & missing env fail-closed", () => {
+  it("keeps stored auth.json priority and fails closed on unset explicit $ENV key", async () => {
+    const authCtx = makeAuthContext();
+    const signal = new AbortController().signal;
+    const { builtin } = createSyntheticBuiltinProvider(true);
+
+    const wrappedProxy = wrapBuiltinProviderWithConfig(builtin, {
+      baseUrl: "https://proxy.example.com/v1",
+      apiKey: "$CUSTOM_GATEWAY_KEY",
+    });
+    expect(
+      await wrappedProxy.auth.apiKey?.resolve({
+        ctx: authCtx,
+        signal,
+        credential: { type: "api_key", key: "stored-override-key" },
+      }),
+    ).toMatchObject({
+      source: "Stored API key",
+      auth: { apiKey: "stored-override-key", baseUrl: "https://proxy.example.com/v1" },
+    });
+
+    const wrappedMissingEnv = wrapBuiltinProviderWithConfig(builtin, {
+      baseUrl: "https://proxy.example.com/v1",
+      apiKey: "$UNSET_PROXY_KEY",
+    });
+    expect(await wrappedMissingEnv.auth.apiKey?.check?.({ ctx: authCtx, signal })).toBeUndefined();
+    expect(await wrappedMissingEnv.auth.apiKey?.resolve({ ctx: authCtx, signal })).toBeUndefined();
   });
 });

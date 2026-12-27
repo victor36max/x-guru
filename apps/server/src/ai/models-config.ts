@@ -1,15 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ValidationError } from "../http-utils.js";
-import {
-  withPrivateFileLock,
-  withPrivateFileLockSync,
-  writePrivateFileAtomicSync,
-} from "./atomic-file.js";
+import { ValidationError, isPlainRecord } from "../http-utils.js";
+import { withPrivateFileLock, writePrivateFileAtomicSync } from "./atomic-file.js";
 import { parseJsonc } from "./jsonc.js";
 import {
   isCompatibleApi,
-  isPlainRecord,
   parseCustomModel,
   parseHeaders,
   parseModelOverride,
@@ -137,12 +132,13 @@ export function loadModelsJsonFile(dataDir: string): ModelsJsonFile {
   }
 }
 
-export function saveModelsJsonFile(dataDir: string, file: ModelsJsonFile): string {
+export async function saveModelsJsonFile(dataDir: string, file: ModelsJsonFile): Promise<string> {
   const filePath = resolveModelsJsonPath(dataDir);
-  withPrivateFileLockSync(
+  await withPrivateFileLock(
     filePath,
     () => {
       writePrivateFileAtomicSync(filePath, `${JSON.stringify(file, null, 2)}\n`);
+      return Promise.resolve();
     },
     '{\n  "providers": {}\n}\n',
   );

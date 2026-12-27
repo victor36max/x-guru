@@ -189,10 +189,11 @@ export function syncXApiProfile(
   handle: string,
   maxResults = 10,
   dryRun = false,
+  forceRefresh = false,
 ): Promise<XApiSyncProfileResponseDto> {
   return requestJson("/api/xapi/sync/profile", isSyncRes, {
     method: "POST",
-    body: JSON.stringify({ handle, maxResults, dryRun, triggeredBy: "manual_ui" }),
+    body: JSON.stringify({ handle, maxResults, dryRun, forceRefresh, triggeredBy: "manual_ui" }),
   });
 }
 

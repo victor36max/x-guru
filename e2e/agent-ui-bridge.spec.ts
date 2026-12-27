@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { E2E_STAGED_DRAFT, startIsolatedAgentUiStack } from "./agent-mock-harness";
+import { enableFullCockpitMode } from "./e2e-helpers";
 
 function trackPageErrors(page: Page) {
   const consoleErrors: string[] = [];
@@ -94,6 +95,7 @@ test.describe("Embedded Pi Agent live SSE ui.command bridge", () => {
     const stack = await startIsolatedAgentUiStack(baseURL);
     const { consoleErrors, pageErrors } = trackPageErrors(page);
     try {
+      await enableFullCockpitMode(page);
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${stack.webUrl}/`);
       await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();

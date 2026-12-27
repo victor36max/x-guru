@@ -1,20 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
+import type { StageTier } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { useCallback, useMemo, useState } from "react";
 import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
 import {
+  type RadarStageTabId,
+  countHiddenTabs,
   fetchCriticTriage,
   fetchProfile,
   fetchPublishedPosts,
   fetchRadarCrm,
   fetchRadarReplies,
   formatHandle,
-  formatStageLabel,
+  formatStageTierBadge,
+  getVisibleTabs,
   isSentHumanReply,
   queryKeys,
+  resolveActiveVisibleTab,
+  resolveStageTier,
   useAgentRouteTab,
   useLiveEvents,
+  useShowAllTools,
 } from "../lib";
 import {
   MovingTrainTab,
@@ -23,9 +30,8 @@ import {
   WhyInboxTab,
   countWeeklyZeroPitchDms,
 } from "./radar/index";
+import { RadarTabsHeader } from "./radar/radar-tabs-header";
 
-const TAB_CLASS =
-  "cursor-pointer rounded-[4px] border border-transparent px-3.5 py-2 text-[13px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#24345e] hover:bg-[#111b3e] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] data-selected:border-[#1e5bff] data-selected:bg-[#1e5bff] data-selected:text-white";
 const EMPTY_LIST: readonly never[] = [];
 
 function RadarErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
@@ -134,6 +140,7 @@ function useRadarViewModel(
   );
   return {
     profile,
+    stageTier: resolveStageTier(q.profileQuery.data),
     topics,
     xApiEnabled,
     repliesToday,
@@ -151,87 +158,94 @@ function useRadarViewModel(
   };
 }
 
-function RadarTabsHeader() {
-  return (
-    <TabsList
-      aria-label="Radar & Rooms sections"
-      className="flex flex-wrap gap-1.5 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5"
-    >
-      <TabsTab className={TAB_CLASS} value="trains">
-        Moving-Train Quotes (&lt;2h)
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="rooms">
-        Stranger Rooms &amp; Let&rsquo;s Connect
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="why">
-        &ldquo;Why?&rdquo; Inbox, Triage &amp; CRM
-      </TabsTab>
-    </TabsList>
-  );
-}
-
 interface RadarTabsBodyProps {
   readonly vm: ReturnType<typeof useRadarViewModel>;
   readonly snapshot: ReturnType<typeof useLiveEvents>["snapshot"];
   readonly nowMs: number;
+  readonly stageTier: StageTier;
 }
 
-const RADAR_TABS = ["trains", "rooms", "why"] as const;
+const RADAR_TABS: readonly RadarStageTabId[] = ["trains", "rooms", "why"];
+
+function isRadarTab(value: string): value is RadarStageTabId {
+  return (RADAR_TABS as readonly string[]).includes(value);
+}
 
 function useRadarActiveTab() {
-  const [activeTab, setActiveTab] = useState<string>("trains");
+  const [activeTab, setActiveTab] = useState<RadarStageTabId>("trains");
   const handleTabChange = useCallback((next: string | null) => {
-    if (next !== null && (RADAR_TABS as readonly string[]).includes(next)) {
-      setActiveTab(next);
-    }
+    if (next !== null && isRadarTab(next)) setActiveTab(next);
   }, []);
   useAgentRouteTab("/radar", handleTabChange);
   return { activeTab, handleTabChange };
 }
 
-function RadarTabsBody({ vm, snapshot, nowMs }: RadarTabsBodyProps) {
-  const { activeTab, handleTabChange } = useRadarActiveTab();
+function RadarTabPanels(p: {
+  readonly vm: ReturnType<typeof useRadarViewModel>;
+  readonly snapshot: ReturnType<typeof useLiveEvents>["snapshot"];
+  readonly nowMs: number;
+}) {
   return (
-    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
-      <RadarTabsHeader />
+    <>
       <TabsPanel keepMounted value="trains">
         <MovingTrainTab
-          capStatus={vm.capStatus}
-          dailyReplyCount={vm.dailyReplyCount}
-          defaultTopic={vm.defaultTopic}
-          nowMs={nowMs}
-          pace={vm.pace}
-          publishedPosts={vm.publishedPosts}
-          replies={vm.repliesToday}
-          xApiEnabled={vm.xApiEnabled}
+          capStatus={p.vm.capStatus}
+          dailyReplyCount={p.vm.dailyReplyCount}
+          defaultTopic={p.vm.defaultTopic}
+          nowMs={p.nowMs}
+          pace={p.vm.pace}
+          publishedPosts={p.vm.publishedPosts}
+          replies={p.vm.repliesToday}
+          xApiEnabled={p.vm.xApiEnabled}
         />
       </TabsPanel>
       <TabsPanel keepMounted value="rooms">
         <StrangerRoomsTab
-          capStatus={vm.capStatus}
-          dailyReplyCount={vm.dailyReplyCount}
-          pace={vm.pace}
-          profile={vm.profile}
-          replies={vm.repliesToday}
-          topics={vm.topics}
+          capStatus={p.vm.capStatus}
+          dailyReplyCount={p.vm.dailyReplyCount}
+          pace={p.vm.pace}
+          profile={p.vm.profile}
+          replies={p.vm.repliesToday}
+          topics={p.vm.topics}
         />
       </TabsPanel>
       <TabsPanel keepMounted value="why">
         <WhyInboxTab
-          activeAuditions={snapshot?.activeAuditions ?? EMPTY_LIST}
-          allContacts={vm.allContacts}
-          capStatus={vm.capStatus}
-          dailyReplyCount={vm.dailyReplyCount}
-          dailyTargets={vm.dailyTargets}
-          nowMs={nowMs}
-          pace={vm.pace}
-          publishedPosts={vm.publishedPosts}
-          regulars={vm.regulars}
-          repliesToday={vm.repliesToday}
-          triageItems={vm.triageItems}
-          xApiEnabled={vm.xApiEnabled}
+          activeAuditions={p.snapshot?.activeAuditions ?? EMPTY_LIST}
+          allContacts={p.vm.allContacts}
+          capStatus={p.vm.capStatus}
+          dailyReplyCount={p.vm.dailyReplyCount}
+          dailyTargets={p.vm.dailyTargets}
+          nowMs={p.nowMs}
+          pace={p.vm.pace}
+          publishedPosts={p.vm.publishedPosts}
+          regulars={p.vm.regulars}
+          repliesToday={p.vm.repliesToday}
+          triageItems={p.vm.triageItems}
+          xApiEnabled={p.vm.xApiEnabled}
         />
       </TabsPanel>
+    </>
+  );
+}
+
+function RadarTabsBody({ vm, snapshot, nowMs, stageTier }: RadarTabsBodyProps) {
+  const { activeTab, handleTabChange } = useRadarActiveTab();
+  const [showAllTools, setShowAllTools] = useShowAllTools();
+  const visibleTabs = getVisibleTabs("radar", stageTier, showAllTools);
+  const effectiveTab = resolveActiveVisibleTab("radar", activeTab, stageTier, showAllTools);
+  const handleRevealAll = useCallback(() => {
+    setShowAllTools(true);
+  }, [setShowAllTools]);
+  return (
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={effectiveTab}>
+      <RadarTabsHeader
+        hiddenCount={countHiddenTabs("radar", stageTier)}
+        onRevealAll={handleRevealAll}
+        showAllTools={showAllTools}
+        visibleTabs={visibleTabs}
+      />
+      <RadarTabPanels nowMs={nowMs} snapshot={snapshot} vm={vm} />
     </Tabs>
   );
 }
@@ -250,7 +264,7 @@ export function RadarWorkspace() {
   const subtitle =
     vm.profile === undefined
       ? "Loading Moving-Train Quote Coach, Stranger Rooms, and Audience CRM…"
-      : `${formatHandle(vm.profile.handle)} · ${formatStageLabel(vm.profile.currentStage)} · Ride <2h trains, open stranger rooms, and build names under 80/day`;
+      : `${formatHandle(vm.profile.handle)} · ${formatStageTierBadge(vm.stageTier)} · Stranger rooms, replies, and human relationships under 80/day`;
 
   return (
     <div className="space-y-5">
@@ -272,7 +286,7 @@ export function RadarWorkspace() {
           <div className={`h-64 w-full ${SKELETON_ENAMEL}`} />
         </div>
       ) : (
-        <RadarTabsBody nowMs={nowMs} snapshot={snapshot} vm={vm} />
+        <RadarTabsBody nowMs={nowMs} snapshot={snapshot} stageTier={vm.stageTier} vm={vm} />
       )}
     </div>
   );

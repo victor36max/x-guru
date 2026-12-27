@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import { E2E_STAGED_DRAFT, startIsolatedAgentUiStack } from "./agent-mock-harness";
+import { enableFullCockpitMode } from "./e2e-helpers";
 
 function trackPageErrors(page: Page) {
   const consoleErrors: string[] = [];
@@ -92,6 +93,7 @@ test("opens Ask Agent via Cmd+J, streams mocked response + tool cards + Studio s
   const stack = await startIsolatedAgentUiStack(baseURL);
   const errors = trackPageErrors(page);
   try {
+    await enableFullCockpitMode(page);
     await runDrawerStreamingAndStudioStage(page, stack.webUrl);
     await verifyWorkspaceAskAgentTriggers(page, stack.webUrl);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -107,6 +109,7 @@ test("opens Ask Agent via Cmd+J, streams mocked response + tool cards + Studio s
 test("shows instructive empty state when zero AI providers are configured and navigates to /settings", async ({
   page,
 }) => {
+  await enableFullCockpitMode(page);
   const errors = trackPageErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");

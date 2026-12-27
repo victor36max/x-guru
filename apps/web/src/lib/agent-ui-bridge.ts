@@ -1,4 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
+import type { StageTier } from "@x-guru/core";
 import { useEffect, useSyncExternalStore } from "react";
 import {
   type AgentUiBridgeSnapshot,
@@ -13,7 +15,10 @@ import {
   subscribeAgentUiBridge,
 } from "./agent-ui-bridge-store";
 import type { AgentUiFocusKind, AgentUiRoute, NotifyCommandPayload } from "./agent-ui-bridge-types";
+import { fetchProfile, queryKeys } from "./api-client";
 import { copyToClipboard } from "./clipboard";
+import { resolveStageTier } from "./stage-visibility";
+import { ensureToolVisibleForNavigation } from "./stage-visibility-store";
 
 export * from "./agent-ui-bridge-store";
 export * from "./agent-ui-bridge-types";
@@ -88,6 +93,8 @@ function findAgentItemElement(kind: AgentUiFocusKind, id: string): HTMLElement |
 
 function useBridgeNavigationEffect(
   pendingNavigation: PendingRouteNav | null,
+  pendingRouteTab: AgentUiBridgeSnapshot["pendingRouteTab"],
+  stageTier: StageTier,
   currentPath: string,
   navigate: ReturnType<typeof useNavigate>,
 ): void {
@@ -96,13 +103,16 @@ function useBridgeNavigationEffect(
       return;
     }
     const { seq, route } = pendingNavigation;
+    const matchingTab =
+      pendingRouteTab !== null && pendingRouteTab.route === route ? pendingRouteTab.tab : undefined;
+    ensureToolVisibleForNavigation(route, matchingTab, stageTier);
     consumeAgentBridgeSlot("pendingNavigation", seq);
     if (currentPath !== route) {
       preserveDrawerInputFocus(() => {
         void navigate({ to: route });
       });
     }
-  }, [currentPath, navigate, pendingNavigation]);
+  }, [currentPath, navigate, pendingNavigation, pendingRouteTab, stageTier]);
 }
 
 function useBridgeNotificationEffect(
@@ -146,20 +156,39 @@ export function useAgentUiBridge(): void {
   const navigate = useNavigate();
   const currentPath = useRouterState({ select: (state) => state.location.pathname });
   const snap = useAgentUiBridgeStore();
-  useBridgeNavigationEffect(snap.pendingNavigation, currentPath, navigate);
+  const profileQuery = useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: fetchProfile,
+    staleTime: 30_000,
+  });
+  const stageTier = resolveStageTier(profileQuery.data);
+  useBridgeNavigationEffect(
+    snap.pendingNavigation,
+    snap.pendingRouteTab,
+    stageTier,
+    currentPath,
+    navigate,
+  );
   useBridgeNotificationEffect(snap.pendingNotifications, navigate);
   useBridgeFocusEffect(snap.pendingFocus);
 }
 
 export function useAgentRouteTab(route: AgentUiRoute, onTab: (tab: string) => void): void {
   const pendingRouteTab = useAgentUiBridgeStore().pendingRouteTab;
+  const profileQuery = useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: fetchProfile,
+    staleTime: 30_000,
+  });
+  const stageTier = resolveStageTier(profileQuery.data);
   useEffect(() => {
     if (pendingRouteTab === null || pendingRouteTab.route !== route) {
       return;
     }
+    ensureToolVisibleForNavigation(route, pendingRouteTab.tab, stageTier);
     consumeAgentBridgeSlot("pendingRouteTab", pendingRouteTab.seq);
     onTab(pendingRouteTab.tab);
-  }, [onTab, pendingRouteTab, route]);
+  }, [onTab, pendingRouteTab, route, stageTier]);
 }
 
 export function useAgentIntroStage(
@@ -181,6 +210,7 @@ export function useAgentChartStage(onStage: (chartAssetId: string, title?: strin
     if (pendingChartStage === null) {
       return;
     }
+    ensureToolVisibleForNavigation("/studio", "visual_canvas", "stage_0_foundation");
     consumeAgentBridgeSlot("pendingChartStage", pendingChartStage.seq);
     onStage(pendingChartStage.chartAssetId, pendingChartStage.title);
   }, [onStage, pendingChartStage]);
@@ -203,6 +233,7 @@ export function useAgentCalibrationStep(onStep: (step: 1 | 2 | 3 | 4) => void): 
     if (pendingContext?.mode !== "calibration_step") {
       return;
     }
+    ensureToolVisibleForNavigation("/calibration", undefined, "stage_0_foundation");
     const raw = Number(pendingContext.value);
     consumeAgentBridgeSlot("pendingContext", pendingContext.seq);
     if (raw === 1 || raw === 2 || raw === 3 || raw === 4) {

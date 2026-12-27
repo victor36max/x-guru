@@ -43,6 +43,11 @@ describe("Profile routes (/api/profile)", () => {
       hasSyncedProfile: false,
       lastXSyncAt: null,
       stageTier: "stage_0_foundation",
+      syncStats: {
+        recentPostsCount: 0,
+        rollingMedianViews: 0,
+        sfAudit: { total: 0, strangerCount: 0, friendCount: 0, strangerRatio: 0 },
+      },
     });
     const patch = await app.request(
       jsonReq("/api/profile", "PATCH", {

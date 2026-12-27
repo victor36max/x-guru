@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { enableFullCockpitMode } from "./e2e-helpers";
 import { startIsolatedXApiStack } from "./xapi-mock-harness";
 
 function trackPageErrors(page: Page) {
@@ -170,6 +171,7 @@ test.describe("Workspace 3 (Radar & Rooms) E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await runOfflineRadarFlow(page, stack.webUrl, stack.seenPaths);
       expect(errors.consoleErrors).toStrictEqual([]);
@@ -188,6 +190,7 @@ test.describe("Workspace 3 (Radar & Rooms) E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await runMockedXApiRadarFlow(page, stack.webUrl, stack.seenPaths);
       expect(errors.consoleErrors).toStrictEqual([]);

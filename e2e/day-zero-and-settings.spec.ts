@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { enableFullCockpitMode } from "./e2e-helpers";
 import { startIsolatedXApiStack } from "./xapi-mock-harness";
 
 function trackPageErrors(page: Page) {
@@ -122,6 +123,7 @@ test.describe("Day-Zero Calibration and Settings E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await verifySettingsPersistence(page, stack.webUrl);
       await request.put(`${stack.serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
@@ -144,6 +146,7 @@ test.describe("Day-Zero Calibration and Settings E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await runMockedXApiCalibrationFlow(page, stack.webUrl, stack.serverUrl, stack.seenPaths);
       expect(errors.consoleErrors).toStrictEqual([]);

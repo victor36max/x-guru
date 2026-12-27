@@ -1,31 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
-import { DAY_46_PATIENCE_ANCHOR } from "@x-guru/core";
+import { DAY_46_PATIENCE_ANCHOR, type StageTier } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback, useState } from "react";
-import {
-  BTN_SECONDARY,
-  ENAMEL_CARD,
-  SKELETON_ENAMEL,
-  TAB_ITEM_ENAMEL,
-  TAB_LIST_ENAMEL,
-} from "../components/ui";
+import { BTN_SECONDARY, ENAMEL_CARD, SKELETON_ENAMEL, TAB_ITEM_ENAMEL } from "../components/ui";
 import {
   type AccountProfileDto,
   type InterviewsResponseDto,
   type IntroVersionDto,
-  type VaultLabPostDto,
   type StoryDto,
   type TopicPillarDto,
+  type VaultLabPostDto,
+  type VaultStageTabId,
+  countHiddenTabs,
   fetchInterviews,
   fetchIntros,
   fetchProfile,
   fetchPublishedPostRecords,
   fetchStories,
   formatHandle,
-  formatStageLabel,
+  formatStageTierBadge,
+  getVisibleTabs,
   queryKeys,
+  resolveActiveVisibleTab,
+  resolveStageTier,
   useAgentRouteTab,
+  useShowAllTools,
 } from "../lib";
 import {
   VaultInterviewSection,
@@ -76,12 +76,16 @@ function VaultHeader({
   );
 }
 
-const VAULT_TABS = ["interview", "stories", "identity", "matrix"] as const;
+const VAULT_TABS: readonly VaultStageTabId[] = ["interview", "stories", "identity", "matrix"];
+
+function isVaultTab(value: string): value is VaultStageTabId {
+  return (VAULT_TABS as readonly string[]).includes(value);
+}
 
 function useVaultActiveTab() {
-  const [activeTab, setActiveTab] = useState<string>("interview");
+  const [activeTab, setActiveTab] = useState<VaultStageTabId>("interview");
   const handleTabChange = useCallback((next: string | null) => {
-    if (next !== null && (VAULT_TABS as readonly string[]).includes(next)) {
+    if (next !== null && isVaultTab(next)) {
       setActiveTab(next);
     }
   }, []);
@@ -89,8 +93,51 @@ function useVaultActiveTab() {
   return { activeTab, handleTabChange };
 }
 
+function formatVaultTabLabel(tabId: VaultStageTabId, storyCount: number): string {
+  if (tabId === "interview") return "Life Interview";
+  if (tabId === "stories") return `Story Bank (${String(storyCount)})`;
+  if (tabId === "identity") return "3-Topic Lock & Profile";
+  return "3×10 Matrix";
+}
+
+function VaultTabListBar({
+  visibleTabs,
+  storyCount,
+  hiddenCount,
+  showAllTools,
+  onRevealAll,
+}: {
+  readonly visibleTabs: readonly VaultStageTabId[];
+  readonly storyCount: number;
+  readonly hiddenCount: number;
+  readonly showAllTools: boolean;
+  readonly onRevealAll: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5">
+      <TabsList aria-label="Vault workspaces" className="flex flex-wrap gap-1.5">
+        {visibleTabs.map((tabId) => (
+          <TabsTab key={tabId} className={TAB_ITEM_ENAMEL} value={tabId}>
+            {formatVaultTabLabel(tabId, storyCount)}
+          </TabsTab>
+        ))}
+      </TabsList>
+      {!showAllTools && hiddenCount > 0 ? (
+        <Button
+          className="cursor-pointer rounded-[4px] border border-[#24345e] bg-[#111b3e] px-2.5 py-1.5 text-[11px] font-semibold text-[#94a3b8] transition-colors hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
+          data-testid="vault-reveal-all-tabs"
+          onClick={onRevealAll}
+        >
+          +{String(hiddenCount)} stage-gated tab · Show all
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function VaultTabs(p: {
   readonly profile: AccountProfileDto;
+  readonly stageTier: StageTier;
   readonly topics: readonly TopicPillarDto[];
   readonly interviews: InterviewsResponseDto;
   readonly stories: readonly StoryDto[];
@@ -98,22 +145,22 @@ function VaultTabs(p: {
   readonly posts: readonly VaultLabPostDto[];
 }) {
   const { activeTab, handleTabChange } = useVaultActiveTab();
+  const [showAllTools, setShowAllTools] = useShowAllTools();
+  const visibleTabs = getVisibleTabs("vault", p.stageTier, showAllTools);
+  const effectiveTab = resolveActiveVisibleTab("vault", activeTab, p.stageTier, showAllTools);
+  const handleRevealAll = useCallback(() => {
+    setShowAllTools(true);
+  }, [setShowAllTools]);
+
   return (
-    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
-      <TabsList aria-label="Vault workspaces" className={TAB_LIST_ENAMEL}>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="interview">
-          Life Interview
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="stories">
-          Story Bank ({String(p.stories.length)})
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="identity">
-          3-Topic Lock &amp; Profile
-        </TabsTab>
-        <TabsTab className={TAB_ITEM_ENAMEL} value="matrix">
-          3×10 Matrix
-        </TabsTab>
-      </TabsList>
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={effectiveTab}>
+      <VaultTabListBar
+        hiddenCount={countHiddenTabs("vault", p.stageTier)}
+        onRevealAll={handleRevealAll}
+        showAllTools={showAllTools}
+        storyCount={p.stories.length}
+        visibleTabs={visibleTabs}
+      />
       <TabsPanel value="interview">
         <VaultInterviewSection data={p.interviews} />
       </TabsPanel>
@@ -177,6 +224,7 @@ export function VaultWorkspace() {
     q.profileQuery.isLoading || q.interviewsQuery.isLoading || q.storiesQuery.isLoading;
   const hasError = q.profileQuery.isError || q.interviewsQuery.isError || q.storiesQuery.isError;
   const profile = q.profileQuery.data?.profile;
+  const stageTier = resolveStageTier(q.profileQuery.data);
   const topics = q.profileQuery.data?.topics ?? EMPTY_TOPICS;
   const stories = q.storiesQuery.data?.stories ?? EMPTY_STORIES;
   const posts = q.postsQuery.data?.posts ?? EMPTY_POSTS;
@@ -186,7 +234,7 @@ export function VaultWorkspace() {
       <VaultHeader
         handle={profile === undefined ? "@loading" : formatHandle(profile.handle)}
         pillarCount={topics.length}
-        stageLabel={profile === undefined ? "Pre-1K" : formatStageLabel(profile.currentStage)}
+        stageLabel={formatStageTierBadge(stageTier)}
         storyCount={stories.length}
       />
       {hasError ? (
@@ -211,6 +259,7 @@ export function VaultWorkspace() {
           pinnedIntro={q.introsQuery.data?.pinned ?? null}
           posts={posts}
           profile={profile}
+          stageTier={stageTier}
           stories={stories}
           topics={topics}
         />

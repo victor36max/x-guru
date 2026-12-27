@@ -1,14 +1,20 @@
-import type { AvailabilityWindow } from "@x-guru/core";
+import type { AvailabilityWindow, StageTier } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback } from "react";
 import { BTN_PRIMARY, BTN_SECONDARY, SKELETON_ENAMEL, SparkleAgentIcon } from "../components/ui";
 import {
+  type StudioStageTabId,
   buildStudioHeaderPrompt,
+  countHiddenTabs,
   formatHandle,
-  formatStageLabel,
+  formatStageTierBadge,
+  getVisibleTabs,
+  resolveActiveVisibleTab,
+  resolveStageTier,
   useAskAgent,
   useLiveEvents,
+  useShowAllTools,
 } from "../lib";
 import {
   StudioBreakoutBanner,
@@ -23,6 +29,18 @@ const TAB_CLASS =
 const EMPTY_WINDOWS: readonly AvailabilityWindow[] = [];
 
 type StudioCtrl = ReturnType<typeof useStudioController>;
+
+const STUDIO_TAB_LABELS: Readonly<Record<StudioStageTabId, string>> = {
+  composer: "Composer & Linters",
+  hooks: "5-Hook Lab & 40 Starters",
+  intro: "4-Line Intro (10:00)",
+  list_cleaner: "List Editor & Bilingual Cleaner",
+  visual_canvas: "Visual Canvas (2000px)",
+  story_series: "Story -> Series (9-Step)",
+  v2_studio: "V2 Breakout",
+  multiplier: "1-to-5 Multiplier",
+  queue: "Spacing Queue",
+};
 
 function StudioErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
   return (
@@ -39,52 +57,60 @@ function StudioErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
 }
 
 function StudioTabBar({
+  visibleTabs,
+  hiddenCount,
+  showAllTools,
   queuedCount,
   breakoutCount,
+  onRevealAll,
 }: {
+  readonly visibleTabs: readonly StudioStageTabId[];
+  readonly hiddenCount: number;
+  readonly showAllTools: boolean;
   readonly queuedCount: number;
   readonly breakoutCount: number;
+  readonly onRevealAll: () => void;
 }) {
   return (
-    <TabsList
-      aria-label="Studio tools"
-      className="flex flex-wrap gap-1.5 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5"
-    >
-      <TabsTab className={TAB_CLASS} value="composer">
-        Composer &amp; Linters
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="hooks">
-        5-Hook Lab &amp; 40 Starters
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="intro">
-        4-Line Intro (10:00)
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="list_cleaner">
-        List Editor &amp; Bilingual Cleaner
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="visual_canvas">
-        Visual Canvas (2000px)
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="story_series">
-        Story -&gt; Series (9-Step)
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="v2_studio">
-        V2 Breakout
-        {breakoutCount > 0 ? <span className="tnum"> ({String(breakoutCount)})</span> : null}
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="multiplier">
-        1-to-5 Multiplier
-      </TabsTab>
-      <TabsTab className={TAB_CLASS} value="queue">
-        Spacing Queue <span className="tnum">({String(queuedCount)})</span>
-      </TabsTab>
-    </TabsList>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#24345e] bg-[#080e24] p-1.5">
+      <TabsList aria-label="Studio tools" className="flex flex-wrap gap-1.5">
+        {visibleTabs.map((tabId) => (
+          <TabsTab key={tabId} className={TAB_CLASS} value={tabId}>
+            {STUDIO_TAB_LABELS[tabId]}
+            {tabId === "v2_studio" && breakoutCount > 0 ? (
+              <span className="tnum"> ({String(breakoutCount)})</span>
+            ) : null}
+            {tabId === "queue" ? <span className="tnum"> ({String(queuedCount)})</span> : null}
+          </TabsTab>
+        ))}
+      </TabsList>
+      {!showAllTools && hiddenCount > 0 ? (
+        <Button
+          className="cursor-pointer rounded-[4px] border border-[#24345e] bg-[#111b3e] px-2.5 py-1.5 text-[11px] font-semibold text-[#94a3b8] transition-colors hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
+          data-testid="studio-reveal-all-tabs"
+          onClick={onRevealAll}
+        >
+          +{String(hiddenCount)} stage-gated tabs · Show all
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
-function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly nowMs: number }) {
+interface StudioTabsBodyProps {
+  readonly ctrl: StudioCtrl;
+  readonly nowMs: number;
+  readonly stageTier: StageTier;
+}
+
+function StudioTabsBody({ ctrl, nowMs, stageTier }: StudioTabsBodyProps) {
+  const [showAllTools, setShowAllTools] = useShowAllTools();
   const profile = ctrl.queries.profileQuery.data?.profile;
-  const windows = profile?.availabilityWindowsJson ?? EMPTY_WINDOWS;
+  const visibleTabs = getVisibleTabs("studio", stageTier, showAllTools);
+  const effectiveTab = resolveActiveVisibleTab("studio", ctrl.activeTab, stageTier, showAllTools);
+  const handleRevealAll = useCallback(() => {
+    setShowAllTools(true);
+  }, [setShowAllTools]);
   return (
     <>
       <StudioBreakoutBanner breakouts={ctrl.breakouts} onOpenV2={ctrl.onOpenV2Studio} />
@@ -97,15 +123,19 @@ function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly n
         scratchPosts={ctrl.lists.scratchPosts}
         trashPending={ctrl.trashPending}
       />
-      <Tabs className="space-y-4" onValueChange={ctrl.onTabChange} value={ctrl.activeTab}>
+      <Tabs className="space-y-4" onValueChange={ctrl.onTabChange} value={effectiveTab}>
         <StudioTabBar
           breakoutCount={ctrl.breakouts.length}
+          hiddenCount={countHiddenTabs("studio", stageTier)}
+          onRevealAll={handleRevealAll}
           queuedCount={ctrl.lists.queuedPosts.length}
+          showAllTools={showAllTools}
+          visibleTabs={visibleTabs}
         />
         <StudioAllTabPanels ctrl={ctrl} nowMs={nowMs} />
       </Tabs>
       <StudioPublishGateDialog
-        availabilityWindows={windows}
+        availabilityWindows={profile?.availabilityWindowsJson ?? EMPTY_WINDOWS}
         draft={ctrl.draft}
         existingScheduledMs={ctrl.lists.existingScheduledMs}
         nowMs={nowMs}
@@ -126,10 +156,11 @@ export function StudioWorkspace() {
   const { askAgent } = useAskAgent();
   const ctrl = useStudioController(nowMs);
   const profile = ctrl.queries.profileQuery.data?.profile;
+  const stageTier = resolveStageTier(ctrl.queries.profileQuery.data);
   const subtitle =
     profile === undefined
       ? "Loading Studio writing desk…"
-      : `${formatHandle(profile.handle)} · ${formatStageLabel(profile.currentStage)} · Porcelain writing desk · Visual Canvas & V2 Studio`;
+      : `${formatHandle(profile.handle)} · ${formatStageTierBadge(stageTier)} · Porcelain writing desk`;
 
   const handleAskStudioAgent = useCallback(() => {
     askAgent(buildStudioHeaderPrompt(ctrl.activeTab, ctrl.draft.postId, ctrl.draft.body));
@@ -165,7 +196,7 @@ export function StudioWorkspace() {
           <div className={`h-48 w-full ${SKELETON_ENAMEL}`} />
         </div>
       ) : (
-        <StudioTabsBody ctrl={ctrl} nowMs={nowMs} />
+        <StudioTabsBody ctrl={ctrl} nowMs={nowMs} stageTier={stageTier} />
       )}
     </div>
   );

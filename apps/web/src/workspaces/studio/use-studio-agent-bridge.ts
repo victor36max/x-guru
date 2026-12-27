@@ -8,6 +8,7 @@ import {
   type StageStudioCommandPayload,
   consumeAgentBridgeSlot,
   consumeAgentStudioStages,
+  ensureToolVisibleForNavigation,
   fetchPostDetails,
   pollForDomElementAndBeacon,
   useAgentRouteTab,
@@ -149,12 +150,14 @@ function applyStudioStageItem(
   if (payload.target === "composer") {
     applyComposerStage(payload, deps);
   } else if (payload.target === "hooks") {
+    ensureToolVisibleForNavigation("/studio", "hooks", "stage_0_foundation");
     applyHooksStage(payload, deps);
   } else if (payload.target === "starter") {
     applyStarterStage(payload, deps);
   } else if (payload.target === "intro") {
     deps.setActiveTab("intro");
   } else {
+    ensureToolVisibleForNavigation("/studio", "visual_canvas", "stage_0_foundation");
     deps.setActiveTab("visual_canvas");
   }
 }

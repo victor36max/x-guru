@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { enableFullCockpitMode } from "./e2e-helpers";
 import { startIsolatedXApiStack } from "./xapi-mock-harness";
 
 function trackPageErrors(page: Page) {
@@ -137,6 +138,7 @@ test.describe("Workspace 2a (Studio) E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await request.put(`${stack.serverUrl}/api/xapi/toggle`, { data: { enabled: false } });
       await runOfflineWriteHookGateShipFlow(page, stack.webUrl);
@@ -159,6 +161,7 @@ test.describe("Workspace 2a (Studio) E2E", () => {
     }
     const stack = await startIsolatedXApiStack(baseURL);
     try {
+      await enableFullCockpitMode(page);
       const errors = trackPageErrors(page);
       await runLiveXApiPublishFlow(page, stack.webUrl);
       expect(stack.seenPaths.filter((p) => p.endsWith("/2/tweets"))).toHaveLength(2);

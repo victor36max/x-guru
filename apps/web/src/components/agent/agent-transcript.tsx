@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Ch16QuickActionDto, TranscriptMessage } from "../../lib";
 import { ArrowRightIcon, ChevronDownIcon } from "../icons";
 import { BTN_PRIMARY, SKELETON_ENAMEL } from "../ui-styles";
+import { AgentMarkdown } from "./agent-markdown";
 import { AgentToolCard } from "./agent-tool-card";
 
 function ThinkingDisclosure({
@@ -88,9 +89,7 @@ function AssistantMessageBubble({
         </div>
       ) : null}
       {message.text.length > 0 ? (
-        <div className="max-w-[70ch] whitespace-pre-wrap text-[13.5px] leading-[1.6] text-[#f8fafc]">
-          {message.text}
-        </div>
+        <AgentMarkdown content={message.text} />
       ) : showPendingHint ? (
         <p className="text-[12px] text-[#94a3b8]">Thinking and reading your workspace…</p>
       ) : null}

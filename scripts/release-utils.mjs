@@ -69,12 +69,8 @@ export function sha256File(filePath) {
 }
 
 /**
- * Pure lexicographic sort returning a new array without mutating `items`.
- *
  * @template T
- * @param {readonly T[]} items
- * @param {(item: T) => string} getKey
- * @returns {T[]}
+ * @param {readonly T[]} items @param {(item: T) => string} getKey @returns {T[]}
  */
 export function sortByKey(items, getKey) {
   /** @type {T[]} */
@@ -94,10 +90,7 @@ export function sortByKey(items, getKey) {
   return sorted;
 }
 
-/**
- * @param {readonly { readonly filename: string; readonly sha256: string }[]} entries
- * @returns {string}
- */
+/** @param {readonly { readonly filename: string; readonly sha256: string }[]} entries @returns {string} */
 export function formatSha256Sums(entries) {
   const sorted = sortByKey(entries, (entry) => entry.filename);
   return `${sorted.map((entry) => `${entry.sha256}  ${entry.filename}`).join("\n")}\n`;
@@ -160,13 +153,7 @@ export function resolveMacSigningPlan(env) {
   };
 }
 
-/**
- * Applies overrides onto a shallow copy of `baseEnv`, deleting keys mapped to `null`.
- *
- * @param {Readonly<Record<string, string | undefined>>} baseEnv
- * @param {Readonly<Record<string, string | null>>} overrides
- * @returns {Record<string, string>}
- */
+/** @param {Readonly<Record<string, string | undefined>>} baseEnv @param {Readonly<Record<string, string | null>>} overrides @returns {Record<string, string>} */
 export function applyEnvOverrides(baseEnv, overrides) {
   /** @type {Record<string, string>} */
   const result = {};
@@ -185,39 +172,61 @@ export function applyEnvOverrides(baseEnv, overrides) {
   return result;
 }
 
-/**
- * @param {import("node:child_process").ChildProcessWithoutNullStreams} child
- * @returns {() => Promise<void>}
- */
+/** @param {import("node:child_process").ChildProcessWithoutNullStreams} child @returns {() => Promise<void>} */
 function createChildStopper(child) {
   return () =>
     new Promise((resolveStop) => {
-      if (child.exitCode !== null) {
+      if (child.exitCode !== null || child.signalCode !== null) {
         resolveStop();
         return;
       }
-      child.once("exit", () => {
-        resolveStop();
-      });
-      child.kill("SIGTERM");
-      setTimeout(() => {
-        if (child.exitCode === null) {
+      const killTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
           child.kill("SIGKILL");
         }
       }, 3000);
+      killTimer.unref();
+      child.once("exit", () => {
+        clearTimeout(killTimer);
+        resolveStop();
+      });
+      child.kill("SIGTERM");
     });
 }
 
-/**
- * @param {import("node:child_process").ChildProcessWithoutNullStreams} child
- * @param {"stdout" | "stderr"} stream
- * @param {RegExp} pattern
- * @param {string} label
- * @returns {Promise<RegExpMatchArray>}
- */
+/** @param {import("node:child_process").ChildProcessWithoutNullStreams} child @param {"stdout" | "stderr"} stream @param {RegExp} pattern @param {(match: RegExpMatchArray) => void} onMatch */
+function watchChildStream(child, stream, pattern, onMatch) {
+  const otherStream = stream === "stdout" ? "stderr" : "stdout";
+  let streamBuffer = "";
+  let combinedBuffer = "";
+  /** @param {Buffer} chunk */
+  const onStreamData = (chunk) => {
+    const text = chunk.toString("utf8");
+    streamBuffer += text;
+    combinedBuffer += text;
+    const match = streamBuffer.match(pattern);
+    if (match !== null) {
+      onMatch(match);
+    }
+  };
+  /** @param {Buffer} chunk */
+  const onOtherData = (chunk) => {
+    combinedBuffer += chunk.toString("utf8");
+  };
+  child[stream].on("data", onStreamData);
+  child[otherStream].on("data", onOtherData);
+  return {
+    getCombined: () => combinedBuffer,
+    detach: () => {
+      child[stream].off("data", onStreamData);
+      child[otherStream].off("data", onOtherData);
+    },
+  };
+}
+
+/** @param {import("node:child_process").ChildProcessWithoutNullStreams} child @param {"stdout" | "stderr"} stream @param {RegExp} pattern @param {string} label @returns {Promise<RegExpMatchArray>} */
 function waitForChildPattern(child, stream, pattern, label) {
   return new Promise((resolvePromise, rejectPromise) => {
-    let buffer = "";
     let settled = false;
     /** @param {() => void} fn */
     const finish = (fn) => {
@@ -226,26 +235,21 @@ function waitForChildPattern(child, stream, pattern, label) {
       }
       settled = true;
       clearTimeout(timer);
+      watcher.detach();
       fn();
     };
+    const watcher = watchChildStream(child, stream, pattern, (match) => {
+      finish(() => {
+        resolvePromise(match);
+      });
+    });
     const timer = setTimeout(() => {
       finish(() => {
         child.kill("SIGKILL");
-        rejectPromise(new Error(`Timed out waiting for ${label}\n${buffer}`));
+        rejectPromise(new Error(`Timed out waiting for ${label}\n${watcher.getCombined()}`));
       });
     }, 15_000);
-    /** @param {Buffer} chunk */
-    const appendChunk = (chunk) => {
-      buffer += chunk.toString("utf8");
-      const match = buffer.match(pattern);
-      if (match !== null) {
-        finish(() => {
-          resolvePromise(match);
-        });
-      }
-    };
-    child[stream].on("data", appendChunk);
-    child[stream === "stdout" ? "stderr" : "stdout"].on("data", appendChunk);
+    timer.unref();
     child.once("error", (err) => {
       finish(() => {
         rejectPromise(err);
@@ -253,7 +257,7 @@ function waitForChildPattern(child, stream, pattern, label) {
     });
     child.once("exit", (code) => {
       finish(() => {
-        rejectPromise(new Error(`Exited (${String(code)}):\n${buffer}`));
+        rejectPromise(new Error(`Exited (${String(code)}):\n${watcher.getCombined()}`));
       });
     });
   });

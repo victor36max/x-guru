@@ -37,7 +37,10 @@ const started = await startServer(resolveServerConfig(env), (info) => {
   console.log(\`X-Guru web+server listening on http://\${info.address}:\${String(info.port)}\`);
 });
 const shutdown = () => {
-  void started.close().finally(() => process.exit(0));
+  void started
+    .close()
+    .catch(() => {})
+    .finally(() => process.exit(0));
 };
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);

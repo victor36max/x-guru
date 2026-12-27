@@ -78,7 +78,14 @@ async function verifyWebServer(bundleDir, dataDir) {
   installProdDeps(bundleDir);
   const started = await spawnAndWaitForLine("node", ["./start.mjs"], {
     cwd: bundleDir,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", XGURU_DATA_DIR: dataDir },
+    env: applyEnvOverrides(process.env, {
+      HOST: "127.0.0.1",
+      PORT: "0",
+      XGURU_SERVER_PORT: null,
+      XGURU_WEB_DIST_DIR: null,
+      XGURU_MIGRATIONS_DIR: null,
+      XGURU_DATA_DIR: dataDir,
+    }),
     stream: "stdout",
     pattern: /listening on (http:\/\/127\.0\.0\.1:\d+)/u,
   });

@@ -1,10 +1,4 @@
-import type {
-  FieldGuideDataRow,
-  FieldGuideFixStep,
-  FieldGuideSlideChartSpec,
-  FieldGuideVisualBlock,
-  FieldGuideVisualKind,
-} from "@x-guru/charts";
+import type { FieldGuideDataRow, FieldGuideSlideChartSpec } from "@x-guru/charts";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -15,27 +9,17 @@ import {
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_INPUT,
   PORCELAIN_TEXTAREA,
-  SelectField,
-  type SelectOption,
 } from "../../../components/ui";
 import { useStableRowKeys } from "./use-stable-row-keys";
+import { DataRowInput, patchItemAt } from "./visual-field-guide-rule-rows";
 import {
-  DataRowInput,
-  FALLBACK_FIX_STEPS,
-  FixStepEditorCard,
-  defaultVisualForKind,
-  patchItemAt,
-} from "./visual-field-guide-rule-rows";
-import { FieldGuideVisualBlockEditor } from "./visual-field-guide-visual-editor";
+  RuleFixStepsList,
+  RuleVisualBlockSection,
+  useRuleFixStepHandlers,
+  useRuleVisualHandlers,
+} from "./visual-field-guide-rule-sections";
 
-const VISUAL_KIND_ITEMS: SelectOption<FieldGuideVisualKind>[] = [
-  { value: "bars", label: "Horizontal Signal Bars" },
-  { value: "comparison", label: "Left vs Right Comparison" },
-  { value: "flow", label: "Horizontal Process Flow" },
-  { value: "callout", label: "Editorial Stat Callout" },
-];
-
-function useRuleHeaderHandlers(
+function useRuleTextHandlers(
   spec: FieldGuideSlideChartSpec,
   onChange: (next: FieldGuideSlideChartSpec) => void,
 ) {
@@ -51,33 +35,6 @@ function useRuleHeaderHandlers(
     },
     [onChange, spec],
   );
-  const handleVisualKind = useCallback(
-    (next: string | null) => {
-      if (next === "bars" || next === "comparison" || next === "flow" || next === "callout") {
-        onChange({ ...spec, visual: defaultVisualForKind(next, spec.visual) });
-      }
-    },
-    [onChange, spec],
-  );
-  const handleVisualCaption = useCallback(
-    (caption: string) => {
-      onChange({ ...spec, visual: { ...(spec.visual ?? defaultVisualForKind("bars")), caption } });
-    },
-    [onChange, spec],
-  );
-  const handleVisualChange = useCallback(
-    (visual: FieldGuideVisualBlock) => {
-      onChange({ ...spec, visual });
-    },
-    [onChange, spec],
-  );
-  return { handleRuleNum, handleQuote, handleVisualKind, handleVisualCaption, handleVisualChange };
-}
-
-function useRuleTextHandlers(
-  spec: FieldGuideSlideChartSpec,
-  onChange: (next: FieldGuideSlideChartSpec) => void,
-) {
   const handleMistake = useCallback(
     (mistakeBody: string) => {
       onChange({ ...spec, mistakeBody });
@@ -96,17 +53,7 @@ function useRuleTextHandlers(
     },
     [onChange, spec],
   );
-  const handlePatchFix = useCallback(
-    (idx: number, patch: Partial<FieldGuideFixStep>) => {
-      const cur =
-        spec.fixSteps !== undefined && spec.fixSteps.length > 0
-          ? spec.fixSteps
-          : FALLBACK_FIX_STEPS;
-      onChange({ ...spec, fixSteps: patchItemAt(cur, idx, patch) });
-    },
-    [onChange, spec],
-  );
-  return { handleMistake, handleProofNote, handleFixThesis, handlePatchFix };
+  return { handleRuleNum, handleQuote, handleMistake, handleProofNote, handleFixThesis };
 }
 
 function useRuleDataHandlers(
@@ -161,15 +108,13 @@ function RuleDataListSection({ d }: { readonly d: ReturnType<typeof useRuleDataH
   );
 }
 
-function RuleFixSection({
-  spec,
-  t,
-}: {
+interface RuleFixSectionProps {
   readonly spec: FieldGuideSlideChartSpec;
   readonly t: ReturnType<typeof useRuleTextHandlers>;
-}) {
-  const fixSteps =
-    spec.fixSteps !== undefined && spec.fixSteps.length > 0 ? spec.fixSteps : FALLBACK_FIX_STEPS;
+  readonly f: ReturnType<typeof useRuleFixStepHandlers>;
+}
+
+function RuleFixSection({ spec, t, f }: RuleFixSectionProps) {
   return (
     <>
       <Field className="space-y-1">
@@ -190,68 +135,46 @@ function RuleFixSection({
           value={spec.fixThesis ?? ""}
         />
       </Field>
-      <div className="grid gap-2.5 sm:grid-cols-3">
-        {fixSteps.slice(0, 3).map((step, idx) => (
-          <FixStepEditorCard
-            key={`fix-slot-${String(idx + 1)}`}
-            index={idx}
-            onPatch={t.handlePatchFix}
-            step={step}
-          />
-        ))}
-      </div>
+      <RuleFixStepsList f={f} />
     </>
   );
 }
 
 interface RuleHeaderProps {
   readonly spec: FieldGuideSlideChartSpec;
-  readonly h: ReturnType<typeof useRuleHeaderHandlers>;
-  readonly onMistake: (mistakeBody: string) => void;
+  readonly t: ReturnType<typeof useRuleTextHandlers>;
+  readonly v: ReturnType<typeof useRuleVisualHandlers>;
 }
 
-function RuleHeaderAndMistakeFields({ spec, h, onMistake }: RuleHeaderProps) {
-  const activeVisual = spec.visual ?? defaultVisualForKind("bars");
+function RuleHeaderAndMistakeFields({ spec, t, v }: RuleHeaderProps) {
+  const defaultRuleNumber = String(spec.slideNumber).padStart(2, "0");
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field className="space-y-1">
+      <div className="grid gap-3 sm:grid-cols-12">
+        <Field className="space-y-1 sm:col-span-3">
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>Rule Numeral</FieldLabel>
           <Input
             className={`${PORCELAIN_INPUT} tnum`}
-            onValueChange={h.handleRuleNum}
-            value={spec.ruleNumber ?? "01"}
+            onValueChange={t.handleRuleNum}
+            placeholder={defaultRuleNumber}
+            value={spec.ruleNumber ?? defaultRuleNumber}
           />
         </Field>
-        <SelectField
-          items={VISUAL_KIND_ITEMS}
-          label="Schematic Visual Block"
-          onValueChange={h.handleVisualKind}
-          value={activeVisual.kind}
-        />
-        <Field className="space-y-1">
-          <FieldLabel className={FIELD_LABEL_PORCELAIN}>Visual Caption</FieldLabel>
+        <Field className="space-y-1 sm:col-span-9">
+          <FieldLabel className={FIELD_LABEL_PORCELAIN}>Problem Quote (Italic)</FieldLabel>
           <Input
             className={PORCELAIN_INPUT}
-            onValueChange={h.handleVisualCaption}
-            value={activeVisual.caption ?? ""}
+            onValueChange={t.handleQuote}
+            value={spec.problemQuote ?? ""}
           />
         </Field>
       </div>
-      <FieldGuideVisualBlockEditor onChange={h.handleVisualChange} visual={activeVisual} />
-      <Field className="space-y-1">
-        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Problem Quote (Italic)</FieldLabel>
-        <Input
-          className={PORCELAIN_INPUT}
-          onValueChange={h.handleQuote}
-          value={spec.problemQuote ?? ""}
-        />
-      </Field>
+      <RuleVisualBlockSection v={v} visual={spec.visual} />
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>The Mistake (Left Column)</FieldLabel>
         <Textarea
           className={PORCELAIN_TEXTAREA}
-          onValueChange={onMistake}
+          onValueChange={t.handleMistake}
           rows={3}
           value={spec.mistakeBody ?? ""}
         />
@@ -267,15 +190,16 @@ export function FieldGuideRuleFields({
   readonly spec: FieldGuideSlideChartSpec;
   readonly onChange: (next: FieldGuideSlideChartSpec) => void;
 }) {
-  const h = useRuleHeaderHandlers(spec, onChange);
   const t = useRuleTextHandlers(spec, onChange);
+  const v = useRuleVisualHandlers(spec, onChange);
   const d = useRuleDataHandlers(spec, onChange);
+  const f = useRuleFixStepHandlers(spec, onChange);
 
   return (
     <div className="space-y-3" data-testid="field-guide-rule-fields">
-      <RuleHeaderAndMistakeFields h={h} onMistake={t.handleMistake} spec={spec} />
+      <RuleHeaderAndMistakeFields spec={spec} t={t} v={v} />
       <RuleDataListSection d={d} />
-      <RuleFixSection spec={spec} t={t} />
+      <RuleFixSection f={f} spec={spec} t={t} />
     </div>
   );
 }

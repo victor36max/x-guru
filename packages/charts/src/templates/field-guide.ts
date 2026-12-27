@@ -1,5 +1,6 @@
 import {
   escapeXml,
+  estimateTextWidthPx,
   fmt,
   normalizeWatermarkHandle,
   resolveDisclaimer,
@@ -30,6 +31,32 @@ function renderEditorialTopBar(spec: FieldGuideSlideChartSpec, m: FieldGuideFram
   );
 }
 
+function renderFooterDisclaimer(
+  disclaimerText: string | undefined,
+  wmDisplay: string,
+  slideLabel: string,
+  m: FieldGuideFrameMetrics,
+): string {
+  if (disclaimerText === undefined) return "";
+  const wmRightX = m.contentLeft + 28 + Math.ceil(estimateTextWidthPx(wmDisplay, 32));
+  const slideNumW = Math.max(48, Math.ceil(estimateTextWidthPx(slideLabel, 34)));
+  const gapLeft = wmRightX + 36;
+  const gapRight = m.contentRight - slideNumW - 36;
+  const gapWidth = gapRight - gapLeft;
+  if (gapWidth < 120) return "";
+
+  const centerX = m.width / 2;
+  const symmetricMaxW = Math.max(0, 2 * Math.min(centerX - gapLeft, gapRight - centerX));
+  const fullWidth = estimateTextWidthPx(disclaimerText, 26);
+  const useSlideCenter = fullWidth <= symmetricMaxW;
+  const disclaimerX = useSlideCenter ? centerX : (gapLeft + gapRight) / 2;
+  const display = useSlideCenter
+    ? disclaimerText
+    : truncateLineToWidth(disclaimerText, gapWidth, 26);
+
+  return `<text x="${fmt(disclaimerX)}" y="1914" fill="${P.inkSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="26" font-weight="600" text-anchor="middle" data-role="disclaimer">${escapeXml(display)}</text>`;
+}
+
 function renderEditorialFooter(
   spec: FieldGuideSlideChartSpec,
   watermarkText: string,
@@ -41,10 +68,7 @@ function renderEditorialFooter(
   const wmHandleAttr =
     wmDisplay === watermarkText ? "" : ` data-handle="${escapeXml(watermarkText)}"`;
   const slideLabel = String(spec.slideNumber);
-  const disclaimerSvg =
-    disclaimerText === undefined
-      ? ""
-      : `<text x="${fmt(m.width / 2)}" y="1914" fill="${P.inkSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="26" font-weight="600" text-anchor="middle" data-role="disclaimer">${escapeXml(truncateLineToWidth(disclaimerText, m.contentWidth - 560, 26))}</text>`;
+  const disclaimerSvg = renderFooterDisclaimer(disclaimerText, wmDisplay, slideLabel, m);
 
   return (
     `<g data-role="fg-footer">` +

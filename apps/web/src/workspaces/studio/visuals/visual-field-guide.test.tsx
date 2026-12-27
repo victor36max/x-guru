@@ -5,6 +5,7 @@ import { setupStudioFetch } from "../../../test/studio-test-helpers";
 import { renderAppAtRoute, setFieldValue } from "../../../test/test-helpers";
 import { FieldGuideCoverFields } from "./visual-field-guide-cover-fields";
 import { defaultFieldGuideSlideSpec } from "./visual-field-guide-defaults";
+import { FieldGuideRuleFields } from "./visual-field-guide-rule-fields";
 
 function readFieldValue(element: HTMLElement): string {
   if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
@@ -85,7 +86,7 @@ async function editRuleSlideControls() {
   fireEvent.click(screen.getByRole("button", { name: "Add Data Row" }));
   setFieldValue(screen.getByLabelText("Data Row 1 Label"), "Mutual weight");
   setFieldValue(screen.getAllByLabelText("Value")[0]!, "20 pts (4x)");
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Data Row 1" }));
   await editAllFourSchematicVisualBlocks();
 }
 
@@ -108,18 +109,72 @@ async function editCoverSlideAndSave() {
   setFieldValue(summaryField, "Paragraph one.\nParagraph two.");
   expect(readFieldValue(summaryField)).toBe("Paragraph one.\nParagraph two.");
 
-  fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Pipeline Step 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Add Pipeline Step" }));
   setFieldValue(screen.getByLabelText("Pipeline Step 1"), "Ship Original");
   setFieldValue(screen.getAllByLabelText("Detail")[0]!, "5-Check Gate");
   fireEvent.click(screen.getByRole("button", { name: "Add TOC Entry" }));
   setFieldValue(screen.getAllByLabelText("No.")[0]!, "01");
   setFieldValue(screen.getByLabelText("TOC Entry 1"), "Posts before replies");
+  fireEvent.click(screen.getByRole("button", { name: "Remove TOC Entry 1" }));
 
   fireEvent.click(screen.getByRole("button", { name: "Save to Studio DB" }));
   await waitFor(() => {
     expect(screen.getByTestId("visual-export-status").textContent).toContain("Saved visual asset");
   });
+}
+
+const MINIMAL_HYDRATED_RULE: FieldGuideSlideChartSpec = {
+  kind: "field_guide_slide",
+  variant: "rule",
+  aspectRatio: "4:5",
+  eyebrow: "AGENT / GUIDE",
+  title: "Hydrated Minimal Rule",
+  watermarkHandle: "@demo",
+  slideNumber: 4,
+  totalSlides: 6,
+  ruleNumber: undefined,
+  visual: undefined,
+  fixSteps: undefined,
+};
+
+function assertRuleEmptyAndAddStates() {
+  const onChange = vi.fn<(next: FieldGuideSlideChartSpec) => void>();
+  const { rerender } = render(
+    <FieldGuideRuleFields onChange={onChange} spec={MINIMAL_HYDRATED_RULE} />,
+  );
+  expect(readFieldValue(screen.getByLabelText("Rule Numeral"))).toBe("04");
+  expect(screen.getByTestId("fg-visual-block-empty")).toBeTruthy();
+  expect(screen.getByTestId("fg-fix-steps-empty")).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId("fg-add-visual-btn"));
+  expect(onChange.mock.lastCall?.[0]?.visual?.kind).toBe("bars");
+
+  fireEvent.click(screen.getByTestId("fg-add-fix-step-btn"));
+  expect(onChange.mock.lastCall?.[0]?.fixSteps).toStrictEqual([
+    { title: "Step 1", detail: "Concrete action" },
+  ]);
+
+  const withOneFix: FieldGuideSlideChartSpec = {
+    ...MINIMAL_HYDRATED_RULE,
+    visual: { kind: "bars", bars: [{ label: "Signal", valueLabel: "90%", score: 90 }] },
+    fixSteps: [{ title: "First step", detail: "Do X" }],
+  };
+  rerender(<FieldGuideRuleFields onChange={onChange} spec={withOneFix} />);
+  expect(screen.queryByTestId("fg-fix-steps-empty")).toBeNull();
+  expect(screen.getByTestId("fg-add-fix-step-btn").hasAttribute("disabled")).toBe(false);
+
+  fireEvent.click(screen.getByTestId("fg-add-fix-step-btn"));
+  expect(onChange.mock.lastCall?.[0]?.fixSteps).toStrictEqual([
+    { title: "First step", detail: "Do X" },
+    { title: "Step 2", detail: "Concrete action" },
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove Fix Step 1" }));
+  expect(onChange.mock.lastCall?.[0]?.fixSteps).toStrictEqual([]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove Visual Block" }));
+  return onChange.mock.lastCall?.[0]?.visual;
 }
 
 describe("StudioWorkspace — Field Guide Slide Editor & Ask Agent", () => {
@@ -150,7 +205,9 @@ describe("StudioWorkspace — Field Guide Slide Editor & Ask Agent", () => {
     fireEvent.click(await screen.findByTestId("field-guide-ask-agent-btn"));
     expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
   }, 15_000);
+});
 
+describe("FieldGuide field components — raw input & empty-state alignment", () => {
   it("syncs Cover Summary textarea on external spec updates without stripping spaces or newlines", () => {
     const initial: FieldGuideSlideChartSpec = {
       ...defaultFieldGuideSlideSpec("@demo"),
@@ -169,5 +226,9 @@ describe("StudioWorkspace — Field Guide Slide Editor & Ask Agent", () => {
       />,
     );
     expect(readFieldValue(textarea)).toBe("External one\nExternal two");
+  });
+
+  it("aligns Rule editor empty states and slide-derived ruleNumber with the live SVG", () => {
+    expect(assertRuleEmptyAndAddStates()).toBeUndefined();
   });
 });

@@ -132,3 +132,47 @@ export function computeRuleHeaderLayout(spec: FieldGuideSlideChartSpec, m: Field
     visualY,
   };
 }
+
+export function computeComparisonSideLayout(p: {
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly label: string;
+  readonly value: string;
+  readonly sub: string | undefined;
+}) {
+  const labelDisplay = truncateLineToWidth(p.label.toUpperCase(), p.width - 48, 26);
+  const singleVal = wrapText(p.value, p.width - 48, 56, 2);
+  const compactVal = singleVal.length > 1;
+  const valFontSize = compactVal ? 44 : 56;
+  const valLineH = compactVal ? 50 : 62;
+  const valLines = compactVal ? wrapText(p.value, p.width - 48, valFontSize, 2) : singleVal;
+  const subLines =
+    p.sub !== undefined && p.sub.trim().length > 0 ? wrapText(p.sub, p.width - 48, 28, 2) : [];
+
+  const labelY = p.y + 44;
+  const subFontSize = 28;
+  const subLineH = 34;
+  const subStartY = subLines.length > 1 ? p.y + p.height - 24 - subLineH : p.y + p.height - 32;
+  const valRegionTop = labelY + 14;
+  const valRegionBottom =
+    subLines.length > 0 ? subStartY - Math.ceil(subFontSize * 0.75) - 16 : p.y + p.height - 20;
+  const valSpanH =
+    Math.ceil(valFontSize * 0.75) +
+    Math.max(valLines.length - 1, 0) * valLineH +
+    Math.ceil(valFontSize * 0.25);
+  const valTopY = valRegionTop + Math.max(0, (valRegionBottom - valRegionTop - valSpanH) / 2);
+  const valStartY = Math.round(valTopY + Math.ceil(valFontSize * 0.75));
+  return {
+    labelDisplay,
+    labelY,
+    valLines,
+    valFontSize,
+    valLineH,
+    valStartY,
+    subLines,
+    subFontSize,
+    subLineH,
+    subStartY,
+  };
+}

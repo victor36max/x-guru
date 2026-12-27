@@ -63,11 +63,27 @@ describe("hydrateFieldGuideSlide optional field fidelity", () => {
     });
   });
 
+  it("preserves empty disclaimerText as empty string when meta is present", () => {
+    const bank = buildInitialVisualSpecBank("@builder");
+    const noDisclaimer = makeFieldGuideAsset({
+      ...MINIMAL_META_ASSET,
+      disclaimerText: "",
+    });
+    expect(hydrateChartSpecFromVisualAsset(noDisclaimer, bank)).toMatchObject({
+      kind: "field_guide_slide",
+      disclaimer: "",
+    });
+  });
+
   it("falls back to demo defaults only when meta row is absent", () => {
     const bank = buildInitialVisualSpecBank("@builder");
-    const legacy = makeFieldGuideAsset({ specJson: { theme: "porcelain_white", items: [] } });
+    const legacy = makeFieldGuideAsset({
+      disclaimerText: "",
+      specJson: { theme: "porcelain_white", items: [] },
+    });
     expect(hydrateChartSpecFromVisualAsset(legacy, bank)).toMatchObject({
       kind: "field_guide_slide",
+      disclaimer: bank.field_guide_slide.disclaimer,
       proofNote: bank.field_guide_slide.proofNote,
       accentPhrase: bank.field_guide_slide.accentPhrase,
       visual: bank.field_guide_slide.visual,

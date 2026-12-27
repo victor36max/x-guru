@@ -28,7 +28,7 @@ function VisualEditorPanel({
           </p>
         </div>
         {isFieldGuide ? (
-          <span className="rounded-[4px] border border-[#cfc5b4] bg-[#f7f3eb] px-3 py-1.5 text-[12px] font-semibold text-[#111827]">
+          <span className="rounded-[4px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12px] font-semibold text-[#0f172a]">
             Palette: Warm Editorial Paper
           </span>
         ) : (

@@ -38,12 +38,6 @@ export function patchItemAt<T extends object>(
   return next;
 }
 
-export const FALLBACK_FIX_STEPS: readonly FieldGuideFixStep[] = [
-  { title: "Step 1", detail: "Action one" },
-  { title: "Step 2", detail: "Action two" },
-  { title: "Step 3", detail: "Action three" },
-];
-
 export const DEFAULT_VISUAL_BARS: readonly FieldGuideVisualBar[] = [
   { label: "Original Post", valueLabel: "100%", score: 100, accent: true },
   { label: "Mutual Reply", valueLabel: "75%", score: 75 },
@@ -87,17 +81,14 @@ export function defaultVisualForKind(
   return { kind: "callout", caption, callout: prev?.callout ?? { ...DEFAULT_VISUAL_CALLOUT } };
 }
 
-export function DataRowInput({
-  index,
-  row,
-  onPatch,
-  onRemove,
-}: {
+interface DataRowInputProps {
   readonly index: number;
   readonly row: FieldGuideDataRow;
   readonly onPatch: (idx: number, patch: Partial<FieldGuideDataRow>) => void;
   readonly onRemove: (idx: number) => void;
-}) {
+}
+
+export function DataRowInput({ index, row, onPatch, onRemove }: DataRowInputProps) {
   const handleLabel = useCallback(
     (label: string) => {
       onPatch(index, { label });
@@ -113,7 +104,6 @@ export function DataRowInput({
   const handleRemove = useCallback(() => {
     onRemove(index);
   }, [index, onRemove]);
-
   return (
     <div className="grid items-end gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 sm:grid-cols-12">
       <Field className="space-y-1 sm:col-span-6">
@@ -127,7 +117,11 @@ export function DataRowInput({
         <Input className={`${PORCELAIN_INPUT} tnum`} onValueChange={handleVal} value={row.value} />
       </Field>
       <div className="sm:col-span-2">
-        <Button className={BTN_DANGER_PORCELAIN} onClick={handleRemove}>
+        <Button
+          aria-label={`Remove Data Row ${String(index + 1)}`}
+          className={BTN_DANGER_PORCELAIN}
+          onClick={handleRemove}
+        >
           Remove
         </Button>
       </div>
@@ -135,40 +129,63 @@ export function DataRowInput({
   );
 }
 
-export function FixStepEditorCard({
-  index,
-  step,
-  onPatch,
-}: {
+interface FixStepEditorCardProps {
   readonly index: number;
   readonly step: FieldGuideFixStep;
   readonly onPatch: (idx: number, patch: Partial<FieldGuideFixStep>) => void;
-}) {
-  const handleTitle = useCallback(
+  readonly onRemove: (idx: number) => void;
+}
+
+function useFixStepCardHandlers(
+  index: number,
+  onPatch: (idx: number, patch: Partial<FieldGuideFixStep>) => void,
+  onRemove: (idx: number) => void,
+) {
+  const onTitle = useCallback(
     (title: string) => {
       onPatch(index, { title });
     },
     [index, onPatch],
   );
-  const handleDetail = useCallback(
+  const onDetail = useCallback(
     (detail: string) => {
       onPatch(index, { detail });
     },
     [index, onPatch],
   );
+  const onRm = useCallback(() => {
+    onRemove(index);
+  }, [index, onRemove]);
+  return { onTitle, onDetail, onRm };
+}
+
+export function FixStepEditorCard({ index, step, onPatch, onRemove }: FixStepEditorCardProps) {
+  const h = useFixStepCardHandlers(index, onPatch, onRemove);
   return (
     <div className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold tracking-[0.04em] text-[#475569] uppercase">
+          Step {String(index + 1)}
+        </span>
+        <Button
+          aria-label={`Remove Fix Step ${String(index + 1)}`}
+          className={BTN_DANGER_PORCELAIN}
+          onClick={h.onRm}
+        >
+          Remove
+        </Button>
+      </div>
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>
           Fix Step {String(index + 1)} Title
         </FieldLabel>
-        <Input className={PORCELAIN_INPUT} onValueChange={handleTitle} value={step.title} />
+        <Input className={PORCELAIN_INPUT} onValueChange={h.onTitle} value={step.title} />
       </Field>
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>
           Fix Step {String(index + 1)} Detail
         </FieldLabel>
-        <Input className={PORCELAIN_INPUT} onValueChange={handleDetail} value={step.detail} />
+        <Input className={PORCELAIN_INPUT} onValueChange={h.onDetail} value={step.detail} />
       </Field>
     </div>
   );

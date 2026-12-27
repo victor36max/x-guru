@@ -17,7 +17,7 @@ function PreviewStageFrame(p: {
 }) {
   const isPortrait = p.dims.width < p.dims.height;
   const imgClass = isPortrait
-    ? "aspect-[4/5] w-full rounded-[6px] border border-[#24345e] bg-[#f7f3eb] object-contain"
+    ? "aspect-[4/5] w-full rounded-[6px] border border-[#24345e] bg-[#0b1230] object-contain"
     : "aspect-square w-full rounded-[6px] border border-[#24345e] bg-[#0b1230] object-contain";
   return (
     <div className="flex justify-center rounded-[8px] border border-[#24345e] bg-[#080e24] p-3">

@@ -5,6 +5,7 @@ import {
   svgToPng,
   type FieldGuideSlideChartSpec,
 } from "./index.js";
+import { estimateTextWidthPx, unescapeXml } from "./text-utils.js";
 
 interface TextElementBounds {
   readonly topY: number;
@@ -137,12 +138,117 @@ function assertRuleHeaderBounds(aspectRatio: "1:1" | "4:5"): number {
   return visualCard.topY - quoteBar.bottomY;
 }
 
+function parseTextMetricsByRole(
+  svg: string,
+  role: string,
+): { readonly x: number; readonly fontSize: number; readonly text: string } {
+  const regex = new RegExp(`<text\\b([^>]*\\bdata-role="${role}"[^>]*)>([\\s\\S]*?)<\\/text>`, "u");
+  const match = regex.exec(svg);
+  if (match === null) {
+    throw new Error(`Missing text element with data-role="${role}"`);
+  }
+  const attrs = match[1] ?? "";
+  const inner = (match[2] ?? "").replaceAll(/<[^>]+>/gu, "");
+  return {
+    x: Number(/\bx="(\d+(?:\.\d+)?)"/u.exec(attrs)?.[1]),
+    fontSize: Number(/\bfont-size="(\d+(?:\.\d+)?)"/u.exec(attrs)?.[1]),
+    text: unescapeXml(inner),
+  };
+}
+
+function parseWatermarkMetrics(svg: string): { readonly rightX: number; readonly text: string } {
+  const match =
+    /<g data-role="watermark"[^>]*>[\s\S]*?<text\b([^>]*)>([\s\S]*?)<\/text><\/g>/u.exec(svg);
+  if (match === null) {
+    throw new Error("Missing watermark group");
+  }
+  const attrs = match[1] ?? "";
+  const x = Number(/\bx="(\d+(?:\.\d+)?)"/u.exec(attrs)?.[1]);
+  const fontSize = Number(/\bfont-size="(\d+(?:\.\d+)?)"/u.exec(attrs)?.[1]);
+  const text = unescapeXml(match[2] ?? "");
+  return { rightX: x + Math.ceil(estimateTextWidthPx(text, fontSize)), text };
+}
+
+function assertComparisonVerticalSeparation(aspectRatio: "1:1" | "4:5"): number {
+  const svg = renderChartSvg({
+    ...WORST_CASE_RULE,
+    aspectRatio,
+    visual: {
+      kind: "comparison",
+      caption: "Observed across 30 consecutive original posts in Dec 2026",
+      comparison: {
+        leftLabel: "COLD STRANGER REPLIES",
+        leftValue: "145 views average per cold reply post",
+        leftSub:
+          "Filtered out of the For You feed whenever no mutual conversation history exists between accounts",
+        rightLabel: "MUTUAL CONVERSATION",
+        rightValue: "2,480 views average with 4x mutual boost",
+        rightSub:
+          "Triggers strong reciprocal conversation signals inside the critical first two hours after posting",
+      },
+    },
+  });
+  let minGap = Number.POSITIVE_INFINITY;
+  for (const side of ["left", "right"] as const) {
+    const card = parseRectBounds(
+      svg,
+      new RegExp(`<rect\\b([^>]*\\bdata-role="fg-comp-${side}-card"[^>]*)\\/>`, "u"),
+    );
+    const label = parseTextBoundsByRole(svg, `fg-comp-${side}-label`);
+    const value = parseTextBoundsByRole(svg, `fg-comp-${side}-value`);
+    const sub = parseTextBoundsByRole(svg, `fg-comp-${side}-sub`);
+
+    expect(value.lineCount).toBe(2);
+    expect(sub.lineCount).toBe(2);
+    expect(label.topY).toBeGreaterThan(card.topY);
+    expect(label.bottomY).toBeLessThan(value.topY);
+    expect(value.bottomY).toBeLessThan(sub.topY);
+    expect(sub.bottomY).toBeLessThan(card.bottomY);
+    minGap = Math.min(minGap, value.topY - label.bottomY, sub.topY - value.bottomY);
+  }
+  return minGap;
+}
+
+function assertFooterNonOverlap(aspectRatio: "1:1" | "4:5"): number {
+  const svg = renderChartSvg({
+    ...WORST_CASE_RULE,
+    aspectRatio,
+    slideNumber: 12,
+    totalSlides: 12,
+    watermarkHandle: "@extremely_long_builder_handle_2026",
+    disclaimer:
+      "Methodology: Measured across 30 consecutive original posts with verified audience logs and zero engagement pods.",
+  });
+  const wm = parseWatermarkMetrics(svg);
+  const disc = parseTextMetricsByRole(svg, "disclaimer");
+  const slide = parseTextMetricsByRole(svg, "slide-number");
+
+  const discHalfW = Math.ceil(estimateTextWidthPx(disc.text, disc.fontSize) / 2);
+  const discLeft = disc.x - discHalfW;
+  const discRight = disc.x + discHalfW;
+  const slideLeft = slide.x - Math.ceil(estimateTextWidthPx(slide.text, slide.fontSize));
+
+  expect(discLeft).toBeGreaterThan(wm.rightX);
+  expect(discRight).toBeLessThan(slideLeft);
+  return Math.min(discLeft - wm.rightX, slideLeft - discRight);
+}
+
 describe("field_guide_slide multi-line layout & italic TTF rasterization", () => {
   it("keeps worst-case multi-line cover and rule headers non-overlapping in 1:1 and 4:5", () => {
     expect(assertCoverHeaderBounds("1:1")).toBeGreaterThan(0);
     expect(assertCoverHeaderBounds("4:5")).toBeGreaterThan(0);
     expect(assertRuleHeaderBounds("1:1")).toBeGreaterThan(0);
     expect(assertRuleHeaderBounds("4:5")).toBeGreaterThan(0);
+  });
+
+  it("prevents vertical text overlap in comparison cards with caption and 2-line value/subtext", () => {
+    expect(assertComparisonVerticalSeparation("1:1")).toBeGreaterThanOrEqual(16);
+    expect(assertComparisonVerticalSeparation("4:5")).toBeGreaterThanOrEqual(16);
+  });
+
+  it("keeps footer disclaimer inside the clear gap between long watermark and slide number", () => {
+    expect(assertFooterNonOverlap("1:1")).toBeGreaterThanOrEqual(24);
+    expect(assertFooterNonOverlap("4:5")).toBeGreaterThanOrEqual(24);
   });
 
   it("bundles Figtree italic TTF weights and rasterizes italic differently from upright PNGs", () => {

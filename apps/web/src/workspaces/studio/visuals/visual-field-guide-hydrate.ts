@@ -185,11 +185,13 @@ export function hydrateFieldGuideSlide(
   const inferredAspect: FieldGuideAspectRatio =
     parseAspect(readStr(meta, "aspectRatio")) ?? (asset.widthPx === 1600 ? "4:5" : "1:1");
   const rawSubtitle = asset.specJson.subtitle?.trim() ?? "";
+  const rawDisclaimer = asset.disclaimerText.trim();
 
   return {
     ...fallback,
     ...base,
     subtitle: hasMeta ? (rawSubtitle.length > 0 ? rawSubtitle : undefined) : base.subtitle,
+    disclaimer: hasMeta ? rawDisclaimer : base.disclaimer,
     variant: parseVariant(readStr(meta, "variant")) ?? fallback.variant,
     aspectRatio: inferredAspect,
     eyebrow: readStr(meta, "eyebrow") ?? fallback.eyebrow,

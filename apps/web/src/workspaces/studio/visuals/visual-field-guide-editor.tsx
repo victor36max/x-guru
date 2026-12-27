@@ -171,9 +171,9 @@ function FieldGuideSharedFields({
 
 function FieldGuideBanner({ onAskAgent }: { readonly onAskAgent: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#cbd5e1] bg-[#fffdf9] px-3 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5">
       <div>
-        <p className="text-[12px] font-bold tracking-[0.03em] text-[#111827]">
+        <p className="text-[12px] font-bold tracking-[0.03em] text-[#0f172a]">
           Editorial Field Guide Carousel
         </p>
         <p className="text-[11px] text-[#475569]">

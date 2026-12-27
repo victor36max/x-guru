@@ -14,6 +14,7 @@ import type {
   FieldGuideVisualComparison,
   FieldGuideVisualFlowNode,
 } from "../types.js";
+import { computeComparisonSideLayout } from "./field-guide-layout.js";
 
 export interface VisualBlockBox {
   readonly x: number;
@@ -67,7 +68,7 @@ function renderBarsVisual(
     .join("");
 }
 
-function renderComparisonSide(p: {
+interface ComparisonSideProps {
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -76,35 +77,37 @@ function renderComparisonSide(p: {
   readonly value: string;
   readonly sub: string | undefined;
   readonly accent: boolean;
-}): string {
+  readonly side: "left" | "right";
+}
+
+function renderComparisonSide(p: ComparisonSideProps): string {
   const cx = p.x + p.width / 2;
-  const labelDisplay = truncateLineToWidth(p.label.toUpperCase(), p.width - 48, 28);
-  const valLines = wrapText(p.value, p.width - 48, 56, 2);
-  const subLines =
-    p.sub !== undefined && p.sub.trim().length > 0 ? wrapText(p.sub, p.width - 48, 30, 2) : [];
+  const lay = computeComparisonSideLayout(p);
   return (
-    `<rect x="${fmt(p.x)}" y="${fmt(p.y)}" width="${fmt(p.width)}" height="${fmt(p.height)}" rx="12" fill="${p.accent ? P.paperBg : P.paperRecessed}" stroke="${p.accent ? P.vermilionAccent : P.hairline}" stroke-width="${p.accent ? "3" : "2"}"/>` +
-    `<text x="${fmt(cx)}" y="${fmt(p.y + 52)}" fill="${p.accent ? P.vermilionInk : P.inkSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="28" font-weight="700" text-anchor="middle" letter-spacing="0.08em">${escapeXml(labelDisplay)}</text>` +
+    `<rect x="${fmt(p.x)}" y="${fmt(p.y)}" width="${fmt(p.width)}" height="${fmt(p.height)}" rx="12" fill="${p.accent ? P.paperBg : P.paperRecessed}" stroke="${p.accent ? P.vermilionAccent : P.hairline}" stroke-width="${p.accent ? "3" : "2"}" data-role="fg-comp-${p.side}-card"/>` +
+    `<text x="${fmt(cx)}" y="${fmt(lay.labelY)}" fill="${p.accent ? P.vermilionInk : P.inkSecondary}" font-family="${CHART_TYPOGRAPHY.fontFamily}" font-size="26" font-weight="700" text-anchor="middle" letter-spacing="0.08em" data-role="fg-comp-${p.side}-label">${escapeXml(lay.labelDisplay)}</text>` +
     renderMultilineText({
-      lines: valLines,
+      lines: lay.valLines,
       x: cx,
-      y: p.y + (valLines.length > 1 ? 124 : 148),
-      lineHeightPx: 64,
-      fontSizePx: 56,
+      y: lay.valStartY,
+      lineHeightPx: lay.valLineH,
+      fontSizePx: lay.valFontSize,
       fontWeight: 700,
       fill: p.accent ? P.vermilionAccent : P.inkPrimary,
       anchor: "middle",
       tabularNums: true,
+      dataRole: `fg-comp-${p.side}-value`,
     }) +
     renderMultilineText({
-      lines: subLines,
+      lines: lay.subLines,
       x: cx,
-      y: p.y + p.height - (subLines.length > 1 ? 66 : 36),
-      lineHeightPx: 38,
-      fontSizePx: 30,
+      y: lay.subStartY,
+      lineHeightPx: lay.subLineH,
+      fontSizePx: lay.subFontSize,
       fontWeight: 600,
       fill: P.inkSecondary,
       anchor: "middle",
+      dataRole: `fg-comp-${p.side}-sub`,
     })
   );
 }
@@ -131,6 +134,7 @@ function renderComparisonVisual(
     value: comp.leftValue,
     sub: comp.leftSub,
     accent: false,
+    side: "left",
   });
   const rightSide = renderComparisonSide({
     x: leftX + sideW + gutter,
@@ -141,6 +145,7 @@ function renderComparisonVisual(
     value: comp.rightValue,
     sub: comp.rightSub,
     accent: true,
+    side: "right",
   });
   return (
     `<g data-role="fg-visual-comparison">${leftSide}${rightSide}` +
@@ -268,19 +273,12 @@ function renderCalloutVisual(
   );
 }
 
-function renderVisualInner(
-  visual: FieldGuideVisualBlock,
-  box: VisualBlockBox,
-  hasCaption: boolean,
-): string {
-  if (visual.kind === "bars") return renderBarsVisual(visual.bars ?? [], box, hasCaption);
-  if (visual.kind === "comparison") {
-    return visual.comparison === undefined
-      ? ""
-      : renderComparisonVisual(visual.comparison, box, hasCaption);
-  }
-  if (visual.kind === "flow") return renderFlowVisual(visual.flow ?? [], box, hasCaption);
-  return visual.callout === undefined ? "" : renderCalloutVisual(visual.callout, box, hasCaption);
+function renderVisualInner(v: FieldGuideVisualBlock, b: VisualBlockBox, cap: boolean): string {
+  if (v.kind === "bars") return renderBarsVisual(v.bars ?? [], b, cap);
+  if (v.kind === "comparison")
+    return v.comparison === undefined ? "" : renderComparisonVisual(v.comparison, b, cap);
+  if (v.kind === "flow") return renderFlowVisual(v.flow ?? [], b, cap);
+  return v.callout === undefined ? "" : renderCalloutVisual(v.callout, b, cap);
 }
 
 export function renderFieldGuideVisualBlock(

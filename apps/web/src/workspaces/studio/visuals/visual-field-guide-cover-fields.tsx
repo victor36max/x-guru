@@ -25,39 +25,58 @@ interface CoverRowProps<T> {
   readonly onRemove: (idx: number) => void;
 }
 
+function useRowHandlers<T>(
+  index: number,
+  buildA: (v: string) => Partial<T>,
+  buildB: (v: string) => Partial<T>,
+  onPatch: (idx: number, patch: Partial<T>) => void,
+  onRemove: (idx: number) => void,
+) {
+  const onA = useCallback(
+    (v: string) => {
+      onPatch(index, buildA(v));
+    },
+    [buildA, index, onPatch],
+  );
+  const onB = useCallback(
+    (v: string) => {
+      onPatch(index, buildB(v));
+    },
+    [buildB, index, onPatch],
+  );
+  const onRm = useCallback(() => {
+    onRemove(index);
+  }, [index, onRemove]);
+  return { onA, onB, onRm };
+}
+
+const patchLabel = (label: string) => ({ label });
+const patchDetail = (detail: string) => ({ detail });
+const patchNumber = (number: string) => ({ number });
+
 function CoverStepRow({
   index,
   item: step,
   onPatch,
   onRemove,
 }: CoverRowProps<FieldGuidePipelineStep>) {
-  const handleLabel = useCallback(
-    (label: string) => {
-      onPatch(index, { label });
-    },
-    [index, onPatch],
-  );
-  const handleDetail = useCallback(
-    (detail: string) => {
-      onPatch(index, { detail });
-    },
-    [index, onPatch],
-  );
-  const handleRemove = useCallback(() => {
-    onRemove(index);
-  }, [index, onRemove]);
+  const h = useRowHandlers(index, patchLabel, patchDetail, onPatch, onRemove);
   return (
     <div className="grid items-end gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 sm:grid-cols-12">
       <Field className="space-y-1 sm:col-span-5">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>Pipeline Step {String(index + 1)}</FieldLabel>
-        <Input className={PORCELAIN_INPUT} onValueChange={handleLabel} value={step.label} />
+        <Input className={PORCELAIN_INPUT} onValueChange={h.onA} value={step.label} />
       </Field>
       <Field className="space-y-1 sm:col-span-5">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>Detail</FieldLabel>
-        <Input className={PORCELAIN_INPUT} onValueChange={handleDetail} value={step.detail ?? ""} />
+        <Input className={PORCELAIN_INPUT} onValueChange={h.onB} value={step.detail ?? ""} />
       </Field>
       <div className="sm:col-span-2">
-        <Button className={BTN_DANGER_PORCELAIN} onClick={handleRemove}>
+        <Button
+          aria-label={`Remove Pipeline Step ${String(index + 1)}`}
+          className={BTN_DANGER_PORCELAIN}
+          onClick={h.onRm}
+        >
           Remove
         </Button>
       </div>
@@ -66,37 +85,23 @@ function CoverStepRow({
 }
 
 function TocItemRow({ index, item, onPatch, onRemove }: CoverRowProps<FieldGuideTocItem>) {
-  const handleNum = useCallback(
-    (number: string) => {
-      onPatch(index, { number });
-    },
-    [index, onPatch],
-  );
-  const handleLabel = useCallback(
-    (label: string) => {
-      onPatch(index, { label });
-    },
-    [index, onPatch],
-  );
-  const handleRemove = useCallback(() => {
-    onRemove(index);
-  }, [index, onRemove]);
+  const h = useRowHandlers(index, patchNumber, patchLabel, onPatch, onRemove);
   return (
     <div className="grid items-end gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-2.5 sm:grid-cols-12">
       <Field className="space-y-1 sm:col-span-2">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>No.</FieldLabel>
-        <Input
-          className={`${PORCELAIN_INPUT} tnum`}
-          onValueChange={handleNum}
-          value={item.number}
-        />
+        <Input className={`${PORCELAIN_INPUT} tnum`} onValueChange={h.onA} value={item.number} />
       </Field>
       <Field className="space-y-1 sm:col-span-8">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>TOC Entry {String(index + 1)}</FieldLabel>
-        <Input className={PORCELAIN_INPUT} onValueChange={handleLabel} value={item.label} />
+        <Input className={PORCELAIN_INPUT} onValueChange={h.onB} value={item.label} />
       </Field>
       <div className="sm:col-span-2">
-        <Button className={BTN_DANGER_PORCELAIN} onClick={handleRemove}>
+        <Button
+          aria-label={`Remove TOC Entry ${String(index + 1)}`}
+          className={BTN_DANGER_PORCELAIN}
+          onClick={h.onRm}
+        >
           Remove
         </Button>
       </div>

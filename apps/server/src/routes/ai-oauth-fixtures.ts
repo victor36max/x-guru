@@ -170,6 +170,48 @@ export function createCancelOAuth(onAbort: () => void): OAuthAuth {
   };
 }
 
+export type OAuthTestRuntime = ReturnType<
+  ReturnType<typeof createOAuthTestHarness>["createServer"]
+>;
+export type OAuthAttemptSnap = NonNullable<
+  ReturnType<ReturnType<OAuthTestRuntime["ctx"]["getAi"]>["getAuthAttempt"]>
+>;
+
+export async function waitForAttemptState(
+  rt: OAuthTestRuntime,
+  attemptId: string,
+  predicate: (snapshot: OAuthAttemptSnap) => boolean,
+): Promise<OAuthAttemptSnap> {
+  let resolveWait: ((snapshot: OAuthAttemptSnap) => void) | undefined;
+  const done = new Promise<OAuthAttemptSnap>((resolve) => {
+    resolveWait = resolve;
+  });
+  const sub = rt.ctx.getAi().subscribeAuthAttempt(attemptId, () => {
+    const snap = rt.ctx.getAi().getAuthAttempt(attemptId);
+    if (snap !== undefined && predicate(snap)) {
+      resolveWait?.(snap);
+    }
+  });
+  if (sub === null) {
+    throw new Error(`Missing OAuth attempt: ${attemptId}`);
+  }
+  if (predicate(sub.snapshot)) {
+    sub.unsubscribe();
+    return sub.snapshot;
+  }
+  try {
+    return await done;
+  } finally {
+    sub.unsubscribe();
+  }
+}
+
+export function isCancelPromptReady(snap: OAuthAttemptSnap): boolean {
+  return (
+    snap.pendingPrompt?.type === "secret" && snap.notices.some((notice) => notice.type === "info")
+  );
+}
+
 export function createHangingOAuth(): OAuthAuth {
   return {
     name: "Mock Timeout",

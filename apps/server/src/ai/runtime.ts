@@ -171,6 +171,7 @@ export function createAiRuntime(options: AiRuntimeOptions = {}): AiRuntime {
   const state: ProviderRegistryState = {
     customProviderIds: new Set(),
     overrideProviderIds: new Set(),
+    customConfigs: new Map(),
   };
   const reload = () => {
     reloadProvidersIntoModels(models, dataDir, state);

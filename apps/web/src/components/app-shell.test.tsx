@@ -210,7 +210,7 @@ async function runPaletteNavigationFlow() {
   });
 
   fireEvent.click(screen.getByRole("button", { name: "Open command palette" }));
-  fireEvent.click(await screen.findByText(/X API, BYOK, 2h Windows/iu));
+  fireEvent.click(await screen.findByText(/X API, AI Providers, 2h Windows/iu));
   await waitFor(() => {
     expect(router.state.location.pathname).toBe("/settings");
   });

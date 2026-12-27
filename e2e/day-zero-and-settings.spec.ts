@@ -19,7 +19,7 @@ async function verifySettingsPersistence(page: Page, webUrl: string) {
   await page.goto(`${webUrl}/`);
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await page.getByRole("button", { name: "Open command palette" }).click();
-  await page.getByText("X API, BYOK, 2h Windows").click();
+  await page.getByText("X API, AI Providers, 2h Windows").click();
   await expect(page).toHaveURL(/\/settings$/u);
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
 
@@ -41,6 +41,8 @@ async function verifySettingsPersistence(page: Page, webUrl: string) {
   await expect(page.getByText(/credentials saved locally with 0600/u)).toBeVisible();
 
   await page.reload();
+  await expect(page).toHaveURL(/\/settings\?tab=xapi$/u);
+  await page.getByRole("tab", { name: /Account & Anchor/u }).click();
   await expect(page.getByLabel(/Offline Grounding Anchor/u)).toHaveValue(
     "Close X after 60m and walk outside.",
   );

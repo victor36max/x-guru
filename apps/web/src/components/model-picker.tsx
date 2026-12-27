@@ -7,6 +7,7 @@ import {
   aiQueryKeys,
   fetchAiModels,
   fetchAiProviders,
+  invalidateAiProviderQueries,
   patchAiDefaults,
 } from "../lib";
 import {
@@ -54,8 +55,7 @@ function usePersistDefaults(onSaved: () => void, onFailed: (message: string) => 
       }),
     onSuccess: () => {
       onSaved();
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
+      invalidateAiProviderQueries(queryClient);
     },
     onError: (err) => {
       onFailed(err instanceof Error ? err.message : "Could not save default model.");

@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import type { SyntheticEvent } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
@@ -12,6 +13,8 @@ import {
   PORCELAIN_INPUT,
   PasswordField,
   PlusIcon,
+  SWITCH_THUMB,
+  SWITCH_TRACK,
   SelectField,
 } from "../../components/ui";
 import type { CustomModelDraftRow, CustomProviderFormDraft } from "./ai-custom-provider-helpers";
@@ -29,6 +32,8 @@ export interface AiCustomProviderFormProps {
   readonly onApiChange: (v: string | null) => void;
   readonly onBaseUrlChange: (v: string) => void;
   readonly onApiKeyChange: (v: string) => void;
+  readonly onClearApiKeyChange: (v: boolean) => void;
+  readonly onClearHeadersChange: (v: boolean) => void;
   readonly onAddHeader: () => void;
   readonly onHeaderChange: (
     key: string,
@@ -105,6 +110,43 @@ function CustomProviderIdentityFields(p: AiCustomProviderFormProps) {
   );
 }
 
+function CustomProviderApiKeyField(p: AiCustomProviderFormProps) {
+  const hasSavedKey = p.isEditing && p.draft.hasExistingApiKey;
+  return (
+    <>
+      <PasswordField
+        description={
+          hasSavedKey
+            ? "An API key is saved in models.json. Leave blank to keep it, enter a new key to replace it, or toggle Clear saved API key."
+            : "Optional — leave blank or dummy for local Ollama/LM Studio. Supports $ENV_VAR references."
+        }
+        label="API Key (Optional)"
+        name="customProviderApiKey"
+        onValueChange={p.onApiKeyChange}
+        placeholder={
+          hasSavedKey
+            ? "Leave blank to keep existing API key"
+            : "Optional — leave blank for local Ollama"
+        }
+        toggleLabel="Show custom provider API key"
+        value={p.draft.apiKey}
+      />
+      {hasSavedKey && p.draft.apiKey.trim().length === 0 ? (
+        <Field className="flex items-center gap-2.5">
+          <Switch
+            checked={p.draft.clearApiKey}
+            className={SWITCH_TRACK}
+            onCheckedChange={p.onClearApiKeyChange}
+          >
+            <SwitchThumb className={SWITCH_THUMB} />
+          </Switch>
+          <FieldLabel className={FIELD_LABEL_PORCELAIN}>Clear saved API key</FieldLabel>
+        </Field>
+      ) : null}
+    </>
+  );
+}
+
 function CustomProviderEndpointFields(p: AiCustomProviderFormProps) {
   return (
     <>
@@ -126,16 +168,38 @@ function CustomProviderEndpointFields(p: AiCustomProviderFormProps) {
           />
         </Field>
       </div>
-      <PasswordField
-        description="Optional — leave blank or dummy for local Ollama/LM Studio. Supports $ENV_VAR references."
-        label="API Key (Optional)"
-        name="customProviderApiKey"
-        onValueChange={p.onApiKeyChange}
-        placeholder="Optional — leave blank for local Ollama"
-        toggleLabel="Show custom provider API key"
-        value={p.draft.apiKey}
-      />
+      <CustomProviderApiKeyField {...p} />
     </>
+  );
+}
+
+function CustomProviderPreservedHeadersBox(p: AiCustomProviderFormProps) {
+  if (!p.isEditing || p.draft.existingHeaderNames.length === 0 || p.draft.headers.length > 0) {
+    return null;
+  }
+  return (
+    <div
+      className="space-y-2 rounded-[6px] border border-[#cbd5e1] bg-white px-3.5 py-2.5 text-[12px] text-[#334155]"
+      data-testid="custom-preserved-headers-note"
+    >
+      <p>
+        Saved headers preserved on save:{" "}
+        <span className="font-semibold text-[#0f172a]">
+          {p.draft.existingHeaderNames.join(", ")}
+        </span>
+        . Add rows to replace them, or toggle Clear saved headers.
+      </p>
+      <Field className="flex items-center gap-2.5">
+        <Switch
+          checked={p.draft.clearHeaders}
+          className={SWITCH_TRACK}
+          onCheckedChange={p.onClearHeadersChange}
+        >
+          <SwitchThumb className={SWITCH_THUMB} />
+        </Switch>
+        <FieldLabel className={FIELD_LABEL_PORCELAIN}>Clear saved headers</FieldLabel>
+      </Field>
+    </div>
   );
 }
 
@@ -150,6 +214,7 @@ function CustomProviderDynamicLists(p: AiCustomProviderFormProps) {
             Add Header
           </Button>
         </div>
+        <CustomProviderPreservedHeadersBox {...p} />
         {p.draft.headers.map((row, idx) => (
           <HeaderRowEditor
             key={row.key}

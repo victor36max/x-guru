@@ -172,7 +172,9 @@ describe("SettingsAiProvidersSection — Subscriptions & Pi Import", () => {
     expect(await screen.findByText(/Import providers from Pi \(~\/\.pi\/agent\)\?/iu)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Confirm Import/iu }));
     expect(await screen.findByText(/Imported: xai, local-vllm/iu)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Disconnect Anthropic" }));
+    const disconnectBtn = screen.getByRole("button", { name: "Disconnect Anthropic" });
+    expect(disconnectBtn.dataset.agentConfirm).toBeTruthy();
+    fireEvent.click(disconnectBtn);
     expect(await screen.findByText(/Disconnected anthropic/iu)).toBeTruthy();
     expect(spy).toHaveBeenCalledWith(
       "/api/ai/providers/anthropic/credential",
@@ -251,7 +253,9 @@ describe("SettingsAiProvidersSection — API Keys, Custom Providers & Errors", (
       "/api/ai/providers/groq/api-key",
       expect.objectContaining({ method: "POST" }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Remove Groq Key" }));
+    const removeKeyBtn = await screen.findByRole("button", { name: "Remove Groq Key" });
+    expect(removeKeyBtn.dataset.agentConfirm).toBeTruthy();
+    fireEvent.click(removeKeyBtn);
     expect(await screen.findByText(/Removed stored API key for groq/iu)).toBeTruthy();
   });
 

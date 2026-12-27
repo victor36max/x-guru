@@ -31,6 +31,7 @@ import {
   SKELETON_PORCELAIN,
 } from "./ui-styles";
 
+const AI_PROVIDERS_TAB_SEARCH = { tab: "ai-providers" } as const;
 const ENAMEL_INPUT =
   "w-full rounded-[6px] border border-[#24345e] bg-[#080e24] px-3 py-2 text-[13px] text-[#f8fafc] placeholder:text-[#94a3b8] transition-colors duration-150 focus-visible:border-[#1e5bff] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#93c5fd]/40 disabled:cursor-not-allowed disabled:opacity-45";
 const POPUP_PORCELAIN =
@@ -66,7 +67,7 @@ export function ModelPickerEmptyState({
         </p>
       </div>
       {showConfigureLink ? (
-        <Link className={BTN_PRIMARY} to="/settings">
+        <Link className={BTN_PRIMARY} search={AI_PROVIDERS_TAB_SEARCH} to="/settings">
           Add AI Provider
           <ArrowRightIcon className="h-3.5 w-3.5" />
         </Link>

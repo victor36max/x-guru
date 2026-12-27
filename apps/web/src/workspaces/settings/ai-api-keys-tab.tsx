@@ -4,8 +4,8 @@ import { type SyntheticEvent, useCallback, useMemo, useState } from "react";
 import { BTN_DANGER_PORCELAIN, PORCELAIN_CARD, TrashIcon } from "../../components/ui";
 import {
   type ProviderSummaryDto,
-  aiQueryKeys,
   deleteAiProviderCredential,
+  invalidateAiProviderQueries,
   setAiProviderApiKey,
 } from "../../lib";
 import { ApiKeyEntryForm } from "./ai-api-keys-form";
@@ -41,7 +41,12 @@ function ConfiguredApiKeyRow({
           {provider.modelCount === 1 ? "model" : "models"}
         </p>
       </div>
-      <Button className={BTN_DANGER_PORCELAIN} disabled={isRemoving} onClick={handleRemove}>
+      <Button
+        className={BTN_DANGER_PORCELAIN}
+        data-agent-confirm={`Removes the stored API key for ${provider.name}`}
+        disabled={isRemoving}
+        onClick={handleRemove}
+      >
         <TrashIcon className="h-3.5 w-3.5" />
         {isRemoving ? "Removing…" : `Remove ${provider.name} Key`}
       </Button>
@@ -56,8 +61,7 @@ function useApiKeyMutations(
 ) {
   const queryClient = useQueryClient();
   const invalidate = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
-    void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
+    invalidateAiProviderQueries(queryClient);
   }, [queryClient]);
   const saveMutation = useMutation({
     mutationFn: ({ providerId, key }: { readonly providerId: string; readonly key: string }) =>

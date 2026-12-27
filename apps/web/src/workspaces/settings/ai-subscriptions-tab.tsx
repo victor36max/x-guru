@@ -73,6 +73,7 @@ function SubscriptionCardRow({
         {canDisconnect ? (
           <Button
             className={BTN_DANGER_PORCELAIN}
+            data-agent-confirm={`Disconnects ${provider.name} and removes its stored local credential`}
             disabled={isDisconnecting}
             onClick={handleDisconnect}
           >

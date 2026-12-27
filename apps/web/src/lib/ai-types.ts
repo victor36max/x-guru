@@ -43,6 +43,8 @@ export interface ProviderSummaryDto {
   readonly expiresAt: number | null;
   readonly modelCount: number;
   readonly isCustom: boolean;
+  readonly hasCustomApiKey?: boolean;
+  readonly customHeaderNames?: readonly string[];
 }
 
 export interface ModelSummaryDto {
@@ -88,8 +90,8 @@ export interface CustomProviderUpsertPayload {
   readonly name?: string;
   readonly baseUrl?: string;
   readonly api?: CompatibleApi;
-  readonly apiKey?: string;
-  readonly headers?: Readonly<Record<string, string | null>>;
+  readonly apiKey?: string | null;
+  readonly headers?: Readonly<Record<string, string | null>> | null;
   readonly models?: readonly CustomModelPayload[];
 }
 

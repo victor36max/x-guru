@@ -44,6 +44,35 @@ export interface ValidateCustomProviderOptions {
   readonly allowCommandApiKey?: boolean;
 }
 
+export interface CustomProviderUpsertInput {
+  readonly config: CustomProviderConfig;
+  readonly clearApiKey: boolean;
+  readonly clearHeaders: boolean;
+}
+
+export function validateCustomProviderUpsert(
+  raw: unknown,
+  options?: ValidateCustomProviderOptions,
+): CustomProviderUpsertInput {
+  if (!isPlainRecord(raw)) {
+    throw new ValidationError("Custom provider configuration must be an object.");
+  }
+  const clearApiKey = raw["apiKey"] === null;
+  const clearHeaders = raw["headers"] === null;
+  const normalized: Record<string, unknown> = { ...raw };
+  if (clearApiKey) {
+    delete normalized["apiKey"];
+  }
+  if (clearHeaders) {
+    delete normalized["headers"];
+  }
+  return {
+    config: validateCustomProviderConfig(normalized, options),
+    clearApiKey,
+    clearHeaders,
+  };
+}
+
 export function validateCustomProviderConfig(
   raw: unknown,
   options?: ValidateCustomProviderOptions,

@@ -7,7 +7,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { aiQueryKeys, answerAiOAuthPrompt, cancelAiOAuth, startAiOAuth } from "../../lib";
+import {
+  answerAiOAuthPrompt,
+  cancelAiOAuth,
+  invalidateAiProviderQueries,
+  startAiOAuth,
+} from "../../lib";
 import {
   INITIAL_OAUTH_STATE,
   type OAuthAttemptState,
@@ -25,11 +30,6 @@ const SSE_EVENT_TYPES = [
   "done",
   "error",
 ] as const;
-
-function invalidateAiCaches(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
-  void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
-}
 
 function handleSseError(
   isTerminal: () => boolean,
@@ -53,6 +53,7 @@ function handleSseError(
 
 function openAttemptEventSource(
   attemptId: string,
+  answeredPromptIdsRef: { current: Set<string> },
   setState: Dispatch<SetStateAction<OAuthAttemptState>>,
   queryClient: QueryClient,
   onTerminal: () => void,
@@ -75,11 +76,14 @@ function openAttemptEventSource(
     if (parsed === null) {
       return;
     }
+    if (parsed.type === "prompt" && answeredPromptIdsRef.current.has(parsed.prompt.promptId)) {
+      return;
+    }
     setState((prev) => applyOAuthEvent(prev, parsed));
     if (parsed.type === "done" || parsed.type === "error") {
       finish();
       if (parsed.type === "done") {
-        invalidateAiCaches(queryClient);
+        invalidateAiProviderQueries(queryClient);
       }
     }
   };
@@ -117,6 +121,7 @@ function useDeviceCodeCountdown(
 
 function useSubmitOAuthAnswer(
   activeAttemptRef: { current: string | null },
+  answeredPromptIdsRef: { current: Set<string> },
   pendingPromptId: string | undefined,
   setState: Dispatch<SetStateAction<OAuthAttemptState>>,
 ) {
@@ -134,6 +139,9 @@ function useSubmitOAuthAnswer(
       setState((prev) => ({ ...prev, answering: true, errorMessage: null }));
       try {
         await answerAiOAuthPrompt(attemptId, trimmed, pendingPromptId);
+        if (pendingPromptId !== undefined) {
+          answeredPromptIdsRef.current.add(pendingPromptId);
+        }
         setState((prev) => ({
           ...prev,
           answering: false,
@@ -148,7 +156,7 @@ function useSubmitOAuthAnswer(
         }));
       }
     },
-    [activeAttemptRef, pendingPromptId, setState],
+    [activeAttemptRef, answeredPromptIdsRef, pendingPromptId, setState],
   );
 }
 
@@ -156,6 +164,7 @@ interface AttemptRefs {
   readonly sourceRef: { current: EventSource | null };
   readonly activeAttemptRef: { current: string | null };
   readonly terminalRef: { current: boolean };
+  readonly answeredPromptIdsRef: { current: Set<string> };
 }
 
 async function startAttemptFlow(
@@ -172,17 +181,23 @@ async function startAttemptFlow(
       return;
     }
     refs.activeAttemptRef.current = attempt.attemptId;
+    for (const notice of attempt.notices) {
+      if (notice.type === "prompt" && notice.prompt.promptId !== attempt.pendingPrompt?.promptId) {
+        refs.answeredPromptIdsRef.current.add(notice.prompt.promptId);
+      }
+    }
     const hydrated = applyInitialSnapshot(attempt);
     setState(hydrated);
     if (hydrated.phase === "done" || hydrated.phase === "error") {
       refs.terminalRef.current = true;
       if (hydrated.phase === "done") {
-        invalidateAiCaches(queryClient);
+        invalidateAiProviderQueries(queryClient);
       }
       return;
     }
     refs.sourceRef.current = openAttemptEventSource(
       attempt.attemptId,
+      refs.answeredPromptIdsRef,
       setState,
       queryClient,
       () => {
@@ -202,6 +217,19 @@ async function startAttemptFlow(
   }
 }
 
+function teardownAttemptRefs(refs: AttemptRefs): void {
+  if (refs.sourceRef.current !== null) {
+    refs.sourceRef.current.close();
+    refs.sourceRef.current = null;
+  }
+  const currentId = refs.activeAttemptRef.current;
+  if (currentId !== null && !refs.terminalRef.current) {
+    refs.terminalRef.current = true;
+    refs.activeAttemptRef.current = null;
+    void cancelAiOAuth(currentId).catch(() => {});
+  }
+}
+
 export function useOAuthAttempt(providerId: string) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<OAuthAttemptState>(() => ({
@@ -211,24 +239,17 @@ export function useOAuthAttempt(providerId: string) {
   const sourceRef = useRef<EventSource | null>(null);
   const activeAttemptRef = useRef<string | null>(null);
   const terminalRef = useRef(false);
+  const answeredPromptIdsRef = useRef<Set<string>>(new Set());
 
   const cancelActiveAttempt = useCallback(() => {
-    if (sourceRef.current !== null) {
-      sourceRef.current.close();
-      sourceRef.current = null;
-    }
-    const currentId = activeAttemptRef.current;
-    if (currentId !== null && !terminalRef.current) {
-      terminalRef.current = true;
-      activeAttemptRef.current = null;
-      void cancelAiOAuth(currentId).catch(() => {});
-    }
+    teardownAttemptRefs({ sourceRef, activeAttemptRef, terminalRef, answeredPromptIdsRef });
   }, []);
 
   useEffect(() => {
     let disposed = false;
     terminalRef.current = false;
-    const refs: AttemptRefs = { sourceRef, activeAttemptRef, terminalRef };
+    answeredPromptIdsRef.current = new Set();
+    const refs: AttemptRefs = { sourceRef, activeAttemptRef, terminalRef, answeredPromptIdsRef };
     void startAttemptFlow(providerId, refs, queryClient, setState, () => disposed);
     return () => {
       disposed = true;
@@ -240,9 +261,9 @@ export function useOAuthAttempt(providerId: string) {
   useDeviceCodeCountdown(state.deviceCode?.expiresAtMs ?? null, isCounting, setState);
   const submitAnswer = useSubmitOAuthAnswer(
     activeAttemptRef,
+    answeredPromptIdsRef,
     state.pendingPrompt?.promptId,
     setState,
   );
-
   return { state, submitAnswer, cancelActiveAttempt };
 }

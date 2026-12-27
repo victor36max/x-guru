@@ -55,9 +55,6 @@ function useOAuthDialogActions(
       );
     }
   }, [externalUrl]);
-  const onToggleTroubleshoot = useCallback(() => {
-    setTroubleshootOpen((open) => !open);
-  }, []);
   const onSubmitAnswer = useCallback(
     (value: string) => {
       void submitAnswer(value);
@@ -72,7 +69,7 @@ function useOAuthDialogActions(
     onOpenExternal,
     onCopyCode,
     onCopyUrl,
-    onToggleTroubleshoot,
+    onTroubleshootOpenChange: setTroubleshootOpen,
     onSubmitAnswer,
   };
 }
@@ -126,8 +123,8 @@ function OAuthDialogBody(p: OAuthDialogBodyProps) {
         externalUrl={p.externalUrl}
         isActive={isActive}
         onCopyUrl={p.actions.onCopyUrl}
+        onOpenChange={p.actions.onTroubleshootOpenChange}
         onRestart={p.onRestart}
-        onToggle={p.actions.onToggleTroubleshoot}
         open={p.actions.troubleshootOpen}
       />
     </div>

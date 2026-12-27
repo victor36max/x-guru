@@ -35,11 +35,31 @@ function useCustomScalarFieldHandlers(setDraft: Dispatch<SetStateAction<CustomPr
   );
   const onApiKeyChange = useCallback(
     (apiKey: string) => {
-      setDraft((c) => ({ ...c, apiKey }));
+      setDraft((c) => ({
+        ...c,
+        apiKey,
+        clearApiKey: apiKey.trim().length > 0 ? false : c.clearApiKey,
+      }));
     },
     [setDraft],
   );
   return { onProviderIdChange, onNameChange, onApiChange, onBaseUrlChange, onApiKeyChange };
+}
+
+function useCustomClearFieldHandlers(setDraft: Dispatch<SetStateAction<CustomProviderFormDraft>>) {
+  const onClearApiKeyChange = useCallback(
+    (clearApiKey: boolean) => {
+      setDraft((c) => ({ ...c, clearApiKey, apiKey: clearApiKey ? "" : c.apiKey }));
+    },
+    [setDraft],
+  );
+  const onClearHeadersChange = useCallback(
+    (clearHeaders: boolean) => {
+      setDraft((c) => ({ ...c, clearHeaders }));
+    },
+    [setDraft],
+  );
+  return { onClearApiKeyChange, onClearHeadersChange };
 }
 
 function useCustomListFieldHandlers(setDraft: Dispatch<SetStateAction<CustomProviderFormDraft>>) {
@@ -48,6 +68,7 @@ function useCustomListFieldHandlers(setDraft: Dispatch<SetStateAction<CustomProv
     const id = rowCounterRef.current++;
     setDraft((c) => ({
       ...c,
+      clearHeaders: false,
       headers: [...c.headers, { key: `hdr-${String(id)}`, headerName: "", headerValue: "" }],
     }));
   }, [setDraft]);
@@ -92,6 +113,7 @@ export function useCustomDraftFieldHandlers(
   setDraft: Dispatch<SetStateAction<CustomProviderFormDraft>>,
 ) {
   const scalars = useCustomScalarFieldHandlers(setDraft);
+  const clearFlags = useCustomClearFieldHandlers(setDraft);
   const lists = useCustomListFieldHandlers(setDraft);
-  return { ...scalars, ...lists };
+  return { ...scalars, ...clearFlags, ...lists };
 }

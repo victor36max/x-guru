@@ -72,6 +72,8 @@ export interface MockAiServerState {
   answeredPrompts: { readonly attemptId: string; readonly value: string }[];
   attemptCounter: number;
   failProvidersOnce: boolean;
+  failPiImportOnce: boolean;
+  modelsGate: Promise<void> | null;
 }
 
 export function parseThinkingLevel(raw: unknown, fallback: ThinkingLevel): ThinkingLevel {
@@ -220,6 +222,10 @@ function handleAiReadOrImportRoute(
     return jsonResponse(state.piPreview);
   }
   if (url.includes("/api/ai/import-pi") && method === "POST") {
+    if (state.failPiImportOnce) {
+      state.failPiImportOnce = false;
+      return jsonResponse({ error: "Pi directory permission denied" }, 500);
+    }
     return jsonResponse({
       importedCredentials: ["xai"],
       skippedCredentials: body["overwrite"] === true ? [] : ["anthropic"],
@@ -232,6 +238,7 @@ function handleAiReadOrImportRoute(
 
 export function createMockAiServer(options?: {
   readonly failProvidersOnce?: boolean;
+  readonly failPiImportOnce?: boolean;
   readonly piAvailable?: boolean;
 }) {
   const state: MockAiServerState = {
@@ -243,23 +250,30 @@ export function createMockAiServer(options?: {
     answeredPrompts: [],
     attemptCounter: 0,
     failProvidersOnce: options?.failProvidersOnce === true,
+    failPiImportOnce: options?.failPiImportOnce === true,
+    modelsGate: null,
   };
-  const spy = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = extractUrl(input);
     const method = init?.method ?? "GET";
     const body = parseJsonBody(init?.body);
     if (url.includes("/api/profile")) {
-      return Promise.resolve(jsonResponse(makeProfileResponse()));
+      return jsonResponse(makeProfileResponse());
     }
     if (url.includes("/api/xapi/status")) {
-      return Promise.resolve(jsonResponse(makeXApiStatus()));
+      return jsonResponse(makeXApiStatus());
+    }
+    if (url.includes("/api/ai/models") && state.modelsGate !== null) {
+      const gate = state.modelsGate;
+      state.modelsGate = null;
+      await gate;
     }
     const handled =
       handleCustomProviderRoute(state, url, method, body) ??
       handleProviderCredentialRoute(state, url, method) ??
       handleOAuthRoute(state, url, method, body) ??
       handleAiReadOrImportRoute(state, url, method, body);
-    return Promise.resolve(handled ?? jsonResponse(makeLiveSnapshot()));
+    return handled ?? jsonResponse(makeLiveSnapshot());
   });
   return { spy, state };
 }

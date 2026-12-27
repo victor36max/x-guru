@@ -121,6 +121,22 @@ describe("ai-custom-provider-helpers payload building", () => {
         { ...makeTestModels()[2]!, api: "unknown-wire" },
       ]).api,
     ).toBe("openai-completions");
+
+    const securedDraft = buildDraftFromExistingCustom(
+      { ...ollamaProvider, hasCustomApiKey: true, customHeaderNames: ["X-Gateway"] },
+      [makeTestModels()[2]!],
+    );
+    expect(securedDraft.hasExistingApiKey).toBe(true);
+    expect(securedDraft.existingHeaderNames).toStrictEqual(["X-Gateway"]);
+    const preserved = buildCustomProviderPayload(securedDraft, true);
+    expect(preserved.payload.apiKey).toBeUndefined();
+    expect(preserved.payload.headers).toBeUndefined();
+    const cleared = buildCustomProviderPayload(
+      { ...securedDraft, clearApiKey: true, clearHeaders: true },
+      true,
+    );
+    expect(cleared.payload.apiKey).toBeNull();
+    expect(cleared.payload.headers).toBeNull();
   });
 });
 
@@ -174,6 +190,29 @@ describe("oauth-event-parser payload parsing", () => {
   });
 });
 
+describe("oauth-event-parser info.links parsing", () => {
+  it("keeps safe http/https info links and filters invalid or unsafe links", () => {
+    expect(
+      parseOAuthEventPayload(
+        JSON.stringify({
+          type: "info",
+          message: "Docs available",
+          links: [
+            { url: "https://x.ai/docs", label: "xAI Docs" },
+            { url: "https://x.ai/help" },
+            { url: "javascript:alert(1)", label: "Blocked" },
+            { url: 123 },
+          ],
+        }),
+      ),
+    ).toStrictEqual({
+      type: "info",
+      message: "Docs available",
+      links: [{ url: "https://x.ai/docs", label: "xAI Docs" }, { url: "https://x.ai/help" }],
+    });
+  });
+});
+
 describe("oauth-event-parser state transitions", () => {
   it("applies OAuth event transitions and initial attempt snapshots", () => {
     let st = applyOAuthEvent(INITIAL_OAUTH_STATE, {
@@ -208,5 +247,30 @@ describe("oauth-event-parser state transitions", () => {
     });
     expect(waiting.phase).toBe("waiting_prompt");
     expect(waiting.authUrl?.url).toBe("https://x.ai/login");
+  });
+});
+
+describe("oauth-event-parser snapshot prompt precedence", () => {
+  it("ignores historical prompt notices when snapshot status is working with no pendingPrompt", () => {
+    const answeredReplay = applyInitialSnapshot({
+      attemptId: "a1",
+      providerId: "xai",
+      authType: "oauth",
+      status: "working",
+      pendingPrompt: null,
+      error: null,
+      createdAt: "2026-12-27T00:00:00.000Z",
+      expiresAt: "2026-12-27T00:10:00.000Z",
+      notices: [
+        { type: "auth_url", url: "https://x.ai/login" },
+        {
+          type: "prompt",
+          prompt: { promptId: "p-old", type: "manual_code", message: "Old answered prompt" },
+        },
+      ],
+    });
+    expect(answeredReplay.phase).toBe("working");
+    expect(answeredReplay.pendingPrompt).toBeNull();
+    expect(answeredReplay.authUrl?.url).toBe("https://x.ai/login");
   });
 });

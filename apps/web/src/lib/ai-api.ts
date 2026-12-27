@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import type {
   AiDefaultsDto,
   CustomProviderUpsertPayload,
@@ -16,6 +17,11 @@ export const aiQueryKeys = {
   models: ["ai", "models"] as const,
   piImportPreview: ["ai", "import-pi-preview"] as const,
 };
+
+export function invalidateAiProviderQueries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
+  void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
+}
 
 const isProvidersListRes = (v: unknown): v is ProvidersListResponseDto =>
   hasAllKeys(v, ["providers", "defaults"]);

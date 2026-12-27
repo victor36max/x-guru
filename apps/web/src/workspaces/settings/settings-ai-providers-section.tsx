@@ -14,6 +14,7 @@ import {
   aiQueryKeys,
   deleteAiProviderCredential,
   fetchAiProviders,
+  invalidateAiProviderQueries,
 } from "../../lib";
 import {
   AiApiKeysTab,
@@ -39,8 +40,7 @@ function useDisconnectProviderMutation(
     onSuccess: ({ providerId }) => {
       setDisconnectingId(null);
       setSubStatus(`Disconnected ${providerId}.`);
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
+      invalidateAiProviderQueries(queryClient);
     },
     onError: (err) => {
       setDisconnectingId(null);

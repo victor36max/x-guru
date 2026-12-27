@@ -167,12 +167,12 @@ describe("ModelPicker empty & persistence flows", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  it("shows instructive Add AI Provider empty state linking to /settings", async () => {
+  it("shows instructive Add AI Provider empty state linking to /settings?tab=ai-providers", async () => {
     setupModelPickerFetch({ empty: true });
     renderModelPicker();
     expect(await screen.findByTestId("model-picker-empty")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Add AI Provider/iu }).getAttribute("href")).toBe(
-      "/settings",
+      "/settings?tab=ai-providers",
     );
   });
 

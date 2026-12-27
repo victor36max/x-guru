@@ -25,6 +25,7 @@ import {
   aiQueryKeys,
   executePiImport,
   fetchPiImportPreview,
+  invalidateAiProviderQueries,
 } from "../../lib";
 
 function formatPiImportSummary(result: PiImportResultDto): string {
@@ -88,25 +89,49 @@ function PiImportModalList({ preview }: { readonly preview: PiImportPreviewDto }
   );
 }
 
-function PiImportConfirmDialog({
-  preview,
-  open,
-  overwrite,
-  isPending,
-  onOpenChange,
-  onOverwriteChange,
-  onConfirm,
-}: {
+interface PiImportConfirmDialogProps {
   readonly preview: PiImportPreviewDto;
   readonly open: boolean;
   readonly overwrite: boolean;
   readonly isPending: boolean;
+  readonly errorMessage: string | null;
   readonly onOpenChange: (open: boolean) => void;
   readonly onOverwriteChange: (checked: boolean) => void;
   readonly onConfirm: () => Promise<void>;
-}) {
+}
+
+function PiImportDialogActions(
+  p: Pick<PiImportConfirmDialogProps, "errorMessage" | "isPending" | "onConfirm">,
+) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <>
+      {p.errorMessage === null ? null : (
+        <p
+          className="mt-3 rounded-[6px] border border-[#e21d2d] bg-[#fef2f2] px-3 py-2 text-[12px] font-semibold text-[#991b1b]"
+          data-testid="pi-import-modal-error"
+          role="alert"
+        >
+          {p.errorMessage}
+        </p>
+      )}
+      <div className="mt-5 flex items-center justify-end gap-2">
+        <AlertDialogClose className={BTN_PORCELAIN_SECONDARY}>Cancel</AlertDialogClose>
+        <AlertDialogClose
+          action={p.onConfirm}
+          className={BTN_PRIMARY}
+          data-agent-confirm="Imports credentials and custom providers from ~/.pi/agent into X-Guru"
+          value="confirm"
+        >
+          {p.isPending ? "Importing…" : "Confirm Import"}
+        </AlertDialogClose>
+      </div>
+    </>
+  );
+}
+
+function PiImportConfirmDialog(p: PiImportConfirmDialogProps) {
+  return (
+    <AlertDialog open={p.open} onOpenChange={p.onOpenChange}>
       <AlertDialogTrigger className={BTN_PRIMARY}>
         Import providers from Pi (~/.pi/agent)
       </AlertDialogTrigger>
@@ -119,21 +144,24 @@ function PiImportConfirmDialog({
           X-Guru will copy the selected credentials and custom provider definitions directly on disk
           from your Pi agent directory into X-Guru&apos;s local data folder.
         </AlertDialogDescription>
-        <PiImportModalList preview={preview} />
+        <PiImportModalList preview={p.preview} />
         <Field className="mt-3.5 flex items-center gap-2.5">
-          <Switch checked={overwrite} className={SWITCH_TRACK} onCheckedChange={onOverwriteChange}>
+          <Switch
+            checked={p.overwrite}
+            className={SWITCH_TRACK}
+            onCheckedChange={p.onOverwriteChange}
+          >
             <SwitchThumb className={SWITCH_THUMB} />
           </Switch>
           <FieldLabel className={FIELD_LABEL_PORCELAIN}>
             Overwrite existing X-Guru credentials and custom providers
           </FieldLabel>
         </Field>
-        <div className="mt-5 flex items-center justify-end gap-2">
-          <AlertDialogClose className={BTN_PORCELAIN_SECONDARY}>Cancel</AlertDialogClose>
-          <AlertDialogClose action={onConfirm} className={BTN_PRIMARY} value="confirm">
-            {isPending ? "Importing…" : "Confirm Import"}
-          </AlertDialogClose>
-        </div>
+        <PiImportDialogActions
+          errorMessage={p.errorMessage}
+          isPending={p.isPending}
+          onConfirm={p.onConfirm}
+        />
       </AlertDialogContent>
     </AlertDialog>
   );
@@ -157,8 +185,7 @@ function usePiImportState() {
       setDialogOpen(false);
       setErrorMessage(null);
       setFeedback(formatPiImportSummary(result));
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
-      void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
+      invalidateAiProviderQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: aiQueryKeys.piImportPreview });
     },
     onError: (err) => {
@@ -166,7 +193,14 @@ function usePiImportState() {
       setErrorMessage(err instanceof Error ? err.message : "Could not import Pi providers.");
     },
   });
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    setDialogOpen(nextOpen);
+    if (nextOpen) {
+      setErrorMessage(null);
+    }
+  }, []);
   const onConfirm = useCallback(async () => {
+    setErrorMessage(null);
     await importMutation.mutateAsync(overwrite);
   }, [importMutation, overwrite]);
 
@@ -175,7 +209,7 @@ function usePiImportState() {
     overwrite,
     setOverwrite,
     dialogOpen,
-    setDialogOpen,
+    handleOpenChange,
     feedback,
     errorMessage,
     isPending: importMutation.isPending,
@@ -210,16 +244,17 @@ export function AiPiImportBanner() {
             {s.feedback}
           </output>
         )}
-        {s.errorMessage === null ? null : (
+        {s.errorMessage === null || s.dialogOpen ? null : (
           <p className="pt-1 text-[12px] font-semibold text-[#fcc2c7]" role="alert">
             {s.errorMessage}
           </p>
         )}
       </div>
       <PiImportConfirmDialog
+        errorMessage={s.errorMessage}
         isPending={s.isPending}
         onConfirm={s.onConfirm}
-        onOpenChange={s.setDialogOpen}
+        onOpenChange={s.handleOpenChange}
         onOverwriteChange={s.setOverwrite}
         open={s.dialogOpen}
         overwrite={s.overwrite}

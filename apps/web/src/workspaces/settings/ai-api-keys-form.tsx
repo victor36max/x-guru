@@ -25,7 +25,7 @@ import {
 import type { ProviderSummaryDto } from "../../lib";
 
 const PROVIDER_COMBOBOX_POPUP =
-  "z-50 max-h-[min(320px,var(--available-height,320px))] w-[min(92vw,max(var(--anchor-width,320px),320px))] overflow-hidden rounded-[8px] border border-[#24345e] bg-white text-[#0f172a]";
+  "z-50 max-h-[min(320px,var(--available-height,320px))] w-[min(92vw,max(var(--anchor-width,320px),320px))] overflow-hidden rounded-[8px] border border-[#24345e] bg-white text-[#0f172a] data-[presentation=sheet]:w-full data-[presentation=sheet]:rounded-b-none data-[presentation=sheet]:border-x-0 data-[presentation=sheet]:border-b-0";
 
 function ApiKeyProviderOption({ provider }: { readonly provider: ProviderSummaryDto }) {
   const keywords = useMemo(

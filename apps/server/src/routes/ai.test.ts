@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createServerRuntime } from "../app.js";
-import { COMPATIBLE_APIS } from "../ai/index.js";
+import { COMPATIBLE_APIS, loadModelsJsonFile } from "../ai/index.js";
 import { jsonReq } from "./test-utils.js";
 
 const cleanups: (() => void)[] = [];
@@ -151,6 +151,70 @@ describe("Custom providers CRUD (all 5 wire APIs) & AI defaults", () => {
         })
       ).status,
     ).toBe(200);
+  });
+});
+
+function seedSecuredCustomProvider(rt: ReturnType<typeof createAiTestServer>) {
+  return rt.app.request(
+    jsonReq("/api/ai/providers/custom/private-gw", "PUT", {
+      name: "Private Gateway",
+      baseUrl: "http://127.0.0.1:9000/v1",
+      api: "openai-completions",
+      apiKey: "sk-private-gw-secret",
+      authHeader: true,
+      headers: { "X-Gateway-Mode": "strict", "X-Secret-Header": "hdr-secret-99" },
+      models: [{ id: "gw-model-1", name: "GW 1" }],
+      modelOverrides: { "gpt-4o": { reasoning: true } },
+    }),
+  );
+}
+
+describe("Custom provider edit credential & header preservation", () => {
+  it("preserves existing apiKey, headers, authHeader, and modelOverrides on edit unless cleared", async () => {
+    const rt = createAiTestServer({ useMemoryStore: true });
+    const createRes = await seedSecuredCustomProvider(rt);
+    expect(createRes.status).toBe(200);
+    const createText = await createRes.text();
+    expect(createText).not.toContain("sk-private-gw-secret");
+    expect(createText).not.toContain("hdr-secret-99");
+    expect(JSON.parse(createText)).toMatchObject({
+      provider: {
+        id: "private-gw",
+        hasCustomApiKey: true,
+        customHeaderNames: ["X-Gateway-Mode", "X-Secret-Header"],
+      },
+    });
+    const editRes = await rt.app.request(
+      jsonReq("/api/ai/providers/custom/private-gw", "PUT", {
+        name: "Private Gateway v2",
+        baseUrl: "http://127.0.0.1:9000/v1",
+        api: "openai-completions",
+        models: [
+          { id: "gw-model-1", name: "GW 1" },
+          { id: "gw-model-2", name: "GW 2", reasoning: true },
+        ],
+      }),
+    );
+    expect(editRes.status).toBe(200);
+    expect(loadModelsJsonFile(rt.dir).providers["private-gw"]).toMatchObject({
+      apiKey: "sk-private-gw-secret",
+      authHeader: true,
+      headers: { "X-Gateway-Mode": "strict", "X-Secret-Header": "hdr-secret-99" },
+      modelOverrides: { "gpt-4o": { reasoning: true } },
+    });
+    const clearRes = await rt.app.request(
+      jsonReq("/api/ai/providers/custom/private-gw", "PUT", {
+        name: "Private Gateway v2",
+        baseUrl: "http://127.0.0.1:9000/v1",
+        api: "openai-completions",
+        apiKey: null,
+        headers: null,
+        models: [{ id: "gw-model-1", name: "GW 1" }],
+      }),
+    );
+    expect(await clearRes.json()).toMatchObject({
+      provider: { id: "private-gw", hasCustomApiKey: false, customHeaderNames: [] },
+    });
   });
 });
 

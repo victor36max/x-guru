@@ -130,12 +130,36 @@ function parseDeviceOrAuthEvent(raw: Record<string, unknown>): OAuthAttemptEvent
   return null;
 }
 
+function parseInfoLinks(
+  raw: unknown,
+): readonly { readonly url: string; readonly label?: string }[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  const links: { readonly url: string; readonly label?: string }[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item["url"] !== "string") {
+      continue;
+    }
+    const trimmedUrl = item["url"].trim();
+    if (!/^https?:\/\//iu.test(trimmedUrl)) {
+      continue;
+    }
+    const rawLabel = typeof item["label"] === "string" ? item["label"].trim() : "";
+    links.push(rawLabel.length > 0 ? { url: trimmedUrl, label: rawLabel } : { url: trimmedUrl });
+  }
+  return links.length > 0 ? links : undefined;
+}
+
 function parseStatusOrTerminalEvent(raw: Record<string, unknown>): OAuthAttemptEventDto | null {
   if (raw["type"] === "progress" && typeof raw["message"] === "string") {
     return { type: "progress", message: raw["message"] };
   }
   if (raw["type"] === "info" && typeof raw["message"] === "string") {
-    return { type: "info", message: raw["message"] };
+    const links = parseInfoLinks(raw["links"]);
+    return links === undefined
+      ? { type: "info", message: raw["message"] }
+      : { type: "info", message: raw["message"], links };
   }
   if (raw["type"] === "prompt") {
     const prompt = parsePublicPrompt(raw["prompt"]);
@@ -216,19 +240,29 @@ export function applyOAuthEvent(
 export function applyInitialSnapshot(snapshot: OAuthAttemptSnapshotDto): OAuthAttemptState {
   let next: OAuthAttemptState = {
     ...INITIAL_OAUTH_STATE,
-    phase: snapshot.status === "waiting_prompt" ? "waiting_prompt" : "working",
+    phase: "working",
     attemptId: snapshot.attemptId,
-    pendingPrompt: snapshot.pendingPrompt,
     errorMessage: snapshot.error,
   };
   for (const notice of snapshot.notices) {
+    if (notice.type === "prompt") {
+      continue;
+    }
     next = applyOAuthEvent(next, notice);
   }
   if (snapshot.status === "done") {
-    return { ...next, phase: "done", pendingPrompt: null };
+    return { ...next, phase: "done", pendingPrompt: null, errorMessage: null };
   }
   if (snapshot.status === "error" || snapshot.status === "cancelled") {
-    return { ...next, phase: "error", pendingPrompt: null };
+    return {
+      ...next,
+      phase: "error",
+      pendingPrompt: null,
+      errorMessage: snapshot.error ?? next.errorMessage,
+    };
   }
-  return next;
+  if (snapshot.status === "waiting_prompt" && snapshot.pendingPrompt !== null) {
+    return { ...next, phase: "waiting_prompt", pendingPrompt: snapshot.pendingPrompt };
+  }
+  return { ...next, phase: "working", pendingPrompt: null };
 }

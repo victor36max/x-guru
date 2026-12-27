@@ -102,6 +102,8 @@ export interface ProviderSummaryDto {
   readonly expiresAt: number | null;
   readonly modelCount: number;
   readonly isCustom: boolean;
+  readonly hasCustomApiKey?: boolean;
+  readonly customHeaderNames?: readonly string[];
 }
 
 export interface ModelSummaryDto {

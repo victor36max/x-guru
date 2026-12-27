@@ -4,14 +4,16 @@ import {
   type SetStateAction,
   type SyntheticEvent,
   useCallback,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
   type ProviderSummaryDto,
-  aiQueryKeys,
   deleteCustomAiProvider,
   fetchAiModels,
+  invalidateAiProviderQueries,
   upsertCustomAiProvider,
 } from "../../lib";
 import {
@@ -32,8 +34,7 @@ function useCustomProviderMutations(
 ) {
   const queryClient = useQueryClient();
   const invalidate = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: aiQueryKeys.providers });
-    void queryClient.invalidateQueries({ queryKey: aiQueryKeys.models });
+    invalidateAiProviderQueries(queryClient);
   }, [queryClient]);
   const saveMutation = useMutation({
     mutationFn: (built: ReturnType<typeof buildCustomProviderPayload>) =>
@@ -73,43 +74,62 @@ interface CustomControllerSetters {
 
 function useCustomEditLoader(s: CustomControllerSetters) {
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+  const cancelPendingEdit = useCallback(() => {
+    requestIdRef.current += 1;
+    setLoadingEditId(null);
+  }, []);
+  useEffect(() => cancelPendingEdit, [cancelPendingEdit]);
   const onEditClick = useCallback(
     (provider: ProviderSummaryDto) => {
+      const requestId = requestIdRef.current + 1;
+      requestIdRef.current = requestId;
       setLoadingEditId(provider.id);
       s.setErrorMessage(null);
       s.setSavedMessage(null);
       void (async () => {
         try {
           const res = await fetchAiModels({ configuredOnly: false, providerId: provider.id });
+          if (requestIdRef.current !== requestId) {
+            return;
+          }
           s.setDraft(buildDraftFromExistingCustom(provider, res.models));
           s.setIsEditing(true);
         } catch (err) {
+          if (requestIdRef.current !== requestId) {
+            return;
+          }
           s.setErrorMessage(
             err instanceof Error ? err.message : "Could not load custom provider models.",
           );
         } finally {
-          setLoadingEditId(null);
+          if (requestIdRef.current === requestId) {
+            setLoadingEditId(null);
+          }
         }
       })();
     },
     [s],
   );
-  return { loadingEditId, onEditClick };
+  return { loadingEditId, onEditClick, cancelPendingEdit };
 }
 
 function useCustomFormActions(
   draft: CustomProviderFormDraft,
+  isEditing: boolean,
   s: CustomControllerSetters,
+  cancelPendingEdit: () => void,
   saveMutate: (built: ReturnType<typeof buildCustomProviderPayload>) => void,
 ) {
   const resetTo = useCallback(
     (nextDraft: CustomProviderFormDraft, editing: boolean) => {
+      cancelPendingEdit();
       s.setDraft(nextDraft);
       s.setIsEditing(editing);
       s.setErrorMessage(null);
       s.setSavedMessage(null);
     },
-    [s],
+    [cancelPendingEdit, s],
   );
   const onLoadOllamaPreset = useCallback(() => {
     resetTo(createOllamaPresetDraft(), false);
@@ -126,12 +146,12 @@ function useCustomFormActions(
       s.setErrorMessage(null);
       s.setSavedMessage(null);
       try {
-        saveMutate(buildCustomProviderPayload(draft));
+        saveMutate(buildCustomProviderPayload(draft, isEditing));
       } catch (err) {
         s.setErrorMessage(err instanceof Error ? err.message : "Invalid custom provider settings.");
       }
     },
-    [draft, s, saveMutate],
+    [draft, isEditing, s, saveMutate],
   );
   return { onLoadOllamaPreset, onLoadLmStudioPreset, onResetForm, onSubmit };
 }
@@ -140,18 +160,21 @@ function useCustomStatusCallbacks(
   draftProviderId: string,
   isEditing: boolean,
   s: CustomControllerSetters,
+  cancelPendingEdit: () => void,
 ) {
   const onSaved = useCallback(
     (name: string) => {
+      cancelPendingEdit();
       s.setErrorMessage(null);
       s.setSavedMessage(`Custom provider "${name}" saved to models.json.`);
       s.setDraft(createEmptyCustomDraft());
       s.setIsEditing(false);
     },
-    [s],
+    [cancelPendingEdit, s],
   );
   const onDeleted = useCallback(
     (providerId: string) => {
+      cancelPendingEdit();
       s.setErrorMessage(null);
       s.setSavedMessage(`Deleted custom provider "${providerId}".`);
       if (isEditing && draftProviderId === providerId) {
@@ -159,7 +182,7 @@ function useCustomStatusCallbacks(
         s.setIsEditing(false);
       }
     },
-    [draftProviderId, isEditing, s],
+    [cancelPendingEdit, draftProviderId, isEditing, s],
   );
   const onFailed = useCallback(
     (msg: string) => {
@@ -181,7 +204,8 @@ export function useCustomProvidersController() {
     () => ({ setDraft, setIsEditing, setSavedMessage, setErrorMessage }),
     [],
   );
-  const status = useCustomStatusCallbacks(draft.providerId, isEditing, setters);
+  const { loadingEditId, onEditClick, cancelPendingEdit } = useCustomEditLoader(setters);
+  const status = useCustomStatusCallbacks(draft.providerId, isEditing, setters, cancelPendingEdit);
   const fields = useCustomDraftFieldHandlers(setDraft);
   const { saveMutation, deleteMutation } = useCustomProviderMutations(
     status.onSaved,
@@ -189,14 +213,19 @@ export function useCustomProvidersController() {
     status.onFailed,
     setDeletingId,
   );
-  const { loadingEditId, onEditClick } = useCustomEditLoader(setters);
   const onDeleteClick = useCallback(
     (id: string) => {
       deleteMutation.mutate(id);
     },
     [deleteMutation],
   );
-  const formActions = useCustomFormActions(draft, setters, saveMutation.mutate);
+  const formActions = useCustomFormActions(
+    draft,
+    isEditing,
+    setters,
+    cancelPendingEdit,
+    saveMutation.mutate,
+  );
   return {
     draft,
     isEditing,

@@ -17,9 +17,10 @@ import {
   wrapBuiltinProviderWithConfig,
 } from "./custom-providers.js";
 import {
+  type CustomProviderUpsertInput,
   loadModelsJsonFile,
   modifyModelsJsonFile,
-  validateCustomProviderConfig,
+  validateCustomProviderUpsert,
   validateProviderId,
 } from "./models-config.js";
 import type { CustomProviderConfig, ModelSummaryDto, ProviderSummaryDto } from "./types.js";
@@ -49,6 +50,7 @@ export function createServerAuthContext(env?: Record<string, string | undefined>
 export interface ProviderRegistryState {
   readonly customProviderIds: Set<string>;
   readonly overrideProviderIds: Set<string>;
+  readonly customConfigs: Map<string, CustomProviderConfig>;
 }
 
 export interface RuntimeCore {
@@ -67,6 +69,7 @@ export function reloadProvidersIntoModels(
   models.clearProviders();
   state.customProviderIds.clear();
   state.overrideProviderIds.clear();
+  state.customConfigs.clear();
 
   const builtinMap = new Map<string, Provider>();
   for (const builtin of builtinProviders()) {
@@ -76,6 +79,7 @@ export function reloadProvidersIntoModels(
 
   const customFile = loadModelsJsonFile(dataDir);
   for (const [providerId, cfg] of Object.entries(customFile.providers)) {
+    state.customConfigs.set(providerId, cfg);
     const existingBuiltin = builtinMap.get(providerId);
     if (existingBuiltin === undefined) {
       state.customProviderIds.add(providerId);
@@ -107,6 +111,17 @@ export async function buildProviderSummary(
     authKind = isCustom ? "custom" : "env";
   }
 
+  const customConfig = state.customConfigs.get(provider.id);
+  const customMetadata =
+    customConfig === undefined
+      ? {}
+      : {
+          hasCustomApiKey:
+            customConfig.apiKey !== undefined && customConfig.apiKey.trim().length > 0,
+          customHeaderNames:
+            customConfig.headers === undefined ? [] : Object.keys(customConfig.headers),
+        };
+
   return {
     id: provider.id,
     name: provider.name,
@@ -122,6 +137,7 @@ export async function buildProviderSummary(
     expiresAt: stored?.type === "oauth" ? stored.expires : null,
     modelCount: provider.getModels().length,
     isCustom,
+    ...customMetadata,
   };
 }
 
@@ -164,19 +180,65 @@ export async function setProviderKey(
   return buildProviderSummary(provider, core.models, core.credentialStore, core.state);
 }
 
+function resolveUpsertApiKey(
+  prev: CustomProviderConfig | undefined,
+  input: CustomProviderUpsertInput,
+): string | undefined {
+  if (input.clearApiKey) {
+    return undefined;
+  }
+  if (input.config.apiKey !== undefined) {
+    return input.config.apiKey.length > 0 ? input.config.apiKey : undefined;
+  }
+  return prev?.apiKey;
+}
+
+function resolveUpsertHeaders(
+  prev: CustomProviderConfig | undefined,
+  input: CustomProviderUpsertInput,
+): CustomProviderConfig["headers"] {
+  if (input.clearHeaders) {
+    return undefined;
+  }
+  if (input.config.headers !== undefined) {
+    return Object.keys(input.config.headers).length > 0 ? input.config.headers : undefined;
+  }
+  return prev?.headers;
+}
+
+function mergeCustomProviderConfig(
+  prev: CustomProviderConfig | undefined,
+  input: CustomProviderUpsertInput,
+): CustomProviderConfig {
+  const next = input.config;
+  return {
+    name: next.name ?? prev?.name,
+    baseUrl: next.baseUrl ?? prev?.baseUrl,
+    api: next.api ?? prev?.api,
+    apiKey: resolveUpsertApiKey(prev, input),
+    authHeader: next.authHeader ?? prev?.authHeader,
+    headers: resolveUpsertHeaders(prev, input),
+    models: next.models ?? prev?.models,
+    modelOverrides: next.modelOverrides ?? prev?.modelOverrides,
+  };
+}
+
 export async function upsertCustomProviderEntry(
   core: RuntimeCore,
   rawProviderId: string,
   rawConfig: unknown,
 ): Promise<ProviderSummaryDto> {
   const providerId = validateProviderId(rawProviderId);
-  const config: CustomProviderConfig = validateCustomProviderConfig(rawConfig, {
+  const input = validateCustomProviderUpsert(rawConfig, {
     allowCommandApiKey: false,
   });
-  await modifyModelsJsonFile(core.dataDir, (existing) => ({
-    next: { providers: { ...existing.providers, [providerId]: config } },
-    result: undefined,
-  }));
+  await modifyModelsJsonFile(core.dataDir, (existing) => {
+    const merged = mergeCustomProviderConfig(existing.providers[providerId], input);
+    return {
+      next: { providers: { ...existing.providers, [providerId]: merged } },
+      result: undefined,
+    };
+  });
   core.reload();
   const provider = core.models.getProvider(providerId);
   if (provider === undefined) {

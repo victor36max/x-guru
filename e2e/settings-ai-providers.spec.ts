@@ -15,13 +15,17 @@ function trackPageErrors(page: Page) {
   return { consoleErrors, pageErrors };
 }
 
-function makeMockAttempt(status: string, notices: readonly unknown[] = []) {
+function makeMockAttempt(
+  status: string,
+  notices: readonly unknown[] = [],
+  pendingPrompt: unknown = null,
+) {
   return {
     attemptId: "e2e-oauth-1",
     providerId: "xai",
     authType: "oauth",
     status,
-    pendingPrompt: null,
+    pendingPrompt,
     notices,
     error: status === "cancelled" ? "Cancelled" : null,
     createdAt: new Date().toISOString(),
@@ -36,6 +40,12 @@ function readAnswerValue(raw: unknown): string | null {
   return null;
 }
 
+const MOCK_MANUAL_PROMPT = {
+  promptId: "manual-1",
+  type: "manual_code",
+  message: "Paste callback code if redirect did not return",
+} as const;
+
 const MOCK_OAUTH_NOTICES = [
   {
     type: "device_code",
@@ -45,12 +55,13 @@ const MOCK_OAUTH_NOTICES = [
     expiresInSeconds: 180,
   },
   {
+    type: "info",
+    message: "Need help activating your device?",
+    links: [{ url: "https://x.ai/docs", label: "xAI Activation Docs" }],
+  },
+  {
     type: "prompt",
-    prompt: {
-      promptId: "manual-1",
-      type: "manual_code",
-      message: "Paste callback code if redirect did not return",
-    },
+    prompt: MOCK_MANUAL_PROMPT,
   },
 ] as const;
 
@@ -63,7 +74,9 @@ async function installMockOAuthRoutes(page: Page, onAnswer: (value: string | nul
     route.fulfill({
       status: 201,
       contentType: "application/json",
-      body: JSON.stringify({ attempt: makeMockAttempt("working", MOCK_OAUTH_NOTICES) }),
+      body: JSON.stringify({
+        attempt: makeMockAttempt("waiting_prompt", MOCK_OAUTH_NOTICES, MOCK_MANUAL_PROMPT),
+      }),
     }),
   );
   await page.route("**/api/ai/auth/stream/e2e-oauth-1", async (route) => {
@@ -100,6 +113,10 @@ async function runMockedOAuthDialogFlow(page: Page) {
   });
   await page.getByRole("button", { name: "Sign in to xAI" }).click();
   await expect(page.getByTestId("oauth-device-code")).toHaveText("XGURU-2026");
+  await expect(page.getByRole("link", { name: "xAI Activation Docs" })).toHaveAttribute(
+    "href",
+    "https://x.ai/docs",
+  );
   await page.getByRole("button", { name: "Doesn't work?" }).click();
   await expect(page.getByTestId("oauth-troubleshoot-panel")).toBeVisible();
   await page.getByLabel(/Paste callback code/u).fill("e2e-manual-code-42");

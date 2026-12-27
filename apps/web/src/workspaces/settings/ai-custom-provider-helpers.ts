@@ -28,7 +28,11 @@ export interface CustomProviderFormDraft {
   readonly api: CompatibleApi;
   readonly baseUrl: string;
   readonly apiKey: string;
+  readonly hasExistingApiKey: boolean;
+  readonly clearApiKey: boolean;
   readonly headers: readonly HeaderDraftRow[];
+  readonly existingHeaderNames: readonly string[];
+  readonly clearHeaders: boolean;
   readonly models: readonly CustomModelDraftRow[];
 }
 
@@ -54,7 +58,11 @@ export function createEmptyCustomDraft(): CustomProviderFormDraft {
     api: "openai-completions",
     baseUrl: "",
     apiKey: "",
+    hasExistingApiKey: false,
+    clearApiKey: false,
     headers: [],
+    existingHeaderNames: [],
+    clearHeaders: false,
     models: [createEmptyModelRow(1)],
   };
 }
@@ -66,7 +74,11 @@ export function createOllamaPresetDraft(): CustomProviderFormDraft {
     api: "openai-completions",
     baseUrl: "http://127.0.0.1:11434/v1",
     apiKey: "",
+    hasExistingApiKey: false,
+    clearApiKey: false,
     headers: [],
+    existingHeaderNames: [],
+    clearHeaders: false,
     models: [
       {
         key: "ollama-1",
@@ -87,7 +99,11 @@ export function createLmStudioPresetDraft(): CustomProviderFormDraft {
     api: "openai-completions",
     baseUrl: "http://127.0.0.1:1234/v1",
     apiKey: "",
+    hasExistingApiKey: false,
+    clearApiKey: false,
     headers: [],
+    existingHeaderNames: [],
+    clearHeaders: false,
     models: [
       {
         key: "lmstudio-1",
@@ -127,7 +143,11 @@ export function buildDraftFromExistingCustom(
     api: resolvedApi,
     baseUrl: provider.baseUrl ?? "",
     apiKey: "",
+    hasExistingApiKey: provider.hasCustomApiKey === true,
+    clearApiKey: false,
     headers: [],
+    existingHeaderNames: provider.customHeaderNames ?? [],
+    clearHeaders: false,
     models: rows,
   };
 }
@@ -176,7 +196,10 @@ function parseHeadersMap(rows: readonly HeaderDraftRow[]): Record<string, string
   return Object.keys(headers).length > 0 ? headers : undefined;
 }
 
-export function buildCustomProviderPayload(draft: CustomProviderFormDraft): {
+export function buildCustomProviderPayload(
+  draft: CustomProviderFormDraft,
+  isEditing = false,
+): {
   readonly providerId: string;
   readonly payload: CustomProviderUpsertPayload;
 } {
@@ -196,14 +219,18 @@ export function buildCustomProviderPayload(draft: CustomProviderFormDraft): {
       'Shell command API keys ("!cmd") cannot be saved over HTTP; edit models.json directly on disk.',
     );
   }
+  const parsedHeaders = parseHeadersMap(draft.headers);
+  const resolvedApiKey =
+    apiKey.length > 0 ? apiKey : isEditing && draft.clearApiKey ? null : undefined;
+  const resolvedHeaders = parsedHeaders ?? (isEditing && draft.clearHeaders ? null : undefined);
   return {
     providerId,
     payload: {
       name: draft.name.trim().length > 0 ? draft.name.trim() : providerId,
       baseUrl,
       api: draft.api,
-      apiKey: apiKey.length > 0 ? apiKey : undefined,
-      headers: parseHeadersMap(draft.headers),
+      apiKey: resolvedApiKey,
+      headers: resolvedHeaders,
       models: parseCustomModelsList(draft.models),
     },
   };

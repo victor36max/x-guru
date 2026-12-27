@@ -15,6 +15,8 @@ import type {
 
 const isSingleVisualAsset = (v: unknown): v is { readonly asset: VisualAssetDto } =>
   hasAllKeys(v, ["asset"]);
+const isVisualAssetsList = (v: unknown): v is { readonly assets: readonly VisualAssetDto[] } =>
+  hasAllKeys(v, ["assets"]);
 const isV2MineRes = (v: unknown): v is V2MineResponseDto =>
   hasAllKeys(v, [
     "totalComments",
@@ -30,6 +32,14 @@ const isMultiplyRes = (v: unknown): v is MultiplyIdeaResponseDto => hasAllKeys(v
 const isSelfQuoteDueRes = (v: unknown): v is SelfQuoteDueResponseDto => hasAllKeys(v, ["posts"]);
 const isContextPromptRes = (v: unknown): v is StudioContextPromptResponseDto =>
   hasAllKeys(v, ["pack"]);
+
+export function fetchVisualAssets(
+  postId?: string,
+): Promise<{ readonly assets: readonly VisualAssetDto[] }> {
+  const query =
+    postId !== undefined && postId.length > 0 ? `?postId=${encodeURIComponent(postId)}` : "";
+  return requestJson(`/api/studio/visual-assets${query}`, isVisualAssetsList);
+}
 
 export function createVisualAsset(
   payload: CreateVisualAssetPayload,

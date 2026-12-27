@@ -7,14 +7,19 @@ import {
   type QuestProgressSummary,
   THIRTY_DAY_QUESTS,
 } from "@x-guru/core";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   PORCELAIN_CARD,
   PORCELAIN_TAB_CLASS,
   SKELETON_PORCELAIN,
 } from "../../components/ui";
-import type { QuestDayRecordDto, QuestListResponseDto } from "../../lib";
+import {
+  type QuestDayRecordDto,
+  type QuestListResponseDto,
+  pollForDomElementAndBeacon,
+  useAgentQuestDay,
+} from "../../lib";
 import { ActiveMissionSpotlight, MissionToolLink } from "./today-quest-spotlight";
 
 const PHASE_TABS: readonly {
@@ -199,12 +204,45 @@ function QuestCardHeader({ completedCount }: { readonly completedCount: number }
   );
 }
 
-export function TodayQuestCard(p: TodayQuestCardProps) {
+function phaseForQuestDay(day: number): QuestPhaseId {
+  if (day <= 7) {
+    return "get_a_face";
+  }
+  if (day <= 14) {
+    return "make_noise";
+  }
+  if (day <= 21) {
+    return "find_the_shape";
+  }
+  return "ride_it";
+}
+
+function useQuestPhaseSelection(defaultPhase: QuestPhaseId | undefined) {
   const [selectedPhase, setSelectedPhase] = useState<string | null>(null);
-  const activePhase = selectedPhase ?? p.questSummary?.currentPhase ?? "get_a_face";
+  const cancelPollRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      cancelPollRef.current?.();
+      cancelPollRef.current = null;
+    },
+    [],
+  );
   const onPhaseChange = useCallback((next: string | null) => {
     setSelectedPhase(next);
   }, []);
+  const handleAgentQuestDay = useCallback((day: number) => {
+    setSelectedPhase(phaseForQuestDay(day));
+    cancelPollRef.current?.();
+    cancelPollRef.current = pollForDomElementAndBeacon(`quest_day:${String(day)}`, () =>
+      document.querySelector(`[data-testid="quest-day-row-${String(day)}"]`),
+    );
+  }, []);
+  useAgentQuestDay(handleAgentQuestDay);
+  return { activePhase: selectedPhase ?? defaultPhase ?? "get_a_face", onPhaseChange };
+}
+
+export function TodayQuestCard(p: TodayQuestCardProps) {
+  const { activePhase, onPhaseChange } = useQuestPhaseSelection(p.questSummary?.currentPhase);
   const recordByDay = new Map<number, QuestDayRecordDto>();
   for (const row of p.questData?.days ?? []) {
     recordByDay.set(row.dayNumber, row);

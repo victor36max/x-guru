@@ -1,5 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { dispatchAgentUiCommand } from "./agent-ui-bridge";
 import { aiQueryKeys } from "./ai-api";
 import { fetchLiveSnapshot, queryKeys } from "./api-client";
 import type { LiveSnapshotDto } from "./api-types";
@@ -57,16 +58,25 @@ function invalidateLiveQueries(queryClient: QueryClient) {
   }
 }
 
+function handleUiCommandEvent(event: Event): void {
+  if (event instanceof MessageEvent && typeof event.data === "string") {
+    try {
+      const parsed: unknown = JSON.parse(event.data);
+      dispatchAgentUiCommand(parsed);
+    } catch {
+      // Ignore malformed ui.command SSE frame.
+    }
+  }
+}
+
 function attachSseSubscription(
   queryClient: QueryClient,
   onConnectedChange: (connected: boolean) => void,
 ): () => void {
   const source = new EventSource("/api/events/stream");
-
   const invalidateAll = () => {
     invalidateLiveQueries(queryClient);
   };
-
   const handleConnected = (event: Event) => {
     onConnectedChange(true);
     if (event instanceof MessageEvent && typeof event.data === "string") {
@@ -80,12 +90,12 @@ function attachSseSubscription(
       }
     }
   };
-
   const handleError = () => {
     onConnectedChange(false);
   };
 
   source.addEventListener("connected", handleConnected);
+  source.addEventListener("ui.command", handleUiCommandEvent);
   for (const eventName of INVALIDATION_EVENTS) {
     source.addEventListener(eventName, invalidateAll);
   }
@@ -93,6 +103,7 @@ function attachSseSubscription(
 
   return () => {
     source.removeEventListener("connected", handleConnected);
+    source.removeEventListener("ui.command", handleUiCommandEvent);
     for (const eventName of INVALIDATION_EVENTS) {
       source.removeEventListener(eventName, invalidateAll);
     }

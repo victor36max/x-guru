@@ -250,6 +250,7 @@ export function ActiveExperimentPanel({ experiment }: { readonly experiment: Exp
   return (
     <section
       className={`${ENAMEL_CARD} space-y-4 border-[#1e5bff] p-5`}
+      data-agent-item={`experiment:${experiment.id}`}
       data-testid="active-experiment-lock"
     >
       <ActiveExperimentHeader experiment={experiment} />

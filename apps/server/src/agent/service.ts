@@ -10,7 +10,11 @@ import {
 } from "./session-store.js";
 import { CH16_QUICK_ACTIONS, loadRobotSkills, toSkillSummaryDto } from "./skills.js";
 import { resolveExplicitModelSelection, toSessionSummary } from "./sse-mapper.js";
-import { type XguruAgentTool, createAllXguruAgentTools } from "./tools/index.js";
+import {
+  type XguruAgentTool,
+  createAllXguruAgentTools,
+  createStatelessXguruAgentTools,
+} from "./tools/index.js";
 import {
   type AgentServiceState,
   applySessionModelPatch,
@@ -87,10 +91,13 @@ function buildAgentState(ctx: ServerContext, options: AgentServiceOptions): Agen
     ctx.dataDir !== undefined && ctx.dataDir.trim().length > 0
       ? resolve(ctx.dataDir.trim())
       : resolve(resolveDataDir(ctx.env));
+  const toolDeps = { ctx, getDataDir };
+  const statelessTools = createStatelessXguruAgentTools(toolDeps);
   return {
     ctx,
     activeAgents: new Map(),
-    tools: createAllXguruAgentTools({ ctx, getDataDir }),
+    statelessTools,
+    tools: createAllXguruAgentTools(toolDeps),
     effectiveStreamFn:
       options.streamFn ??
       ((model, context, opts) => ctx.getAi().models.streamSimple(model, context, opts)),

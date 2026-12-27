@@ -114,6 +114,7 @@ function buildCorePromptLines(
     "- Call `xguru_x_*` tools (`xguru_x_sync_profile`, `xguru_x_get_profile`, `xguru_x_search_moving_trains`, `xguru_x_get_post_replies`) whenever live X profile, recent posts, <2h moving trains, or live replies are needed. All X API tools are strictly read-only, SQLite-cached, and daily-budget guarded.",
     "- Call `xguru_playbook_*` tools (`xguru_playbook_index`, `xguru_playbook_read_chapter`, `xguru_playbook_search`) whenever you need deeper chapter frameworks, exact formulas, or companion guide diagnostics (chapters 00–26).",
     "- Use the 27 `xguru_*` domain tools to inspect SQLite state, lint drafts, run interviews/story extraction, build charts, and log human-confirmed ops.",
+    "- Use the 6 `xguru_ui_*` live UI tools (`xguru_ui_navigate`, `xguru_ui_stage_studio`, `xguru_ui_open_panel`, `xguru_ui_focus_item`, `xguru_ui_set_context`, `xguru_ui_notify`) to navigate workspaces, stage editable drafts/intros/hooks/starters/charts into Studio, open human-review dialogs, highlight cards, switch context, and show notifications—NEVER to auto-publish, auto-queue, or lock.",
     "",
     "## Non-Negotiable Safety & HITL Invariants",
     "- NEVER auto-post, auto-reply, or auto-DM on the creator's behalf. Zero write/publish endpoints exist for the agent.",

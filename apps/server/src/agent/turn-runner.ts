@@ -10,7 +10,7 @@ import { buildStageAwareSystemPrompt } from "./prompt.js";
 import { loadAgentSession, saveAgentSession } from "./session-store.js";
 import { resolveInvokedSkill } from "./skills.js";
 import { deriveAutoSessionTitle, mapAgentEventToSse, resolveTargetModel } from "./sse-mapper.js";
-import type { XguruAgentTool } from "./tools/index.js";
+import { type XguruAgentTool, createUiAgentTools } from "./tools/index.js";
 import type {
   AgentSessionRecord,
   AgentTurnSseEvent,
@@ -22,6 +22,7 @@ import type {
 export interface AgentServiceState {
   readonly ctx: ServerContext;
   readonly activeAgents: Map<string, Agent>;
+  readonly statelessTools: readonly XguruAgentTool[];
   readonly tools: readonly XguruAgentTool[];
   readonly effectiveStreamFn: StreamFn;
   readonly hasInjectedStreamFn: boolean;
@@ -169,7 +170,7 @@ function buildConfiguredAgent(
       systemPrompt,
       model,
       thinkingLevel,
-      tools: [...state.tools],
+      tools: [...state.statelessTools, ...createUiAgentTools({ ctx: state.ctx, sessionId })],
       messages: existing.messages.filter((m) => m.role !== "system"),
     },
     beforeToolCall: (beforeCtx) =>

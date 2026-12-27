@@ -1,7 +1,7 @@
 import { validateFourLineIntro } from "@x-guru/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createIntroVersion, pinIntroVersion, queryKeys } from "../../lib";
+import { createIntroVersion, pinIntroVersion, queryKeys, useAgentIntroStage } from "../../lib";
 import { copyTextToClipboard, formatMmSs } from "./studio-state";
 
 function useIntroCountdown(initialLockSeconds: number) {
@@ -186,6 +186,14 @@ function useIntroLinesState(onFirstInput: () => void) {
   const clearAll = useCallback(() => {
     setRaw(EMPTY_INTRO_LINES);
   }, []);
+  const stageLinesWithoutTimer = useCallback((staged: readonly string[]) => {
+    setRaw({
+      line1: staged[0] ?? "",
+      line2: staged[1] ?? "",
+      line3: staged[2] ?? "",
+      line4: staged[3] ?? "",
+    });
+  }, []);
   const validation = useMemo(() => validateFourLineIntro(raw), [raw]);
   const combinedText = useMemo(
     () =>
@@ -194,7 +202,15 @@ function useIntroLinesState(onFirstInput: () => void) {
         .join("\n\n"),
     [raw],
   );
-  return { ...raw, rawLines: raw, ...setters, clearAll, validation, combinedText };
+  return {
+    ...raw,
+    rawLines: raw,
+    ...setters,
+    clearAll,
+    stageLinesWithoutTimer,
+    validation,
+    combinedText,
+  };
 }
 
 function useIntroResetHandler(
@@ -214,6 +230,25 @@ function useIntroResetHandler(
   }, [clearAll, setErrorMessage, setSavedNotice, timer]);
 }
 
+function useIntroAgentStaging(
+  stageLinesWithoutTimer: (lines: readonly string[]) => void,
+  setSavedNotice: (v: string | null) => void,
+  setErrorMessage: (v: string | null) => void,
+): void {
+  const handleStage = useCallback(
+    (stagedLines: readonly string[]) => {
+      if (stagedLines.length === 0) {
+        return;
+      }
+      stageLinesWithoutTimer(stagedLines);
+      setErrorMessage(null);
+      setSavedNotice("Staged 4-line intro from agent — review and edit (timer not auto-locked).");
+    },
+    [setErrorMessage, setSavedNotice, stageLinesWithoutTimer],
+  );
+  useAgentIntroStage(handleStage);
+}
+
 export function useIntroStudioController(
   versionsCount: number,
   initialLockSeconds: number,
@@ -228,6 +263,7 @@ export function useIntroStudioController(
   const lines = useIntroLinesState(autoStart);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  useIntroAgentStaging(lines.stageLinesWithoutTimer, setSavedNotice, setErrorMessage);
   const { createMutation, pinMutation } = useIntroMutations(
     lines.rawLines,
     versionsCount,

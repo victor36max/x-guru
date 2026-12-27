@@ -17,42 +17,40 @@ import type { ExperimentDto, ExperimentsResponseDto, VaultLabPostDto } from "../
 import { ActiveExperimentPanel } from "./lab-active-experiment";
 import { useRepairExperimentForm } from "./lab-repair-hooks";
 
-function RepairTableRowItem({
-  row,
-  matched,
-  selected,
-  disabled,
-  onPick,
-}: {
+function RepairTableRowItem(p: {
   readonly row: RepairTableRow;
   readonly matched: boolean;
   readonly selected: boolean;
   readonly disabled: boolean;
   readonly onPick: (row: RepairTableRow) => void;
 }) {
+  const { onPick, row } = p;
   const handlePick = useCallback(() => {
     onPick(row);
   }, [onPick, row]);
   return (
-    <tr className={selected ? "bg-[#eff4ff]" : matched ? "bg-[#fffbeb]" : "bg-white"}>
+    <tr
+      className={p.selected ? "bg-[#eff4ff]" : p.matched ? "bg-[#fffbeb]" : "bg-white"}
+      data-agent-item={`repair_row:${p.row.key}`}
+    >
       <td className="px-3 py-2.5 font-bold text-[#0f172a]">
-        {row.symptom}
-        {matched ? (
+        {p.row.symptom}
+        {p.matched ? (
           <span className="ml-2 rounded-full border border-[#ffc20e] bg-white px-2 py-0.5 text-[10px] font-bold text-[#b45309]">
             MATCH
           </span>
         ) : null}
       </td>
-      <td className="px-3 py-2.5 text-[#475569]">{row.probableCause}</td>
-      <td className="px-3 py-2.5 font-medium text-[#0f172a]">{row.whatToChange}</td>
+      <td className="px-3 py-2.5 text-[#475569]">{p.row.probableCause}</td>
+      <td className="px-3 py-2.5 font-medium text-[#0f172a]">{p.row.whatToChange}</td>
       <td className="px-3 py-2.5 text-right">
         <Button
-          aria-label={`Select repair row ${row.symptom}`}
+          aria-label={`Select repair row ${p.row.symptom}`}
           className={BTN_PORCELAIN_SECONDARY}
-          disabled={disabled}
+          disabled={p.disabled}
           onClick={handlePick}
         >
-          {selected ? "Selected" : "Test (10 Posts)"}
+          {p.selected ? "Selected" : "Test (10 Posts)"}
         </Button>
       </td>
     </tr>
@@ -235,7 +233,7 @@ function ExperimentHistoryCard({ history }: { readonly history: readonly Experim
           </thead>
           <tbody className="divide-y divide-[#24345e]">
             {past.slice(0, 6).map((item) => (
-              <tr key={item.id}>
+              <tr key={item.id} data-agent-item={`experiment:${item.id}`}>
                 <td className="py-2 pr-3 font-semibold text-white">
                   {item.repairRowKey.replaceAll("_", " ")}
                 </td>

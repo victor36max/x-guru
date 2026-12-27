@@ -1,0 +1,226 @@
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useSyncExternalStore } from "react";
+import {
+  type AgentUiBridgeSnapshot,
+  type PendingFocusRequest,
+  type PendingNotification,
+  type PendingRouteNav,
+  agentUiToaster,
+  consumeAgentBridgeSlot,
+  consumeAgentNotifications,
+  getAgentUiBridgeSnapshot,
+  pollForDomElementAndBeacon,
+  subscribeAgentUiBridge,
+} from "./agent-ui-bridge-store";
+import type { AgentUiFocusKind, AgentUiRoute, NotifyCommandPayload } from "./agent-ui-bridge-types";
+import { copyToClipboard } from "./clipboard";
+
+export * from "./agent-ui-bridge-store";
+export * from "./agent-ui-bridge-types";
+
+export function useAgentUiBridgeStore(): AgentUiBridgeSnapshot {
+  return useSyncExternalStore(
+    subscribeAgentUiBridge,
+    getAgentUiBridgeSnapshot,
+    getAgentUiBridgeSnapshot,
+  );
+}
+
+function preserveDrawerInputFocus(callback: () => void): void {
+  const active =
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+  const shouldKeep = active !== null && active.closest("[data-agent-keep-focus]") !== null;
+  callback();
+  if (shouldKeep) {
+    requestAnimationFrame(() => {
+      if (active.isConnected && document.activeElement !== active) {
+        active.focus({ preventScroll: true });
+      }
+    });
+  }
+}
+
+function showAgentToast(
+  payload: NotifyCommandPayload,
+  onNavigateRoute: (route: AgentUiRoute) => void,
+): void {
+  const action =
+    payload.action === undefined
+      ? undefined
+      : {
+          label: payload.action.label,
+          onAction: () => {
+            if (payload.action?.route !== undefined) {
+              onNavigateRoute(payload.action.route);
+              return;
+            }
+            if (payload.action?.copyText !== undefined) {
+              void copyToClipboard(payload.action.copyText);
+            }
+          },
+        };
+  const opts = { description: payload.detail, action, priority: "polite" as const };
+  if (payload.tone === "success") {
+    agentUiToaster.success(payload.title, opts);
+    return;
+  }
+  if (payload.tone === "warning") {
+    agentUiToaster.warning(payload.title, opts);
+    return;
+  }
+  agentUiToaster.info(payload.title, opts);
+}
+
+function findAgentItemElement(kind: AgentUiFocusKind, id: string): HTMLElement | null {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const targetValue = `${kind}:${id}`;
+  for (const el of document.querySelectorAll("[data-agent-item]")) {
+    if (el instanceof HTMLElement && el.dataset.agentItem === targetValue) {
+      return el;
+    }
+  }
+  return null;
+}
+
+function useBridgeNavigationEffect(
+  pendingNavigation: PendingRouteNav | null,
+  currentPath: string,
+  navigate: ReturnType<typeof useNavigate>,
+): void {
+  useEffect(() => {
+    if (pendingNavigation === null) {
+      return;
+    }
+    const { seq, route } = pendingNavigation;
+    consumeAgentBridgeSlot("pendingNavigation", seq);
+    if (currentPath !== route) {
+      preserveDrawerInputFocus(() => {
+        void navigate({ to: route });
+      });
+    }
+  }, [currentPath, navigate, pendingNavigation]);
+}
+
+function useBridgeNotificationEffect(
+  pendingNotifications: readonly PendingNotification[],
+  navigate: ReturnType<typeof useNavigate>,
+): void {
+  useEffect(() => {
+    if (pendingNotifications.length === 0) {
+      return;
+    }
+    const items = [...pendingNotifications];
+    consumeAgentNotifications(items.map((item) => item.seq));
+    for (const item of items) {
+      showAgentToast(item.payload, (route) => {
+        preserveDrawerInputFocus(() => {
+          void navigate({ to: route });
+        });
+      });
+    }
+  }, [navigate, pendingNotifications]);
+}
+
+function useBridgeFocusEffect(pendingFocus: PendingFocusRequest | null): void {
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    if (pendingFocus !== null) {
+      const { seq, kind, id } = pendingFocus;
+      cleanup = pollForDomElementAndBeacon(
+        `${kind}:${id}`,
+        () => findAgentItemElement(kind, id),
+        () => {
+          consumeAgentBridgeSlot("pendingFocus", seq);
+        },
+      );
+    }
+    return cleanup;
+  }, [pendingFocus]);
+}
+
+export function useAgentUiBridge(): void {
+  const navigate = useNavigate();
+  const currentPath = useRouterState({ select: (state) => state.location.pathname });
+  const snap = useAgentUiBridgeStore();
+  useBridgeNavigationEffect(snap.pendingNavigation, currentPath, navigate);
+  useBridgeNotificationEffect(snap.pendingNotifications, navigate);
+  useBridgeFocusEffect(snap.pendingFocus);
+}
+
+export function useAgentRouteTab(route: AgentUiRoute, onTab: (tab: string) => void): void {
+  const pendingRouteTab = useAgentUiBridgeStore().pendingRouteTab;
+  useEffect(() => {
+    if (pendingRouteTab === null || pendingRouteTab.route !== route) {
+      return;
+    }
+    consumeAgentBridgeSlot("pendingRouteTab", pendingRouteTab.seq);
+    onTab(pendingRouteTab.tab);
+  }, [onTab, pendingRouteTab, route]);
+}
+
+export function useAgentIntroStage(
+  onStage: (lines: readonly string[], title?: string) => void,
+): void {
+  const pendingIntroStage = useAgentUiBridgeStore().pendingIntroStage;
+  useEffect(() => {
+    if (pendingIntroStage === null) {
+      return;
+    }
+    consumeAgentBridgeSlot("pendingIntroStage", pendingIntroStage.seq);
+    onStage(pendingIntroStage.lines, pendingIntroStage.title);
+  }, [onStage, pendingIntroStage]);
+}
+
+export function useAgentChartStage(onStage: (chartAssetId: string, title?: string) => void): void {
+  const pendingChartStage = useAgentUiBridgeStore().pendingChartStage;
+  useEffect(() => {
+    if (pendingChartStage === null) {
+      return;
+    }
+    consumeAgentBridgeSlot("pendingChartStage", pendingChartStage.seq);
+    onStage(pendingChartStage.chartAssetId, pendingChartStage.title);
+  }, [onStage, pendingChartStage]);
+}
+
+export function useAgentCommandPaletteOpen(onOpen: () => void): void {
+  const pendingPanel = useAgentUiBridgeStore().pendingPanel;
+  useEffect(() => {
+    if (pendingPanel?.panel !== "command_palette") {
+      return;
+    }
+    consumeAgentBridgeSlot("pendingPanel", pendingPanel.seq);
+    onOpen();
+  }, [onOpen, pendingPanel]);
+}
+
+export function useAgentCalibrationStep(onStep: (step: 1 | 2 | 3 | 4) => void): void {
+  const pendingContext = useAgentUiBridgeStore().pendingContext;
+  useEffect(() => {
+    if (pendingContext?.mode !== "calibration_step") {
+      return;
+    }
+    const raw = Number(pendingContext.value);
+    consumeAgentBridgeSlot("pendingContext", pendingContext.seq);
+    if (raw === 1 || raw === 2 || raw === 3 || raw === 4) {
+      onStep(raw);
+    }
+  }, [onStep, pendingContext]);
+}
+
+export function useAgentQuestDay(onDay: (day: number) => void): void {
+  const pendingContext = useAgentUiBridgeStore().pendingContext;
+  useEffect(() => {
+    if (pendingContext?.mode !== "quest_day") {
+      return;
+    }
+    const raw = Number(pendingContext.value);
+    consumeAgentBridgeSlot("pendingContext", pendingContext.seq);
+    if (Number.isInteger(raw) && raw >= 1 && raw <= 30) {
+      onDay(raw);
+    }
+  }, [onDay, pendingContext]);
+}

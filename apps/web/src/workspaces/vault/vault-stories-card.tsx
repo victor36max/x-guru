@@ -104,7 +104,10 @@ export function StoryCardItem({
     onDelete(story.id);
   }, [onDelete, story.id]);
   return (
-    <li className="flex flex-wrap items-start justify-between gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-4">
+    <li
+      className="flex flex-wrap items-start justify-between gap-2 rounded-[6px] border border-[#cbd5e1] bg-white p-4"
+      data-agent-item={`story:${story.id}`}
+    >
       <StoryCardBody pillarLabel={pillarLabel} story={story} />
       <div className="flex shrink-0 items-center gap-2">
         <Button

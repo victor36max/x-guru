@@ -93,7 +93,10 @@ function V2SelectedPostSnapshot({ ctrl }: { readonly ctrl: V2Ctrl }) {
     );
   }
   return (
-    <div className="rounded-[6px] border border-[#cbd5e1] bg-white p-3 text-[12px]">
+    <div
+      className="rounded-[6px] border border-[#cbd5e1] bg-white p-3 text-[12px]"
+      data-agent-item={`post:${ctrl.selectedPost.id}`}
+    >
       <p className="font-bold text-[#0f172a]">Selected V1 Snapshot</p>
       <p className="mt-1 line-clamp-2 text-[#475569]">{ctrl.selectedPost.body}</p>
       <p className="tnum mt-1.5 font-semibold text-[#1548cc]">

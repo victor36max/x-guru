@@ -10,7 +10,12 @@ export type {
   ServerContext,
   ServerContextOptions,
 } from "./context.js";
-export type { ServerSseEvent, ServerSseEventType } from "./events-bus.js";
+export type {
+  AgentUiCommandAction,
+  AgentUiCommandEnvelope,
+  ServerSseEvent,
+  ServerSseEventType,
+} from "./events-bus.js";
 
 export function createAppWithContext(ctx: ServerContext) {
   const app = new Hono()

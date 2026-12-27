@@ -4,6 +4,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { useCallback, useState } from "react";
 import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
+import { useAgentRouteTab } from "../lib/agent-ui-bridge";
 import { fetchProfile, fetchXApiStatus, queryKeys } from "../lib/api-client";
 import type { ProfileResponseDto, XApiStatusDto } from "../lib/api-types";
 import {
@@ -28,6 +29,13 @@ interface SettingsTabsProps {
   readonly xapiStatus: XApiStatusDto | undefined;
 }
 
+function normalizeSettingsTab(raw: string | null): SettingsTab | undefined {
+  if (raw === "providers" || raw === "byok") {
+    return "ai-providers";
+  }
+  return parseSettingsTab(raw);
+}
+
 function useSettingsTab() {
   const search = useSearch({ from: "/settings" });
   const navigate = useNavigate({ from: "/settings" });
@@ -42,7 +50,7 @@ function useSettingsTab() {
 
   const onTabChange = useCallback(
     (next: string | null) => {
-      const matched = parseSettingsTab(next);
+      const matched = normalizeSettingsTab(next);
       if (matched === undefined || matched === activeTab) {
         return;
       }
@@ -54,6 +62,7 @@ function useSettingsTab() {
     },
     [activeTab, navigate],
   );
+  useAgentRouteTab("/settings", onTabChange);
 
   return { activeTab, onTabChange };
 }

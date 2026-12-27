@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
 import {
   fetchCriticTriage,
@@ -13,6 +13,7 @@ import {
   formatStageLabel,
   isSentHumanReply,
   queryKeys,
+  useAgentRouteTab,
   useLiveEvents,
 } from "../lib";
 import {
@@ -175,9 +176,23 @@ interface RadarTabsBodyProps {
   readonly nowMs: number;
 }
 
+const RADAR_TABS = ["trains", "rooms", "why"] as const;
+
+function useRadarActiveTab() {
+  const [activeTab, setActiveTab] = useState<string>("trains");
+  const handleTabChange = useCallback((next: string | null) => {
+    if (next !== null && (RADAR_TABS as readonly string[]).includes(next)) {
+      setActiveTab(next);
+    }
+  }, []);
+  useAgentRouteTab("/radar", handleTabChange);
+  return { activeTab, handleTabChange };
+}
+
 function RadarTabsBody({ vm, snapshot, nowMs }: RadarTabsBodyProps) {
+  const { activeTab, handleTabChange } = useRadarActiveTab();
   return (
-    <Tabs className="space-y-4" defaultValue="trains">
+    <Tabs className="space-y-4" onValueChange={handleTabChange} value={activeTab}>
       <RadarTabsHeader />
       <TabsPanel keepMounted value="trains">
         <MovingTrainTab

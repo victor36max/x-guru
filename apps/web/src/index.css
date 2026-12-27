@@ -132,6 +132,27 @@
   z-index: 60;
 }
 
+@keyframes agent-beacon-pulse {
+  0% {
+    outline: 2px solid #1e5bff;
+    outline-offset: 2px;
+  }
+  50% {
+    outline: 2px solid #93c5fd;
+    outline-offset: 4px;
+  }
+  100% {
+    outline: 2px solid #1e5bff;
+    outline-offset: 2px;
+  }
+}
+
+[data-agent-focused="true"] {
+  outline: 2px solid #1e5bff;
+  outline-offset: 2px;
+  animation: agent-beacon-pulse 1.1s ease-in-out 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-backdrop"],
   [data-slot="dialog-content"],
@@ -140,5 +161,9 @@
   [data-slot="drawer-backdrop"],
   [data-slot="drawer-content"] {
     transition: none;
+  }
+
+  [data-agent-focused="true"] {
+    animation: none;
   }
 }

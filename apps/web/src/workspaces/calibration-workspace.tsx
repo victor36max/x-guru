@@ -10,6 +10,8 @@ import {
   fetchXApiStatus,
   queryKeys,
   recommendStageFromFollowers,
+  useAgentCalibrationStep,
+  useAgentRouteTab,
 } from "../lib";
 import {
   type CalibrationImportOutcome,
@@ -82,6 +84,14 @@ function CalibrationTrack({ currentStep }: { readonly currentStep: CalibrationSt
 function useStepNavigation() {
   const navigate = useNavigate();
   const [step, setStep] = useState<CalibrationStepNumber>(1);
+  const handleRouteTab = useCallback((tab: string) => {
+    const parsed = Number(tab);
+    if (parsed === 1 || parsed === 2 || parsed === 3 || parsed === 4) {
+      setStep(parsed);
+    }
+  }, []);
+  useAgentCalibrationStep(setStep);
+  useAgentRouteTab("/calibration", handleRouteTab);
   const goStep1 = useCallback(() => {
     setStep(1);
   }, []);

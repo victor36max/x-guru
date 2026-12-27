@@ -8,6 +8,8 @@ import {
 } from "@ui-sdk/react/drawer";
 import { OverlayHost } from "@ui-sdk/react/overlays";
 import { type ReactNode, useCallback, useState } from "react";
+import { useAgentUiBridge } from "../lib/agent-ui-bridge";
+import { AgentUiToastRegion } from "./agent-ui-toast-region";
 import { TopStatusStrip } from "./top-status-strip";
 import { CloseIcon } from "./ui";
 import { DesktopRail, RailFooter, RailLinks } from "./workspace-rail";
@@ -47,6 +49,7 @@ function MobileNavigationDrawer({ open, currentPath, onOpenChange, onClose }: Mo
 }
 
 export function AppShell({ children }: { readonly children: ReactNode }) {
+  useAgentUiBridge();
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const currentPath = useRouterState({ select: (state) => state.location.pathname });
@@ -80,6 +83,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
           {children}
         </main>
       </div>
+      <AgentUiToastRegion />
       <OverlayHost />
     </div>
   );

@@ -21,6 +21,8 @@ export function getDesktopConfig(): DesktopConfig {
 
 export {
   DESKTOP_NAVIGATE_CHANNEL,
+  DESKTOP_OPEN_ASK_AGENT_CHANNEL,
+  DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
   DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
@@ -30,6 +32,7 @@ export {
   type ManagedTray,
   type ManagedWindow,
   createDesktopController,
+  isAllowedExternalAuthUrl,
   isAllowedExternalUrl,
   isLocalAppOrigin,
   isWorkspaceRoute,
@@ -58,10 +61,15 @@ export { renderQuickCaptureHtml } from "./quick-capture-html.js";
 export { isQuickCapturePayload, submitQuickCaptureToServer } from "./quick-capture-service.js";
 export {
   type AsyncSafeStorageAdapter,
+  DESKTOP_AUTH_ENC_FILENAME,
   DESKTOP_SECRETS_FILENAME,
   type DesktopSafeSecretsStatus,
   type DesktopSafeSecretsStore,
+  type SafeStorageBackend,
+  SafeStorageCredentialStore,
+  type SyncSafeStorageAdapter,
   createDesktopSafeSecretsStore,
+  createSafeStorageCredentialStore,
 } from "./safe-secrets.js";
 export {
   DEFAULT_SPRINT_BLOCK_DURATION_MS,

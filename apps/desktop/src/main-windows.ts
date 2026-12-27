@@ -37,6 +37,24 @@ function isAbortedNavigationError(error: unknown): boolean {
   return code === "ERR_ABORTED" || errno === -3;
 }
 
+function waitForBrowserWindowLoad(win: BrowserWindow): Promise<void> {
+  if (win.isDestroyed()) {
+    return Promise.resolve();
+  }
+  if (!win.webContents.isLoading() && win.webContents.getURL().length > 0) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve();
+    }, 5000);
+    win.webContents.once("did-finish-load", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export function wrapBrowserWindow(win: BrowserWindow): ManagedWindow {
   return {
     loadURL: async (url) => {
@@ -64,24 +82,18 @@ export function wrapBrowserWindow(win: BrowserWindow): ManagedWindow {
     },
     isVisible: () => !win.isDestroyed() && win.isVisible(),
     isDestroyed: () => win.isDestroyed(),
-    waitForLoad: () => {
-      if (win.isDestroyed()) {
-        return Promise.resolve();
-      }
-      if (!win.webContents.isLoading() && win.webContents.getURL().length > 0) {
-        return Promise.resolve();
-      }
-      return new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          resolve();
-        }, 5000);
-        win.webContents.once("did-finish-load", () => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-    },
+    waitForLoad: () => waitForBrowserWindowLoad(win),
     executeJavaScript: (code) => win.webContents.executeJavaScript(code, true),
+    send: (channel, payload) => {
+      if (win.isDestroyed()) {
+        return;
+      }
+      if (payload === undefined) {
+        win.webContents.send(channel);
+      } else {
+        win.webContents.send(channel, payload);
+      }
+    },
   };
 }
 

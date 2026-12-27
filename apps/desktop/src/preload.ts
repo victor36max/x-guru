@@ -1,10 +1,13 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
   DESKTOP_NAVIGATE_CHANNEL,
+  DESKTOP_OPEN_ASK_AGENT_CHANNEL,
+  DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE,
   DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT,
   DESKTOP_QUICK_CAPTURE_CHANNEL_SUBMIT,
   DESKTOP_SAFE_SECRETS_STATUS_CHANNEL,
+  isAllowedExternalAuthUrl,
 } from "./desktop-controller-types.js";
 import type { DesktopSafeSecretsStatus } from "./safe-secrets.js";
 import {
@@ -23,6 +26,8 @@ export interface DesktopPreloadBridge {
   closeQuickCapture(): Promise<void>;
   navigate(route: DesktopWorkspaceRoute): Promise<void>;
   getSafeSecretsStatus(): Promise<DesktopSafeSecretsStatus>;
+  openExternalAuthUrl(url: string): Promise<void>;
+  onOpenAskAgent(listener: () => void): () => void;
 }
 
 function parseQuickCaptureResult(raw: unknown): QuickCaptureResult {
@@ -91,10 +96,52 @@ function parseSafeSecretsStatus(raw: unknown): DesktopSafeSecretsStatus {
   };
 }
 
+function createAskAgentEventHub(
+  subscribe?: (channel: string, listener: () => void) => () => void,
+): { readonly onOpenAskAgent: (listener: () => void) => () => void } {
+  const listeners = new Set<() => void>();
+  let pendingOpen = false;
+  let boundToIpc = false;
+
+  const ensureBound = () => {
+    if (boundToIpc || subscribe === undefined) {
+      return;
+    }
+    boundToIpc = true;
+    subscribe(DESKTOP_OPEN_ASK_AGENT_CHANNEL, () => {
+      if (listeners.size === 0) {
+        pendingOpen = true;
+        return;
+      }
+      for (const listener of listeners) {
+        listener();
+      }
+    });
+  };
+
+  ensureBound();
+
+  return {
+    onOpenAskAgent: (listener) => {
+      ensureBound();
+      listeners.add(listener);
+      if (pendingOpen) {
+        pendingOpen = false;
+        listener();
+      }
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
 export function createDesktopPreloadBridge(
   invoke: (channel: string, arg?: unknown) => Promise<unknown>,
   platform: NodeJS.Platform = process.platform,
+  subscribe?: (channel: string, listener: () => void) => () => void,
 ): DesktopPreloadBridge {
+  const askAgentHub = createAskAgentEventHub(subscribe);
   return {
     isDesktop: true,
     platform,
@@ -110,6 +157,20 @@ export function createDesktopPreloadBridge(
     },
     getSafeSecretsStatus: async () =>
       parseSafeSecretsStatus(await invoke(DESKTOP_SAFE_SECRETS_STATUS_CHANNEL)),
+    openExternalAuthUrl: async (url) => {
+      if (!isAllowedExternalAuthUrl(url)) {
+        throw new Error(
+          "Blocked external auth URL: only https: or loopback http://localhost / http://127.0.0.1 URLs are permitted.",
+        );
+      }
+      const raw = await invoke(DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL, url);
+      if (isPlainRecord(raw) && raw["ok"] === false) {
+        const message =
+          typeof raw["error"] === "string" ? raw["error"] : "Could not open external auth URL.";
+        throw new Error(message);
+      }
+    },
+    onOpenAskAgent: askAgentHub.onOpenAskAgent,
   };
 }
 
@@ -117,7 +178,19 @@ export function createDesktopPreloadBridge(
 if (contextBridge !== undefined && ipcRenderer !== undefined) {
   contextBridge.exposeInMainWorld(
     "xguruDesktop",
-    createDesktopPreloadBridge((channel, arg) => ipcRenderer.invoke(channel, arg)),
+    createDesktopPreloadBridge(
+      (channel, arg) => ipcRenderer.invoke(channel, arg),
+      process.platform,
+      (channel, listener) => {
+        const wrapped = () => {
+          listener();
+        };
+        ipcRenderer.on(channel, wrapped);
+        return () => {
+          ipcRenderer.removeListener(channel, wrapped);
+        };
+      },
+    ),
   );
 }
 /* v8 ignore stop */

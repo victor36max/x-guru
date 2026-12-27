@@ -73,6 +73,34 @@ function showElectronNotification(
   notification.show();
 }
 
+function createElectronSafeStorageAdapter(): DesktopPlatformAdapter["safeStorage"] {
+  return {
+    isAsyncEncryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+    encryptStringAsync: (plainText) => safeStorage.encryptStringAsync(plainText),
+    decryptStringAsync: (encrypted) => safeStorage.decryptStringAsync(encrypted),
+  };
+}
+
+const startEmbeddedLocalServer: DesktopPlatformAdapter["startLocalServer"] = ({
+  dataDir,
+  webDistDir,
+  migrationsFolder,
+  skillsDir,
+  credentialStore,
+}) =>
+  startServer({
+    hostname: "127.0.0.1",
+    port: 0,
+    contextOptions: {
+      dataDir,
+      webDistDir,
+      migrationsFolder,
+      skillsDir,
+      credentialStore,
+      env: process.env,
+    },
+  });
+
 export function createElectronPlatformAdapter(): DesktopPlatformAdapter {
   const paths = resolveDesktopPaths({
     currentDir: import.meta.dirname,
@@ -88,13 +116,9 @@ export function createElectronPlatformAdapter(): DesktopPlatformAdapter {
     dataDir: paths.dataDir,
     webDistDir: paths.webDistDir,
     migrationsFolder: paths.migrationsFolder,
+    skillsDir: paths.skillsDir,
     preloadPath: paths.preloadPath,
-    startLocalServer: ({ dataDir, webDistDir, migrationsFolder }) =>
-      startServer({
-        hostname: "127.0.0.1",
-        port: 0,
-        contextOptions: { dataDir, webDistDir, migrationsFolder, env: process.env },
-      }),
+    startLocalServer: startEmbeddedLocalServer,
     createMainWindow: (options) => createElectronMainWindow(smokeMode, options),
     createQuickCaptureWindow: (options) => createElectronQuickCaptureWindow(smokeMode, options),
     createTray: () => createElectronTray(),
@@ -113,11 +137,7 @@ export function createElectronPlatformAdapter(): DesktopPlatformAdapter {
     quitApp: () => {
       app.quit();
     },
-    safeStorage: {
-      isAsyncEncryptionAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
-      encryptStringAsync: (plainText) => safeStorage.encryptStringAsync(plainText),
-      decryptStringAsync: (encrypted) => safeStorage.decryptStringAsync(encrypted),
-    },
+    safeStorage: createElectronSafeStorageAdapter(),
   };
 }
 

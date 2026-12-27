@@ -1,3 +1,4 @@
+import type { CredentialStore } from "@x-guru/server/ai";
 import type { StartedServer } from "@x-guru/server/server";
 import type { TrayMenuAction } from "./hud-format.js";
 import type { AsyncSafeStorageAdapter, DesktopSafeSecretsStatus } from "./safe-secrets.js";
@@ -14,6 +15,8 @@ export const DESKTOP_QUICK_CAPTURE_CHANNEL_CONTEXT = "xguru:quick-capture:contex
 export const DESKTOP_QUICK_CAPTURE_CHANNEL_CLOSE = "xguru:quick-capture:close";
 export const DESKTOP_NAVIGATE_CHANNEL = "xguru:navigate";
 export const DESKTOP_SAFE_SECRETS_STATUS_CHANNEL = "xguru:safe-secrets:status";
+export const DESKTOP_OPEN_EXTERNAL_AUTH_URL_CHANNEL = "xguru:open-external-auth-url";
+export const DESKTOP_OPEN_ASK_AGENT_CHANNEL = "xguru:open-ask-agent";
 
 export interface ManagedWindow {
   loadURL(url: string): Promise<void>;
@@ -25,6 +28,7 @@ export interface ManagedWindow {
   isDestroyed(): boolean;
   waitForLoad?(): Promise<void>;
   executeJavaScript?(code: string): Promise<unknown>;
+  send?(channel: string, payload?: unknown): void;
 }
 
 export interface ManagedTray {
@@ -40,6 +44,7 @@ export interface DesktopPlatformAdapter {
   readonly dataDir: string;
   readonly webDistDir: string;
   readonly migrationsFolder: string | undefined;
+  readonly skillsDir?: string;
   readonly preloadPath: string;
   readonly fetchFn?: typeof fetch;
   readonly now?: () => number;
@@ -49,6 +54,8 @@ export interface DesktopPlatformAdapter {
     readonly dataDir: string;
     readonly webDistDir: string;
     readonly migrationsFolder: string | undefined;
+    readonly skillsDir?: string;
+    readonly credentialStore?: CredentialStore;
   }): Promise<StartedServer>;
   createMainWindow(options: {
     readonly preloadPath: string;
@@ -83,6 +90,7 @@ export interface DesktopController {
   }>;
   navigate(route: DesktopWorkspaceRoute): Promise<void>;
   focusMainWindow(): void;
+  openAskAgent(): Promise<void>;
   toggleQuickCapture(): Promise<void>;
   verifyQuickCapturePreload(): Promise<boolean>;
   closeQuickCapture(): void;
@@ -118,11 +126,35 @@ export function isLocalAppOrigin(candidateUrl: string, localOrigin: string): boo
   }
 }
 
-export function isAllowedExternalUrl(candidateUrl: string): boolean {
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
+
+/**
+ * Strict allowlist for external OAuth / browser URLs opened from X-Guru Desktop:
+ * permits only `https:` (with a hostname) or loopback `http://localhost` / `http://127.0.0.1`,
+ * rejecting `file:`, `javascript:`, `data:`, non-loopback `http:`, embedded credentials,
+ * and custom URI schemes.
+ */
+export function isAllowedExternalAuthUrl(candidateUrl: unknown): candidateUrl is string {
+  if (typeof candidateUrl !== "string" || candidateUrl.trim().length === 0) {
+    return false;
+  }
   try {
     const parsed = new URL(candidateUrl);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    if (parsed.username.length > 0 || parsed.password.length > 0) {
+      return false;
+    }
+    if (parsed.protocol === "https:") {
+      return parsed.hostname.length > 0;
+    }
+    if (parsed.protocol === "http:") {
+      return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+    }
+    return false;
   } catch {
     return false;
   }
+}
+
+export function isAllowedExternalUrl(candidateUrl: string): boolean {
+  return isAllowedExternalAuthUrl(candidateUrl);
 }

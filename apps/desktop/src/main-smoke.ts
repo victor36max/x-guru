@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import type { DesktopController } from "./desktop-controller.js";
-import type { DesktopWorkspaceRoute } from "./types.js";
+import { type DesktopWorkspaceRoute, isPlainRecord } from "./types.js";
 
 export interface SmokeReport {
   readonly ok: boolean;
@@ -12,12 +12,17 @@ export interface SmokeReport {
   readonly quickCapturePreloadVerified: boolean;
   readonly hudTitle: string;
   readonly routeStatuses: Readonly<Record<string, number>>;
+  readonly aiProvidersStatus: number;
+  readonly aiProvidersCount: number;
+  readonly agentSkillsStatus: number;
+  readonly agentSkillsCount: number;
   readonly tomorrowResult: Awaited<ReturnType<DesktopController["submitQuickCapture"]>>;
   readonly storyResult: Awaited<ReturnType<DesktopController["submitQuickCapture"]>>;
   readonly safeSecretsAvailable: boolean;
 }
 
 const SMOKE_ROUTES: readonly DesktopWorkspaceRoute[] = ["/", "/studio", "/radar", "/vault", "/lab"];
+const EXPECTED_MIN_SKILLS_COUNT = 10;
 
 async function navigateSequentially(
   controller: DesktopController,
@@ -44,6 +49,43 @@ async function verifyWorkspaceRoutes(
   );
   await navigateSequentially(controller, SMOKE_ROUTES);
   return Object.fromEntries(responses);
+}
+
+async function readArrayCount(response: Response, field: string): Promise<number> {
+  if (!response.ok) {
+    return 0;
+  }
+  try {
+    const parsed: unknown = await response.json();
+    if (isPlainRecord(parsed) && Array.isArray(parsed[field])) {
+      return parsed[field].length;
+    }
+    return 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function verifyPiAgentEndpoints(serverUrl: string): Promise<{
+  readonly aiProvidersStatus: number;
+  readonly aiProvidersCount: number;
+  readonly agentSkillsStatus: number;
+  readonly agentSkillsCount: number;
+}> {
+  const [providersRes, skillsRes] = await Promise.all([
+    fetch(`${serverUrl}/api/ai/providers`),
+    fetch(`${serverUrl}/api/agent/skills`),
+  ]);
+  const [aiProvidersCount, agentSkillsCount] = await Promise.all([
+    readArrayCount(providersRes, "providers"),
+    readArrayCount(skillsRes, "skills"),
+  ]);
+  return {
+    aiProvidersStatus: providersRes.status,
+    aiProvidersCount,
+    agentSkillsStatus: skillsRes.status,
+    agentSkillsCount,
+  };
 }
 
 async function runQuickCaptureSmoke(controller: DesktopController) {
@@ -73,6 +115,49 @@ function writeSmokeReport(report: SmokeReport): void {
   console.log(JSON.stringify(report, null, 2));
 }
 
+function buildSmokeReport(params: {
+  readonly platform: NodeJS.Platform;
+  readonly port: number;
+  readonly shortcutRegistered: boolean;
+  readonly healthStatus: number;
+  readonly routeStatuses: Readonly<Record<string, number>>;
+  readonly piEndpoints: Awaited<ReturnType<typeof verifyPiAgentEndpoints>>;
+  readonly quickCapture: Awaited<ReturnType<typeof runQuickCaptureSmoke>>;
+  readonly hudTitle: string;
+  readonly safeSecretsAvailable: boolean;
+}): SmokeReport {
+  const shortcutOk = params.platform !== "darwin" || params.shortcutRegistered;
+  return {
+    ok:
+      params.healthStatus === 200 &&
+      Object.values(params.routeStatuses).every((status) => status === 200) &&
+      params.piEndpoints.aiProvidersStatus === 200 &&
+      params.piEndpoints.aiProvidersCount > 0 &&
+      params.piEndpoints.agentSkillsStatus === 200 &&
+      params.piEndpoints.agentSkillsCount >= EXPECTED_MIN_SKILLS_COUNT &&
+      shortcutOk &&
+      params.quickCapture.quickCapturePreloadVerified &&
+      params.quickCapture.tomorrowResult.ok &&
+      params.quickCapture.storyResult.ok &&
+      params.hudTitle.includes("/80"),
+    platform: params.platform,
+    arch: process.arch,
+    electronVersion: process.versions.electron,
+    port: params.port,
+    shortcutRegistered: params.shortcutRegistered,
+    quickCapturePreloadVerified: params.quickCapture.quickCapturePreloadVerified,
+    hudTitle: params.hudTitle,
+    routeStatuses: params.routeStatuses,
+    aiProvidersStatus: params.piEndpoints.aiProvidersStatus,
+    aiProvidersCount: params.piEndpoints.aiProvidersCount,
+    agentSkillsStatus: params.piEndpoints.agentSkillsStatus,
+    agentSkillsCount: params.piEndpoints.agentSkillsCount,
+    tomorrowResult: params.quickCapture.tomorrowResult,
+    storyResult: params.quickCapture.storyResult,
+    safeSecretsAvailable: params.safeSecretsAvailable,
+  };
+}
+
 export async function runSmokeVerification(
   controller: DesktopController,
   started: {
@@ -83,37 +168,27 @@ export async function runSmokeVerification(
   exitApp: (code: number) => void,
   platform: NodeJS.Platform = process.platform,
 ): Promise<SmokeReport> {
-  const [routeStatuses, healthRes] = await Promise.all([
+  const [routeStatuses, healthRes, piEndpoints] = await Promise.all([
     verifyWorkspaceRoutes(controller, started.serverUrl),
     fetch(`${started.serverUrl}/health`),
+    verifyPiAgentEndpoints(started.serverUrl),
   ]);
-  const { quickCapturePreloadVerified, tomorrowResult, storyResult } =
-    await runQuickCaptureSmoke(controller);
+  await controller.openAskAgent();
+  const quickCapture = await runQuickCaptureSmoke(controller);
   const hudTitle = controller.getHudTitle();
   const safeSecrets = await controller.getSafeSecretsStatus();
-  const shortcutOk = platform !== "darwin" || started.shortcutRegistered;
 
-  const report: SmokeReport = {
-    ok:
-      healthRes.status === 200 &&
-      Object.values(routeStatuses).every((status) => status === 200) &&
-      shortcutOk &&
-      quickCapturePreloadVerified &&
-      tomorrowResult.ok &&
-      storyResult.ok &&
-      hudTitle.includes("/80"),
+  const report = buildSmokeReport({
     platform,
-    arch: process.arch,
-    electronVersion: process.versions.electron,
     port: started.port,
     shortcutRegistered: started.shortcutRegistered,
-    quickCapturePreloadVerified,
-    hudTitle,
+    healthStatus: healthRes.status,
     routeStatuses,
-    tomorrowResult,
-    storyResult,
+    piEndpoints,
+    quickCapture,
+    hudTitle,
     safeSecretsAvailable: safeSecrets.available,
-  };
+  });
 
   writeSmokeReport(report);
   await controller.stop();

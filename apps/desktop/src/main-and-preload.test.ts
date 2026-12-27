@@ -62,6 +62,7 @@ function MockBrowserWindow(this: Record<string, unknown>, options: Record<string
     isLoading: () => false,
     getURL: () => st.loadedUrls.at(-1) ?? "",
     executeJavaScript: () => Promise.resolve(true),
+    send: vi.fn<(channel: string, payload?: unknown) => void>(),
   };
   this["loadURL"] = (u: string) => {
     st.loadedUrls.push(u);
@@ -181,9 +182,12 @@ describe("BrowserWindow security & Quick Capture guards", () => {
     expect(externalClicks).toHaveLength(2);
     mainWin.show();
     expect(mainWin.isVisible()).toBe(true);
+    mainWin.send?.("xguru:open-ask-agent");
+    mainWin.send?.("xguru:open-ask-agent", { source: "tray" });
     mainWin.hide();
     mainWin.focus();
     mainWin.close();
+    mainWin.send?.("xguru:open-ask-agent");
     const qcWin = adapter.createQuickCaptureWindow({
       preloadPath: "/tmp/preload.cjs",
       htmlContent: "<html>QC</html>",

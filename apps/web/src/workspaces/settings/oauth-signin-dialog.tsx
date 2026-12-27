@@ -6,7 +6,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
@@ -171,6 +171,26 @@ function OAuthDialogChrome({
   );
 }
 
+function useAutoOpenDesktopAuthUrl(authUrl: string | null, isDone: boolean) {
+  const autoOpenedUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (authUrl === null || isDone || autoOpenedUrlRef.current === authUrl) {
+      return;
+    }
+    if (typeof window.xguruDesktop?.openExternalAuthUrl !== "function") {
+      return;
+    }
+    autoOpenedUrlRef.current = authUrl;
+    openExternalAuthUrl(authUrl);
+  }, [authUrl, isDone]);
+}
+
+function getExternalOAuthUrl(state: OAuthAttemptState): string | null {
+  return state.deviceCode === null
+    ? (state.authUrl?.url ?? null)
+    : (state.deviceCode.verificationUriComplete ?? state.deviceCode.verificationUri);
+}
+
 function OAuthDialogSession({
   provider,
   onClose,
@@ -181,10 +201,8 @@ function OAuthDialogSession({
   readonly onRestart: () => void;
 }) {
   const { state, submitAnswer, cancelActiveAttempt } = useOAuthAttempt(provider.id);
-  const externalUrl =
-    state.deviceCode === null
-      ? (state.authUrl?.url ?? null)
-      : (state.deviceCode.verificationUriComplete ?? state.deviceCode.verificationUri);
+  const externalUrl = getExternalOAuthUrl(state);
+  useAutoOpenDesktopAuthUrl(state.deviceCode === null ? externalUrl : null, state.phase === "done");
   const actions = useOAuthDialogActions(
     externalUrl,
     state.deviceCode?.userCode ?? null,

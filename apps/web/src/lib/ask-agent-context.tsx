@@ -49,6 +49,19 @@ const FALLBACK_CONTEXT: AskAgentContextValue = {
 
 const AskAgentContext = createContext<AskAgentContextValue>(FALLBACK_CONTEXT);
 
+function useDesktopOpenAskAgentBridge(onOpen: () => void) {
+  useEffect(() => {
+    const subscribe = window.xguruDesktop?.onOpenAskAgent;
+    if (typeof subscribe !== "function") {
+      return NOOP;
+    }
+    const unsubscribe = subscribe(() => {
+      onOpen();
+    });
+    return typeof unsubscribe === "function" ? unsubscribe : NOOP;
+  }, [onOpen]);
+}
+
 function useCmdJShortcut(onToggle: () => void) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -88,6 +101,7 @@ export function AskAgentProvider({ children }: { readonly children: ReactNode })
   }, []);
 
   useCmdJShortcut(toggleDrawer);
+  useDesktopOpenAskAgentBridge(openDrawer);
 
   const value = useMemo<AskAgentContextValue>(
     () => ({

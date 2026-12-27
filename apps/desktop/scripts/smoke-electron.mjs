@@ -18,33 +18,102 @@ if (process.platform !== "darwin") {
   process.exit(0);
 }
 
-const mainEntry = join(desktopDir, "dist", "main.js");
-const webDist = join(repoRoot, "apps", "web", "dist");
-if (!existsSync(mainEntry) || !existsSync(webDist)) {
-  throw new Error("Build @x-guru/desktop and @x-guru/web before running smoke test.");
+const argv = process.argv.slice(2);
+const appFlagIndex = argv.indexOf("--app");
+const explicitAppPath =
+  appFlagIndex >= 0 && typeof argv[appFlagIndex + 1] === "string"
+    ? resolve(argv[appFlagIndex + 1])
+    : null;
+
+/**
+ * Resolve either the packaged `X-Guru.app` binary (when `--app` is passed)
+ * or the dev Electron binary + `dist/main.js`.
+ *
+ * @param {string} tempDataDir
+ * @param {string} reportPath
+ * @returns {{ executable: string; args: string[]; env: NodeJS.ProcessEnv }}
+ */
+function resolveLaunchTarget(tempDataDir, reportPath) {
+  if (explicitAppPath !== null) {
+    const appBinary = explicitAppPath.endsWith(".app")
+      ? join(explicitAppPath, "Contents", "MacOS", "X-Guru")
+      : explicitAppPath;
+    if (!existsSync(appBinary)) {
+      throw new Error(`Packaged macOS app binary not found: ${appBinary}`);
+    }
+    return {
+      executable: appBinary,
+      args: [],
+      env: {
+        ...process.env,
+        XGURU_DATA_DIR: tempDataDir,
+        XGURU_DESKTOP_SMOKE: "1",
+        XGURU_DESKTOP_SMOKE_REPORT: reportPath,
+      },
+    };
+  }
+
+  const mainEntry = join(desktopDir, "dist", "main.js");
+  const webDist = join(repoRoot, "apps", "web", "dist");
+  const skillsDir = join(repoRoot, "skills");
+  if (!existsSync(mainEntry) || !existsSync(webDist) || !existsSync(skillsDir)) {
+    throw new Error("Build @x-guru/desktop and @x-guru/web before running smoke test.");
+  }
+
+  /** @type {unknown} */
+  const resolvedElectron = require("electron");
+  if (typeof resolvedElectron !== "string") {
+    throw new TypeError("Could not resolve Electron binary path.");
+  }
+
+  return {
+    executable: resolvedElectron,
+    args: [mainEntry],
+    env: {
+      ...process.env,
+      XGURU_DATA_DIR: tempDataDir,
+      XGURU_WEB_DIST_DIR: webDist,
+      XGURU_SKILLS_DIR: skillsDir,
+      XGURU_DESKTOP_SMOKE: "1",
+      XGURU_DESKTOP_SMOKE_REPORT: reportPath,
+    },
+  };
 }
 
-/** @type {unknown} */
-const resolvedElectron = require("electron");
-if (typeof resolvedElectron !== "string") {
-  throw new TypeError("Could not resolve Electron binary path.");
+/**
+ * @param {unknown} report
+ * @returns {boolean}
+ */
+function isValidSmokeReport(report) {
+  if (typeof report !== "object" || report === null) {
+    return false;
+  }
+  const hasOk = "ok" in report && report.ok === true;
+  const hasProviders =
+    "aiProvidersStatus" in report &&
+    report.aiProvidersStatus === 200 &&
+    "aiProvidersCount" in report &&
+    typeof report.aiProvidersCount === "number" &&
+    report.aiProvidersCount > 0;
+  const hasSkills =
+    "agentSkillsStatus" in report &&
+    report.agentSkillsStatus === 200 &&
+    "agentSkillsCount" in report &&
+    typeof report.agentSkillsCount === "number" &&
+    report.agentSkillsCount >= 10;
+  return hasOk && hasProviders && hasSkills;
 }
 
 const tempDataDir = mkdtempSync(join(tmpdir(), "xguru-electron-smoke-"));
 const reportPath = join(tempDataDir, "smoke-report.json");
 
 try {
-  execFileSync(resolvedElectron, [mainEntry], {
+  const target = resolveLaunchTarget(tempDataDir, reportPath);
+  execFileSync(target.executable, target.args, {
     cwd: desktopDir,
     stdio: "inherit",
     timeout: 60_000,
-    env: {
-      ...process.env,
-      XGURU_DATA_DIR: tempDataDir,
-      XGURU_WEB_DIST_DIR: webDist,
-      XGURU_DESKTOP_SMOKE: "1",
-      XGURU_DESKTOP_SMOKE_REPORT: reportPath,
-    },
+    env: target.env,
   });
 
   if (!existsSync(reportPath)) {
@@ -53,8 +122,7 @@ try {
   /** @type {unknown} */
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   console.log(JSON.stringify(report, null, 2));
-  const ok = typeof report === "object" && report !== null && "ok" in report && report.ok === true;
-  if (!ok) {
+  if (!isValidSmokeReport(report)) {
     process.exit(1);
   }
 } finally {

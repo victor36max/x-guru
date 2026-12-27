@@ -63,6 +63,35 @@ async function verifyTodayAgentTriggers() {
   fireEvent.click(await screen.findByTestId("audition-hud-ask-agent-btn"));
 }
 
+async function verifyDesktopMenuAskAgentFlow() {
+  setupAskAgentFetchMock({ configured: true });
+  const bridgeState: { listener: (() => void) | null } = { listener: null };
+  const unsubscribe = vi.fn<() => void>();
+  Object.defineProperty(window, "xguruDesktop", {
+    configurable: true,
+    value: {
+      isDesktop: true,
+      onOpenAskAgent: (listener: () => void) => {
+        bridgeState.listener = listener;
+        return unsubscribe;
+      },
+    },
+  });
+  try {
+    const rendered = renderAppAtRoute("/");
+    await waitFor(() => {
+      expect(bridgeState.listener).not.toBeNull();
+    });
+    expect(screen.queryByTestId("ask-agent-drawer")).toBeNull();
+    bridgeState.listener?.();
+    expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+    rendered.unmount();
+    return unsubscribe;
+  } finally {
+    Object.defineProperty(window, "xguruDesktop", { configurable: true, value: undefined });
+  }
+}
+
 describe("Persistent Ask Agent Drawer (Cmd+J, streaming, tools, Studio staging & unconfigured CTA)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -97,5 +126,10 @@ describe("Persistent Ask Agent Drawer (Cmd+J, streaming, tools, Studio staging &
   it("triggers contextual Ask Agent from Today Quest Spotlight and Audition HUD", async () => {
     await verifyTodayAgentTriggers();
     expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  });
+
+  it("opens Ask Agent drawer when Electron menu bar fires xguruDesktop.onOpenAskAgent", async () => {
+    const unsubscribe = await verifyDesktopMenuAskAgentFlow();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
 });

@@ -213,6 +213,12 @@ export function buildTrayMenuModel(
     { type: "separator" },
     {
       type: "action",
+      id: "ask-agent",
+      label: "Ask Agent (⌘J)",
+      accelerator: "CommandOrControl+J",
+    },
+    {
+      type: "action",
       id: "quick-capture",
       label: "Quick Capture (Tomorrow / Story Bank)",
       accelerator: "CommandOrControl+Shift+X",

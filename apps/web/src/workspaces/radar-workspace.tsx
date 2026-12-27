@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import type { StageTier } from "@x-guru/core";
-import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
 import { useCallback, useMemo, useState } from "react";
-import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
+import { SKELETON_ENAMEL } from "../components/ui";
 import {
   type RadarStageTabId,
   countHiddenTabs,
@@ -30,29 +29,16 @@ import {
   WhyInboxTab,
   countWeeklyZeroPitchDms,
 } from "./radar/index";
-import { RadarTabsHeader } from "./radar/radar-tabs-header";
+import { RadarErrorBanner, RadarHeader, RadarTabsHeader } from "./radar/radar-tabs-header";
 
 const EMPTY_LIST: readonly never[] = [];
-
-function RadarErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
-  return (
-    <div
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
-      role="alert"
-    >
-      <span>Could not load Radar &amp; Rooms data from the local X-Guru server.</span>
-      <Button className={BTN_SECONDARY} onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  );
-}
 
 function useRadarQueries() {
   const profileQuery = useQuery({
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const repliesQuery = useQuery({
     queryKey: queryKeys.radarReplies,
@@ -82,38 +68,6 @@ function useRadarQueries() {
     void postsQuery.refetch();
   }, [crmQuery, postsQuery, profileQuery, repliesQuery, triageQuery]);
   return { profileQuery, repliesQuery, crmQuery, triageQuery, postsQuery, handleRetry };
-}
-
-function RadarHeader({
-  subtitle,
-  xApiEnabled,
-}: {
-  readonly subtitle: string;
-  readonly xApiEnabled: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#ffc20e]" />
-          <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
-            Radar &amp; Rooms
-          </h1>
-        </div>
-        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
-      </div>
-      <span
-        className="inline-flex items-center gap-2 rounded-full border border-[#24345e] bg-[#111b3e] px-3 py-1.5 text-[12px] font-semibold text-[#dbe4f5]"
-        data-testid="radar-xapi-mode"
-      >
-        <span
-          aria-hidden="true"
-          className={`h-2 w-2 rounded-full ${xApiEnabled ? "bg-[#22b14c]" : "bg-[#94a3b8]"}`}
-        />
-        {xApiEnabled ? "X API ON · Manual Radar Sync" : "X API OFF · Local Mode"}
-      </span>
-    </div>
-  );
 }
 
 function useRadarViewModel(
@@ -180,51 +134,67 @@ function useRadarActiveTab() {
   return { activeTab, handleTabChange };
 }
 
-function RadarTabPanels(p: {
+function RadarWhyPanel(p: {
   readonly vm: ReturnType<typeof useRadarViewModel>;
   readonly snapshot: ReturnType<typeof useLiveEvents>["snapshot"];
   readonly nowMs: number;
 }) {
   return (
+    <TabsPanel keepMounted value="why">
+      <WhyInboxTab
+        activeAuditions={p.snapshot?.activeAuditions ?? EMPTY_LIST}
+        allContacts={p.vm.allContacts}
+        capStatus={p.vm.capStatus}
+        dailyReplyCount={p.vm.dailyReplyCount}
+        dailyTargets={p.vm.dailyTargets}
+        nowMs={p.nowMs}
+        pace={p.vm.pace}
+        publishedPosts={p.vm.publishedPosts}
+        regulars={p.vm.regulars}
+        repliesToday={p.vm.repliesToday}
+        triageItems={p.vm.triageItems}
+        xApiEnabled={p.vm.xApiEnabled}
+      />
+    </TabsPanel>
+  );
+}
+
+function RadarTabPanels(p: {
+  readonly vm: ReturnType<typeof useRadarViewModel>;
+  readonly snapshot: ReturnType<typeof useLiveEvents>["snapshot"];
+  readonly nowMs: number;
+  readonly visibleTabs: readonly RadarStageTabId[];
+}) {
+  const showWhy = p.visibleTabs.includes("why");
+  return (
     <>
-      <TabsPanel keepMounted value="trains">
-        <MovingTrainTab
-          capStatus={p.vm.capStatus}
-          dailyReplyCount={p.vm.dailyReplyCount}
-          defaultTopic={p.vm.defaultTopic}
-          nowMs={p.nowMs}
-          pace={p.vm.pace}
-          publishedPosts={p.vm.publishedPosts}
-          replies={p.vm.repliesToday}
-          xApiEnabled={p.vm.xApiEnabled}
-        />
-      </TabsPanel>
+      {p.visibleTabs.includes("trains") ? (
+        <TabsPanel keepMounted value="trains">
+          <MovingTrainTab
+            capStatus={p.vm.capStatus}
+            dailyReplyCount={p.vm.dailyReplyCount}
+            defaultTopic={p.vm.defaultTopic}
+            nowMs={p.nowMs}
+            pace={p.vm.pace}
+            publishedPosts={p.vm.publishedPosts}
+            replies={p.vm.repliesToday}
+            xApiEnabled={p.vm.xApiEnabled}
+          />
+        </TabsPanel>
+      ) : null}
       <TabsPanel keepMounted value="rooms">
         <StrangerRoomsTab
           capStatus={p.vm.capStatus}
           dailyReplyCount={p.vm.dailyReplyCount}
+          dailyTargets={p.vm.dailyTargets}
+          isWhyTabVisible={showWhy}
           pace={p.vm.pace}
           profile={p.vm.profile}
           replies={p.vm.repliesToday}
           topics={p.vm.topics}
         />
       </TabsPanel>
-      <TabsPanel keepMounted value="why">
-        <WhyInboxTab
-          activeAuditions={p.snapshot?.activeAuditions ?? EMPTY_LIST}
-          allContacts={p.vm.allContacts}
-          capStatus={p.vm.capStatus}
-          dailyReplyCount={p.vm.dailyReplyCount}
-          dailyTargets={p.vm.dailyTargets}
-          nowMs={p.nowMs}
-          pace={p.vm.pace}
-          publishedPosts={p.vm.publishedPosts}
-          regulars={p.vm.regulars}
-          repliesToday={p.vm.repliesToday}
-          triageItems={p.vm.triageItems}
-          xApiEnabled={p.vm.xApiEnabled}
-        />
-      </TabsPanel>
+      {showWhy ? <RadarWhyPanel nowMs={p.nowMs} snapshot={p.snapshot} vm={p.vm} /> : null}
     </>
   );
 }
@@ -245,7 +215,7 @@ function RadarTabsBody({ vm, snapshot, nowMs, stageTier }: RadarTabsBodyProps) {
         showAllTools={showAllTools}
         visibleTabs={visibleTabs}
       />
-      <RadarTabPanels nowMs={nowMs} snapshot={snapshot} vm={vm} />
+      <RadarTabPanels nowMs={nowMs} snapshot={snapshot} visibleTabs={visibleTabs} vm={vm} />
     </Tabs>
   );
 }

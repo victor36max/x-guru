@@ -118,13 +118,19 @@ export interface OnboardingSyncInput {
   readonly xApiEnabled: boolean;
 }
 
-export function useOnboardingSyncMutation(
-  onSynced: (snapshot: SyncedOnboardingSnapshot) => void,
-  onError: (message: string) => void,
-) {
+export interface OnboardingSyncCallbacks {
+  readonly onSyncStart: () => void;
+  readonly onSynced: (snapshot: SyncedOnboardingSnapshot) => void;
+  readonly onError: (message: string) => void;
+}
+
+export function useOnboardingSyncMutation(callbacks: OnboardingSyncCallbacks) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    onMutate: () => {
+      callbacks.onSyncStart();
+    },
     mutationFn: async (input: OnboardingSyncInput): Promise<SyncedOnboardingSnapshot> => {
       const cleanHandle = normalizeOnboardingHandle(input.handle);
       if (cleanHandle.length === 0) {
@@ -147,7 +153,7 @@ export function useOnboardingSyncMutation(
       return buildSyncedSnapshot(res.data);
     },
     onSuccess: (snapshot) => {
-      onSynced(snapshot);
+      callbacks.onSynced(snapshot);
       void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
       void queryClient.invalidateQueries({ queryKey: queryKeys.xapiStatus });
       void queryClient.invalidateQueries({ queryKey: queryKeys.today });
@@ -156,7 +162,7 @@ export function useOnboardingSyncMutation(
       void queryClient.invalidateQueries({ queryKey: queryKeys.liveSnapshot });
     },
     onError: (err) => {
-      onError(err instanceof Error ? err.message : "Could not sync your X profile.");
+      callbacks.onError(err instanceof Error ? err.message : "Could not sync your X profile.");
     },
   });
 }

@@ -115,8 +115,19 @@ function useBridgeNavigationEffect(
   }, [currentPath, navigate, pendingNavigation, pendingRouteTab, stageTier]);
 }
 
+function useResolvedStageTier(): StageTier {
+  const profileQuery = useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: fetchProfile,
+    staleTime: 30_000,
+    retryOnMount: false,
+  });
+  return resolveStageTier(profileQuery.data);
+}
+
 function useBridgeNotificationEffect(
   pendingNotifications: readonly PendingNotification[],
+  stageTier: StageTier,
   navigate: ReturnType<typeof useNavigate>,
 ): void {
   useEffect(() => {
@@ -127,12 +138,13 @@ function useBridgeNotificationEffect(
     consumeAgentNotifications(items.map((item) => item.seq));
     for (const item of items) {
       showAgentToast(item.payload, (route) => {
+        ensureToolVisibleForNavigation(route, undefined, stageTier);
         preserveDrawerInputFocus(() => {
           void navigate({ to: route });
         });
       });
     }
-  }, [navigate, pendingNotifications]);
+  }, [navigate, pendingNotifications, stageTier]);
 }
 
 function useBridgeFocusEffect(pendingFocus: PendingFocusRequest | null): void {
@@ -156,12 +168,7 @@ export function useAgentUiBridge(): void {
   const navigate = useNavigate();
   const currentPath = useRouterState({ select: (state) => state.location.pathname });
   const snap = useAgentUiBridgeStore();
-  const profileQuery = useQuery({
-    queryKey: queryKeys.profile,
-    queryFn: fetchProfile,
-    staleTime: 30_000,
-  });
-  const stageTier = resolveStageTier(profileQuery.data);
+  const stageTier = useResolvedStageTier();
   useBridgeNavigationEffect(
     snap.pendingNavigation,
     snap.pendingRouteTab,
@@ -169,18 +176,13 @@ export function useAgentUiBridge(): void {
     currentPath,
     navigate,
   );
-  useBridgeNotificationEffect(snap.pendingNotifications, navigate);
+  useBridgeNotificationEffect(snap.pendingNotifications, stageTier, navigate);
   useBridgeFocusEffect(snap.pendingFocus);
 }
 
 export function useAgentRouteTab(route: AgentUiRoute, onTab: (tab: string) => void): void {
   const pendingRouteTab = useAgentUiBridgeStore().pendingRouteTab;
-  const profileQuery = useQuery({
-    queryKey: queryKeys.profile,
-    queryFn: fetchProfile,
-    staleTime: 30_000,
-  });
-  const stageTier = resolveStageTier(profileQuery.data);
+  const stageTier = useResolvedStageTier();
   useEffect(() => {
     if (pendingRouteTab === null || pendingRouteTab.route !== route) {
       return;
@@ -206,14 +208,15 @@ export function useAgentIntroStage(
 
 export function useAgentChartStage(onStage: (chartAssetId: string, title?: string) => void): void {
   const pendingChartStage = useAgentUiBridgeStore().pendingChartStage;
+  const stageTier = useResolvedStageTier();
   useEffect(() => {
     if (pendingChartStage === null) {
       return;
     }
-    ensureToolVisibleForNavigation("/studio", "visual_canvas", "stage_0_foundation");
+    ensureToolVisibleForNavigation("/studio", "visual_canvas", stageTier);
     consumeAgentBridgeSlot("pendingChartStage", pendingChartStage.seq);
     onStage(pendingChartStage.chartAssetId, pendingChartStage.title);
-  }, [onStage, pendingChartStage]);
+  }, [onStage, pendingChartStage, stageTier]);
 }
 
 export function useAgentCommandPaletteOpen(onOpen: () => void): void {
@@ -229,17 +232,18 @@ export function useAgentCommandPaletteOpen(onOpen: () => void): void {
 
 export function useAgentCalibrationStep(onStep: (step: 1 | 2 | 3 | 4) => void): void {
   const pendingContext = useAgentUiBridgeStore().pendingContext;
+  const stageTier = useResolvedStageTier();
   useEffect(() => {
     if (pendingContext?.mode !== "calibration_step") {
       return;
     }
-    ensureToolVisibleForNavigation("/calibration", undefined, "stage_0_foundation");
+    ensureToolVisibleForNavigation("/calibration", undefined, stageTier);
     const raw = Number(pendingContext.value);
     consumeAgentBridgeSlot("pendingContext", pendingContext.seq);
     if (raw === 1 || raw === 2 || raw === 3 || raw === 4) {
       onStep(raw);
     }
-  }, [onStep, pendingContext]);
+  }, [onStep, pendingContext, stageTier]);
 }
 
 export function useAgentQuestDay(onDay: (day: number) => void): void {

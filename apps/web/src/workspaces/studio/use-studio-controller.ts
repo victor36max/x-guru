@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
+import type { StageTier } from "@x-guru/core";
 import { useCallback, useMemo, useState } from "react";
 import {
   type PostDto,
+  ensureToolVisibleForNavigation,
   fetchIntros,
   fetchPosts,
   fetchProfile,
   fetchStarters,
   fetchStories,
   queryKeys,
+  resolveStageTier,
 } from "../../lib";
 import {
   useHookAndStarterCallbacks,
@@ -25,6 +28,7 @@ function useStudioQueries() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 15_000,
+    retryOnMount: false,
   });
   const postsQuery = useQuery({
     queryKey: queryKeys.posts,
@@ -114,15 +118,16 @@ function useStudioMutationHandlers(
   return { onTrashPost, onTrashCurrent, onSaveScratch, onPersistHooks };
 }
 
-function useStudioUiState() {
+function useStudioUiState(stageTier: StageTier) {
   const [activeTab, setActiveTab] = useState<StudioTabId>("composer");
   const [draft, setDraft] = useState<StudioDraftState>(buildEmptyDraft);
   const [gateOpen, setGateOpen] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const onOpenV2Studio = useCallback(() => {
+    ensureToolVisibleForNavigation("/studio", "v2_studio", stageTier);
     setActiveTab("v2_studio");
-  }, []);
+  }, [stageTier]);
   return {
     activeTab,
     setActiveTab,
@@ -164,7 +169,8 @@ function useStudioAllCallbacks(
 
 export function useStudioController(nowMs: number) {
   const queries = useStudioQueries();
-  const ui = useStudioUiState();
+  const stageTier = resolveStageTier(queries.profileQuery.data);
+  const ui = useStudioUiState(stageTier);
   const allPosts = useMemo(
     () => queries.postsQuery.data?.posts ?? [],
     [queries.postsQuery.data?.posts],
@@ -175,7 +181,7 @@ export function useStudioController(nowMs: number) {
     [allPosts, nowMs],
   );
   const m = useStudioMutations(ui.draft, ui.setDraft, ui.setSavedMessage, ui.setErrorMessage);
-  useStudioAgentBridge({ allPosts, ...ui });
+  useStudioAgentBridge({ allPosts, stageTier, ...ui });
   const callbacks = useStudioAllCallbacks(ui, m);
   return {
     queries,

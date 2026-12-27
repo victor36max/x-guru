@@ -5,13 +5,14 @@ import { type ReactNode, useCallback, useState } from "react";
 import {
   fetchProfile,
   queryKeys,
+  shouldShowBootSkeleton,
   shouldShowOnboardingGate,
   useAgentUiBridge,
   useOnboardingBypassed,
 } from "../lib";
 import { AskAgentDrawer } from "./agent";
 import { AgentUiToastRegion } from "./agent-ui-toast-region";
-import { OnboardingGate } from "./onboarding-gate";
+import { OnboardingBootSkeleton, OnboardingGate } from "./onboarding-gate";
 import { TopStatusStrip } from "./top-status-strip";
 import { DesktopRail, MobileNavigationDrawer } from "./workspace-rail";
 
@@ -24,8 +25,14 @@ function useOnboardingGateState(currentPath: string) {
     queryFn: fetchProfile,
     staleTime: 30_000,
   });
+  const onSyncStart = useCallback(() => {
+    setOnboardingInProgress(true);
+  }, []);
   const onSyncComplete = useCallback(() => {
     setOnboardingInProgress(true);
+  }, []);
+  const onSyncAbort = useCallback(() => {
+    setOnboardingInProgress(false);
   }, []);
   const onFinish = useCallback(() => {
     setOnboardingInProgress(false);
@@ -35,13 +42,28 @@ function useOnboardingGateState(currentPath: string) {
     setOnboardingInProgress(false);
     setOnboardingBypassed(true);
   }, [setOnboardingBypassed]);
+  const showBootSkeleton = shouldShowBootSkeleton({
+    isLoadingProfile: profileQuery.isLoading,
+    currentPath,
+    onboardingBypassed,
+    onboardingInProgress,
+  });
   const showGate = shouldShowOnboardingGate({
     profileData: profileQuery.data,
     currentPath,
     onboardingBypassed,
     onboardingInProgress,
   });
-  return { profileData: profileQuery.data, showGate, onSyncComplete, onFinish, onSkipOffline };
+  return {
+    profileData: profileQuery.data,
+    showBootSkeleton,
+    showGate,
+    onSyncStart,
+    onSyncComplete,
+    onSyncAbort,
+    onFinish,
+    onSkipOffline,
+  };
 }
 
 function AppShellLayout({
@@ -92,13 +114,23 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   useAgentUiBridge();
   const currentPath = useRouterState({ select: (state) => state.location.pathname });
   const gate = useOnboardingGateState(currentPath);
+  if (gate.showBootSkeleton) {
+    return (
+      <>
+        <OnboardingBootSkeleton />
+        <OverlayHost />
+      </>
+    );
+  }
   if (gate.showGate) {
     return (
       <>
         <OnboardingGate
           onFinish={gate.onFinish}
           onSkipOffline={gate.onSkipOffline}
+          onSyncAbort={gate.onSyncAbort}
           onSyncComplete={gate.onSyncComplete}
+          onSyncStart={gate.onSyncStart}
           profileData={gate.profileData}
         />
         <OverlayHost />

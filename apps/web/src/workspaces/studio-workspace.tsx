@@ -101,16 +101,21 @@ interface StudioTabsBodyProps {
   readonly ctrl: StudioCtrl;
   readonly nowMs: number;
   readonly stageTier: StageTier;
+  readonly showAllTools: boolean;
+  readonly effectiveTab: StudioStageTabId;
+  readonly onRevealAll: () => void;
 }
 
-function StudioTabsBody({ ctrl, nowMs, stageTier }: StudioTabsBodyProps) {
-  const [showAllTools, setShowAllTools] = useShowAllTools();
+function StudioTabsBody({
+  ctrl,
+  nowMs,
+  stageTier,
+  showAllTools,
+  effectiveTab,
+  onRevealAll,
+}: StudioTabsBodyProps) {
   const profile = ctrl.queries.profileQuery.data?.profile;
   const visibleTabs = getVisibleTabs("studio", stageTier, showAllTools);
-  const effectiveTab = resolveActiveVisibleTab("studio", ctrl.activeTab, stageTier, showAllTools);
-  const handleRevealAll = useCallback(() => {
-    setShowAllTools(true);
-  }, [setShowAllTools]);
   return (
     <>
       <StudioBreakoutBanner breakouts={ctrl.breakouts} onOpenV2={ctrl.onOpenV2Studio} />
@@ -127,7 +132,7 @@ function StudioTabsBody({ ctrl, nowMs, stageTier }: StudioTabsBodyProps) {
         <StudioTabBar
           breakoutCount={ctrl.breakouts.length}
           hiddenCount={countHiddenTabs("studio", stageTier)}
-          onRevealAll={handleRevealAll}
+          onRevealAll={onRevealAll}
           queuedCount={ctrl.lists.queuedPosts.length}
           showAllTools={showAllTools}
           visibleTabs={visibleTabs}
@@ -151,42 +156,54 @@ function StudioTabsBody({ ctrl, nowMs, stageTier }: StudioTabsBodyProps) {
   );
 }
 
+function StudioHeader({
+  subtitle,
+  onAskAgent,
+}: {
+  readonly subtitle: string;
+  readonly onAskAgent: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#22b14c]" />
+          <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
+            Studio
+          </h1>
+        </div>
+        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
+      </div>
+      <Button className={BTN_PRIMARY} data-testid="studio-ask-agent-btn" onClick={onAskAgent}>
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent</span>
+      </Button>
+    </div>
+  );
+}
+
 export function StudioWorkspace() {
   const { nowMs } = useLiveEvents();
   const { askAgent } = useAskAgent();
+  const [showAllTools, setShowAllTools] = useShowAllTools();
   const ctrl = useStudioController(nowMs);
   const profile = ctrl.queries.profileQuery.data?.profile;
   const stageTier = resolveStageTier(ctrl.queries.profileQuery.data);
+  const effectiveTab = resolveActiveVisibleTab("studio", ctrl.activeTab, stageTier, showAllTools);
   const subtitle =
     profile === undefined
       ? "Loading Studio writing desk…"
       : `${formatHandle(profile.handle)} · ${formatStageTierBadge(stageTier)} · Porcelain writing desk`;
-
+  const handleRevealAll = useCallback(() => {
+    setShowAllTools(true);
+  }, [setShowAllTools]);
   const handleAskStudioAgent = useCallback(() => {
-    askAgent(buildStudioHeaderPrompt(ctrl.activeTab, ctrl.draft.postId, ctrl.draft.body));
-  }, [askAgent, ctrl.activeTab, ctrl.draft.body, ctrl.draft.postId]);
+    askAgent(buildStudioHeaderPrompt(effectiveTab, ctrl.draft.postId, ctrl.draft.body));
+  }, [askAgent, ctrl.draft.body, ctrl.draft.postId, effectiveTab]);
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#22b14c]" />
-            <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
-              Studio
-            </h1>
-          </div>
-          <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
-        </div>
-        <Button
-          className={BTN_PRIMARY}
-          data-testid="studio-ask-agent-btn"
-          onClick={handleAskStudioAgent}
-        >
-          <SparkleAgentIcon className="h-3.5 w-3.5" />
-          <span>Ask Agent</span>
-        </Button>
-      </div>
+      <StudioHeader onAskAgent={handleAskStudioAgent} subtitle={subtitle} />
       {ctrl.queries.profileQuery.isError || ctrl.queries.postsQuery.isError ? (
         <StudioErrorBanner onRetry={ctrl.queries.retryAll} />
       ) : null}
@@ -196,7 +213,14 @@ export function StudioWorkspace() {
           <div className={`h-48 w-full ${SKELETON_ENAMEL}`} />
         </div>
       ) : (
-        <StudioTabsBody ctrl={ctrl} nowMs={nowMs} stageTier={stageTier} />
+        <StudioTabsBody
+          ctrl={ctrl}
+          effectiveTab={effectiveTab}
+          nowMs={nowMs}
+          onRevealAll={handleRevealAll}
+          showAllTools={showAllTools}
+          stageTier={stageTier}
+        />
       )}
     </div>
   );

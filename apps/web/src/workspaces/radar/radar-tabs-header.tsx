@@ -1,5 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { TabsList, TabsTab } from "@ui-sdk/react/tabs";
+import { BTN_SECONDARY } from "../../components/ui";
 import type { RadarStageTabId } from "../../lib";
 
 const TAB_CLASS =
@@ -7,9 +8,55 @@ const TAB_CLASS =
 
 const RADAR_TAB_LABELS: Readonly<Record<RadarStageTabId, string>> = {
   trains: "Moving-Train Quotes (<2h)",
-  rooms: "Stranger Rooms & Let’s Connect",
+  rooms: "Stranger Rooms & Daily 5 Replies",
   why: "“Why?” Inbox, Triage & CRM",
 };
+
+export function RadarErrorBanner({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#e21d2d] bg-[#111b3e] px-4 py-3 text-[13px] text-[#fcc2c7]"
+      role="alert"
+    >
+      <span>Could not load Radar &amp; Rooms data from the local X-Guru server.</span>
+      <Button className={BTN_SECONDARY} onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+export function RadarHeader({
+  subtitle,
+  xApiEnabled,
+}: {
+  readonly subtitle: string;
+  readonly xApiEnabled: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#ffc20e]" />
+          <h1 className="text-[22px] font-bold leading-[1.25] tracking-[-0.015em] text-[#f8fafc]">
+            Radar &amp; Rooms
+          </h1>
+        </div>
+        <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
+      </div>
+      <span
+        className="inline-flex items-center gap-2 rounded-full border border-[#24345e] bg-[#111b3e] px-3 py-1.5 text-[12px] font-semibold text-[#dbe4f5]"
+        data-testid="radar-xapi-mode"
+      >
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 rounded-full ${xApiEnabled ? "bg-[#22b14c]" : "bg-[#94a3b8]"}`}
+        />
+        {xApiEnabled ? "X API ON · Manual Radar Sync" : "X API OFF · Local Mode"}
+      </span>
+    </div>
+  );
+}
 
 export function RadarTabsHeader({
   visibleTabs,

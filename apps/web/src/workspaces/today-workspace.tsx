@@ -51,6 +51,7 @@ function useTodayWorkspaceState() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const sprintActions = useTodaySprintActions(todayQuery.data?.sprint);
   const dailyLogActions = useDailyLogActions(todayQuery.data?.sprint);

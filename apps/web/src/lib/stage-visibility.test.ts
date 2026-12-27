@@ -18,6 +18,7 @@ import {
   isWorkspaceVisible,
   resolveActiveVisibleTab,
   resolveStageTier,
+  shouldShowBootSkeleton,
   shouldShowOnboardingGate,
 } from "./stage-visibility";
 import {
@@ -172,6 +173,51 @@ describe("stage-visibility helpers and onboarding gate predicate", () => {
     expect(checkGate(unsynced, "/", true, false)).toBe(false);
     expect(checkGate(synced, "/", false, false)).toBe(false);
     expect(checkGate(synced, "/", false, true)).toBe(true);
+  });
+});
+
+describe("shouldShowBootSkeleton predicate", () => {
+  it("prevents cold-boot shell flash except on /settings, bypassed, or in-progress", () => {
+    expect(
+      shouldShowBootSkeleton({
+        isLoadingProfile: true,
+        currentPath: "/",
+        onboardingBypassed: false,
+        onboardingInProgress: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowBootSkeleton({
+        isLoadingProfile: false,
+        currentPath: "/",
+        onboardingBypassed: false,
+        onboardingInProgress: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBootSkeleton({
+        isLoadingProfile: true,
+        currentPath: "/settings",
+        onboardingBypassed: false,
+        onboardingInProgress: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBootSkeleton({
+        isLoadingProfile: true,
+        currentPath: "/",
+        onboardingBypassed: true,
+        onboardingInProgress: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowBootSkeleton({
+        isLoadingProfile: true,
+        currentPath: "/",
+        onboardingBypassed: false,
+        onboardingInProgress: true,
+      }),
+    ).toBe(false);
   });
 });
 

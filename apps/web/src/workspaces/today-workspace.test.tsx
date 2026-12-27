@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetStageVisibilityStore, setOnboardingBypassed } from "../lib";
 import {
   extractUrl,
   getActiveAgentEntries,
@@ -100,6 +101,7 @@ async function runDailyLogAndAgentFlow() {
 }
 
 async function runDelayedProfileHydrationFlow() {
+  setOnboardingBypassed(true);
   const baseFetch = setupTodayFetch();
   const originalImpl = baseFetch.getMockImplementation();
   let resolveProfile: ((value: Response) => void) | undefined;
@@ -150,8 +152,14 @@ describe("TodayWorkspace — Sprint & 3h Allocator", () => {
 });
 
 describe("TodayWorkspace — Quest, Focus Guard & Daily Log", () => {
-  beforeEach(() => vi.restoreAllMocks());
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetStageVisibilityStore();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetStageVisibilityStore();
+  });
 
   it("operates Day 1-30 Mission Engine and Month 2-3 Guard", async () => {
     await runQuestAndFocusFlow();

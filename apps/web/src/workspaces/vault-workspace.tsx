@@ -189,6 +189,7 @@ function useVaultWorkspaceData() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 15_000,
+    retryOnMount: false,
   });
   const interviewsQuery = useQuery({
     queryKey: queryKeys.interviews,

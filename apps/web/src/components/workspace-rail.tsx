@@ -155,6 +155,7 @@ export function RailLinks({
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const [showAllTools] = useShowAllTools();
   const stageTier = resolveStageTier(profileQuery.data);

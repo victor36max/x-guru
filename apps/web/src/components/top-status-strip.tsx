@@ -154,6 +154,7 @@ function useTopStripData() {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const xapiQuery = useQuery({
     queryKey: queryKeys.xapiStatus,

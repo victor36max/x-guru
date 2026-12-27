@@ -8,11 +8,13 @@ import {
 } from "./onboarding-gate-helpers";
 import { OnboardingSnapshotCard } from "./onboarding-snapshot-card";
 import { OnboardingStep1Form, OnboardingStep2Panel } from "./onboarding-step-panels";
-import { BTN_SECONDARY } from "./ui";
+import { BTN_SECONDARY, SKELETON_ENAMEL } from "./ui";
 
 export interface OnboardingGateProps {
   readonly profileData: ProfileResponseDto | undefined;
+  readonly onSyncStart: () => void;
   readonly onSyncComplete: () => void;
+  readonly onSyncAbort: () => void;
   readonly onFinish: () => void;
   readonly onSkipOffline: () => void;
 }
@@ -117,24 +119,33 @@ function useOnboardingFormFields(initialHandle: string) {
   };
 }
 
-function useOnboardingGateController(
-  profileData: ProfileResponseDto | undefined,
-  onSyncComplete: () => void,
-) {
-  const f = useOnboardingFormFields(profileData?.profile.handle ?? "");
-  const hasExistingCredentials = hasConfiguredXApi(profileData);
-  const { setErrorMessage, setBearerToken, setSnapshot, setEditingCredentials } = f;
-  const handleSynced = useCallback(
+function useOnboardingGateController(p: {
+  readonly profileData: ProfileResponseDto | undefined;
+  readonly onSyncStart: () => void;
+  readonly onSyncComplete: () => void;
+  readonly onSyncAbort: () => void;
+}) {
+  const f = useOnboardingFormFields(p.profileData?.profile.handle ?? "");
+  const hasExistingCredentials = hasConfiguredXApi(p.profileData);
+  const { setErrorMessage, setBearerToken, setSnapshot, setEditingCredentials, snapshot } = f;
+  const onSynced = useCallback(
     (nextSnapshot: SyncedOnboardingSnapshot) => {
       setErrorMessage(null);
       setBearerToken("");
       setSnapshot(nextSnapshot);
       setEditingCredentials(false);
-      onSyncComplete();
+      p.onSyncComplete();
     },
-    [onSyncComplete, setBearerToken, setEditingCredentials, setErrorMessage, setSnapshot],
+    [p, setBearerToken, setEditingCredentials, setErrorMessage, setSnapshot],
   );
-  const syncMutation = useOnboardingSyncMutation(handleSynced, setErrorMessage);
+  const onError = useCallback(
+    (message: string) => {
+      setErrorMessage(message);
+      if (snapshot === null) p.onSyncAbort();
+    },
+    [p, setErrorMessage, snapshot],
+  );
+  const syncMutation = useOnboardingSyncMutation({ onSyncStart: p.onSyncStart, onSynced, onError });
   const handleSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -143,14 +154,14 @@ function useOnboardingGateController(
         bearerToken: f.bearerToken,
         handle: f.handle,
         hasExistingCredentials,
-        xApiEnabled: profileData?.profile.xApiEnabled ?? true,
+        xApiEnabled: p.profileData?.profile.xApiEnabled ?? true,
       });
     },
     [
       f.bearerToken,
       f.handle,
       hasExistingCredentials,
-      profileData?.profile.xApiEnabled,
+      p.profileData?.profile.xApiEnabled,
       setErrorMessage,
       syncMutation,
     ],
@@ -214,13 +225,38 @@ function Step1Container(p: {
   );
 }
 
-export function OnboardingGate({
-  profileData,
-  onSyncComplete,
-  onFinish,
-  onSkipOffline,
-}: OnboardingGateProps) {
-  const c = useOnboardingGateController(profileData, onSyncComplete);
+export function OnboardingBootSkeleton() {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Loading X-Guru workspace"
+      className="min-h-screen bg-[#0b1230] px-4 py-8 text-[#f8fafc] lg:px-6 lg:py-10"
+      data-testid="app-boot-skeleton"
+    >
+      <div className="mx-auto w-full max-w-[860px] space-y-5">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="inline-block h-3.5 w-3.5 rounded-full border-2 border-[#1e5bff] bg-white"
+          />
+          <span className="text-[15px] font-bold tracking-[-0.015em] text-white">X-Guru</span>
+          <span className="rounded-full border border-[#24345e] bg-[#111b3e] px-2.5 py-0.5 text-[11px] font-semibold text-[#94a3b8]">
+            Loading Profile &amp; Stage…
+          </span>
+        </div>
+        <div className="space-y-3 rounded-[8px] border border-[#24345e] bg-[#111b3e] p-5">
+          <div className={`h-6 w-64 ${SKELETON_ENAMEL}`} />
+          <div className={`h-4 w-96 max-w-full ${SKELETON_ENAMEL}`} />
+          <div className={`h-40 w-full ${SKELETON_ENAMEL}`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function OnboardingGate(props: OnboardingGateProps) {
+  const { profileData, onFinish, onSkipOffline } = props;
+  const c = useOnboardingGateController(props);
   const goStep1 = useCallback(() => {
     c.setStep(1);
   }, [c]);

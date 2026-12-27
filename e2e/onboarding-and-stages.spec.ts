@@ -35,7 +35,8 @@ async function verifyStage0FilteredCockpit(page: Page) {
   await expect(page.getByRole("tab", { name: /V2 Breakout/u })).toHaveCount(0);
 
   await nav.getByRole("link", { name: /Radar & Rooms/u }).click();
-  await expect(page.getByRole("tab", { name: /Stranger Rooms/u })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Stranger Rooms & Daily 5 Replies/u })).toBeVisible();
+  await expect(page.getByTestId("daily-5-targets-card")).toBeVisible();
   await expect(page.getByRole("tab", { name: /Moving-Train Quotes/u })).toHaveCount(0);
 
   await nav.getByRole("link", { name: /Vault/u }).click();

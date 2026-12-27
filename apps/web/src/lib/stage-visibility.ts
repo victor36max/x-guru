@@ -10,7 +10,6 @@ export type StageWorkspaceId =
   | "lab"
   | "calibration"
   | "settings";
-
 export type StudioStageTabId =
   | "composer"
   | "hooks"
@@ -21,11 +20,9 @@ export type StudioStageTabId =
   | "v2_studio"
   | "multiplier"
   | "queue";
-
 export type RadarStageTabId = "trains" | "rooms" | "why";
 export type VaultStageTabId = "interview" | "stories" | "identity" | "matrix";
 export type LabStageTabId = "batches" | "funnels" | "repair" | "health" | "monetization";
-
 export type TabbedWorkspaceId = "studio" | "radar" | "vault" | "lab";
 
 export interface TabbedWorkspaceTabMap {
@@ -61,7 +58,6 @@ export const ALL_WORKSPACES: readonly StageWorkspaceId[] = [
   "calibration",
   "settings",
 ];
-
 export const ALL_STUDIO_TABS: readonly StudioStageTabId[] = [
   "composer",
   "hooks",
@@ -73,7 +69,6 @@ export const ALL_STUDIO_TABS: readonly StudioStageTabId[] = [
   "multiplier",
   "queue",
 ];
-
 export const ALL_RADAR_TABS: readonly RadarStageTabId[] = ["trains", "rooms", "why"];
 export const ALL_VAULT_TABS: readonly VaultStageTabId[] = [
   "interview",
@@ -199,10 +194,7 @@ export const STAGE_VISIBILITY_MAP: Readonly<Record<StageTier, StageVisibilityCon
 };
 
 export function resolveStageTier(profileData: ProfileResponseDto | undefined): StageTier {
-  if (profileData?.stageTier !== undefined) {
-    return profileData.stageTier;
-  }
-  return deriveStageTier(profileData?.profile.followerCount ?? 0);
+  return profileData?.stageTier ?? deriveStageTier(profileData?.profile.followerCount ?? 0);
 }
 
 export function formatStageTierBadge(tier: StageTier): string {
@@ -210,22 +202,20 @@ export function formatStageTierBadge(tier: StageTier): string {
 }
 
 export function isWorkspaceVisible(
-  workspace: StageWorkspaceId,
+  ws: StageWorkspaceId,
   stage: StageTier,
-  showAllTools: boolean,
+  showAll: boolean,
 ): boolean {
-  if (showAllTools || workspace === "settings" || workspace === "today") {
-    return true;
-  }
-  return STAGE_VISIBILITY_MAP[stage].workspaces.includes(workspace);
+  return (
+    showAll ||
+    ws === "settings" ||
+    ws === "today" ||
+    STAGE_VISIBILITY_MAP[stage].workspaces.includes(ws)
+  );
 }
 
-export function isRouteVisible(
-  route: AgentUiRoute,
-  stage: StageTier,
-  showAllTools: boolean,
-): boolean {
-  return isWorkspaceVisible(ROUTE_TO_WORKSPACE[route], stage, showAllTools);
+export function isRouteVisible(route: AgentUiRoute, stage: StageTier, showAll: boolean): boolean {
+  return isWorkspaceVisible(ROUTE_TO_WORKSPACE[route], stage, showAll);
 }
 
 export function getVisibleTabs<W extends TabbedWorkspaceId>(
@@ -239,12 +229,12 @@ export function getVisibleTabs<W extends TabbedWorkspaceId>(
 }
 
 export function isTabVisible(
-  workspace: TabbedWorkspaceId,
+  ws: TabbedWorkspaceId,
   tab: string,
   stage: StageTier,
-  showAllTools: boolean,
+  showAll: boolean,
 ): boolean {
-  return (getVisibleTabs(workspace, stage, showAllTools) as readonly string[]).includes(tab);
+  return (getVisibleTabs(ws, stage, showAll) as readonly string[]).includes(tab);
 }
 
 export function resolveActiveVisibleTab<W extends TabbedWorkspaceId>(
@@ -268,6 +258,18 @@ export function countHiddenTabs(workspace: TabbedWorkspaceId, stage: StageTier):
     0,
     getVisibleTabs(workspace, stage, true).length - getVisibleTabs(workspace, stage, false).length,
   );
+}
+
+export function shouldShowBootSkeleton(p: {
+  readonly isLoadingProfile: boolean;
+  readonly currentPath: string;
+  readonly onboardingBypassed: boolean;
+  readonly onboardingInProgress: boolean;
+}): boolean {
+  if (p.currentPath.startsWith("/settings") || p.onboardingBypassed || p.onboardingInProgress) {
+    return false;
+  }
+  return p.isLoadingProfile;
 }
 
 export function shouldShowOnboardingGate(params: {

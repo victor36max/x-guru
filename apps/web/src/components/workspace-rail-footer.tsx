@@ -53,6 +53,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
     queryKey: queryKeys.profile,
     queryFn: fetchProfile,
     staleTime: 30_000,
+    retryOnMount: false,
   });
   const [showAllTools, setShowAllTools] = useShowAllTools();
   if (collapsed) return null;

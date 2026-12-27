@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@ui-sdk/react/button";
 import type { CheckedState } from "@ui-sdk/react/checkbox";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
@@ -13,7 +12,8 @@ import {
   FormStatusLine,
   PORCELAIN_INPUT,
 } from "../../components/ui";
-import { type AudienceCrmContactDto, queryKeys, upsertRadarCrm } from "../../lib";
+import type { AudienceCrmContactDto } from "../../lib";
+import { QuickAddDailyTargetForm, useUpsertCrmMutation } from "./daily-target-quick-add";
 
 function DailyTargetRow({
   target,
@@ -69,12 +69,43 @@ interface DailyTargetsCardProps {
   readonly dailyTargets: readonly AudienceCrmContactDto[];
   readonly repliedHandleSet: ReadonlySet<string>;
   readonly onReplyToHandle: (handle: string, isMutual: boolean) => void;
+  readonly showQuickAdd?: boolean;
+  readonly testId?: string;
+  readonly progressTestId?: string;
+}
+
+function DailyTargetsHeader({
+  dailyTargetsDone,
+  progressTestId,
+}: {
+  readonly dailyTargetsDone: number;
+  readonly progressTestId: string;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <div>
+        <h3 className="text-[15px] font-bold text-[#f8fafc]">Daily 5-Reply Target List (Ch 15)</h3>
+        <p className="text-[12px] text-[#94a3b8]">
+          Once a day: five real standalone replies under bigger accounts in your 3 topics.
+        </p>
+      </div>
+      <span
+        className="tnum shrink-0 whitespace-nowrap text-[18px] font-bold text-[#f8fafc]"
+        data-testid={progressTestId}
+      >
+        {String(dailyTargetsDone)} / 5
+      </span>
+    </div>
+  );
 }
 
 export function DailyTargetsCard({
   dailyTargets,
   repliedHandleSet,
   onReplyToHandle,
+  showQuickAdd = false,
+  testId = "daily-5-targets-card",
+  progressTestId = "daily-targets-progress",
 }: DailyTargetsCardProps) {
   const dailyTargetsDone = useMemo(
     () => dailyTargets.filter((t) => repliedHandleSet.has(t.handle.toLowerCase())).length,
@@ -84,24 +115,9 @@ export function DailyTargetsCard({
     <section
       aria-label="Daily 5-reply target list"
       className={`${ENAMEL_CARD} space-y-3 p-4`}
-      data-testid="daily-5-targets-card"
+      data-testid={testId}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <div>
-          <h3 className="text-[15px] font-bold text-[#f8fafc]">
-            Daily 5-Reply Target List (Ch 15)
-          </h3>
-          <p className="text-[12px] text-[#94a3b8]">
-            Once a day: five real standalone replies under bigger accounts in your 3 topics.
-          </p>
-        </div>
-        <span
-          className="tnum shrink-0 whitespace-nowrap text-[18px] font-bold text-[#f8fafc]"
-          data-testid="daily-targets-progress"
-        >
-          {String(dailyTargetsDone)} / 5
-        </span>
-      </div>
+      <DailyTargetsHeader dailyTargetsDone={dailyTargetsDone} progressTestId={progressTestId} />
       {dailyTargets.length === 0 ? (
         <p className="rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[12px] text-[#94a3b8]">
           No daily target accounts added yet. Add 5 bigger accounts in your 3 topics below.
@@ -118,6 +134,7 @@ export function DailyTargetsCard({
           ))}
         </ul>
       )}
+      {showQuickAdd ? <QuickAddDailyTargetForm /> : null}
     </section>
   );
 }
@@ -177,23 +194,6 @@ interface AddCrmContactFormProps {
   readonly errorMessage: string | null;
   readonly onSaved: (m: string | null) => void;
   readonly onError: (m: string | null) => void;
-}
-
-function useUpsertCrmMutation(
-  onSuccessReset: (handle: string) => void,
-  onError: (m: string | null) => void,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: upsertRadarCrm,
-    onSuccess: (res) => {
-      onSuccessReset(res.contact.handle);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.radarCrm });
-    },
-    onError: (err) => {
-      onError(err instanceof Error ? err.message : "Could not save contact.");
-    },
-  });
 }
 
 function useAddCrmForm(onSaved: (m: string | null) => void, onError: (m: string | null) => void) {

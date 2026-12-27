@@ -1,79 +1,115 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type SyntheticEvent, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 import {
-  type BilingualCleanResponseDto,
+  type AskAgentRequest,
   type InterviewSessionDto,
-  appendInterviewTurn,
-  cleanBilingualNote,
   completeInterviewSession,
-  createInterviewSession,
   createStory,
   queryKeys,
+  useAskAgent,
 } from "../../lib";
-export { useLifePromptCopier } from "./vault-interview-prompt-hook";
+
+export const NO_STARTER_VALUE = "none";
 
 export const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English (rough notes)" },
   { value: "mixed", label: "Bilingual / Mixed brain-dump" },
+  { value: "en", label: "English (rough notes)" },
   { value: "zh", label: "Chinese -> English" },
   { value: "es", label: "Spanish -> English" },
   { value: "ru", label: "Russian -> English" },
 ];
 
-export const TURN_ROLE_OPTIONS = [
-  { value: "creator", label: "Creator answer (rough / bilingual)" },
-  { value: "interviewer", label: "Interviewer follow-up question" },
-];
-
-function useSessionCreateMutation(
-  onSelected: (id: string) => void,
-  onSuccessReset: (title: string) => void,
-  onErrorMsg: (msg: string) => void,
-) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: createInterviewSession,
-    onSuccess: (res) => {
-      onSuccessReset(res.session.title);
-      onSelected(res.session.id);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.interviews });
-    },
-    onError: (err) => {
-      onErrorMsg(err instanceof Error ? err.message : "Could not create session.");
-    },
-  });
+function resolveStarterChoice(
+  starterIndex: string,
+  starterQuestions: readonly string[],
+): { readonly index: number; readonly text: string } | null {
+  if (starterIndex === NO_STARTER_VALUE) return null;
+  const num = Number(starterIndex);
+  if (!Number.isInteger(num) || num < 1 || num > starterQuestions.length) return null;
+  return { index: num, text: starterQuestions[num - 1] ?? "" };
 }
 
-export function useCreateInterviewControls(onSelected: (id: string) => void) {
+function buildStartInterviewRequest(
+  starterIndex: string,
+  starterQuestions: readonly string[],
+  sourceLanguage: string,
+  title: string,
+): AskAgentRequest {
+  const starter = resolveStarterChoice(starterIndex, starterQuestions);
+  const defaultTitle =
+    starter === null ? "Life Interview" : `Life Interview · Q${String(starter.index)}`;
+  const sessionTitle = title.trim().length > 0 ? title.trim() : defaultTitle;
+  const promptLines = [
+    `Start a Ch 6 Life Interview ("${sessionTitle}") in ${sourceLanguage} mode.`,
+    ...(starter === null ? [] : [`Starter Q${String(starter.index)}: "${starter.text}"`]),
+    "Follow Ch 6 anti-sycophancy rules strictly: ask 1 sharp, blunt question at a time, zero compliments, log turns with xguru_interview, and when concrete stories emerge save them to Story Bank via xguru_stories and highlight them with xguru_ui_focus_item.",
+  ];
+  const extra: Record<string, unknown> = { sourceLanguage, sessionTitle };
+  if (starter !== null) {
+    extra["starterQuestionIndex"] = starter.index;
+    extra["starterQuestion"] = starter.text;
+  }
+  return {
+    skillId: "xguru-life-interviewer",
+    sessionTitle,
+    newSession: true,
+    context: { workspace: "vault", tab: "interview", extra },
+    prompt: promptLines.join("\n"),
+  };
+}
+
+function buildContinueInterviewRequest(session: InterviewSessionDto): AskAgentRequest {
+  return {
+    skillId: "xguru-life-interviewer",
+    sessionTitle: `Continue: ${session.title}`,
+    context: {
+      workspace: "vault",
+      tab: "interview",
+      extra: {
+        interviewSessionId: session.id,
+        turnCount: session.turnsJson.length,
+        sourceLanguage: session.sourceLanguage,
+      },
+    },
+    prompt: [
+      `Continue my saved Ch 6 Life Interview session "${session.title}" (ID: ${session.id}).`,
+      "Read the existing turns with xguru_interview, ask 1 sharper anti-sycophancy follow-up question at a time (zero compliments), log new turns via xguru_interview, and save concrete stories into Story Bank via xguru_stories + xguru_ui_focus_item.",
+    ].join("\n"),
+  };
+}
+
+function buildExtractStoriesRequest(session: InterviewSessionDto): AskAgentRequest {
+  return {
+    skillId: "xguru-life-interviewer",
+    sessionTitle: `Extract Stories: ${session.title}`,
+    context: {
+      workspace: "vault",
+      tab: "interview",
+      extra: { interviewSessionId: session.id, turnCount: session.turnsJson.length },
+    },
+    prompt: [
+      `Review my Life Interview session "${session.title}" (ID: ${session.id}) and extract every concrete lived story with exact numbers, dates, or 'only-I-know' details.`,
+      "Save each distilled story into my Personal Story Bank using xguru_stories and highlight the strongest one using xguru_ui_focus_item.",
+    ].join("\n"),
+  };
+}
+
+export function useStartAgentInterview(starterQuestions: readonly string[]) {
+  const { askAgent } = useAskAgent();
   const [title, setTitle] = useState("");
   const [sourceLanguage, setSourceLanguage] = useState("mixed");
-  const [starterIndex, setStarterIndex] = useState("1");
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const onCreated = useCallback((sessionTitle: string) => {
-    setTitle("");
-    setErrorMessage(null);
-    setStatusMessage(`Started session "${sessionTitle}".`);
-  }, []);
-  const createMutation = useSessionCreateMutation(onSelected, onCreated, setErrorMessage);
+  const [starterIndex, setStarterIndex] = useState(NO_STARTER_VALUE);
+
   const onLanguageChange = useCallback((next: string | null) => {
     if (next !== null) setSourceLanguage(next);
   }, []);
   const onStarterChange = useCallback((next: string | null) => {
     if (next !== null) setStarterIndex(next);
   }, []);
-  const onSubmitSession = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      const num = Number(starterIndex);
-      createMutation.mutate({
-        title: title.trim().length > 0 ? title.trim() : `Life Interview · Q${String(num)}`,
-        sourceLanguage,
-        starterQuestionIndex: Number.isInteger(num) && num >= 1 && num <= 10 ? num : 1,
-      });
-    },
-    [createMutation, sourceLanguage, starterIndex, title],
-  );
+  const onStartWithAgent = useCallback(() => {
+    askAgent(buildStartInterviewRequest(starterIndex, starterQuestions, sourceLanguage, title));
+  }, [askAgent, sourceLanguage, starterIndex, starterQuestions, title]);
+
   return {
     title,
     setTitle,
@@ -81,49 +117,31 @@ export function useCreateInterviewControls(onSelected: (id: string) => void) {
     onLanguageChange,
     starterIndex,
     onStarterChange,
-    statusMessage,
-    errorMessage,
-    isPending: createMutation.isPending,
-    onSubmitSession,
+    onStartWithAgent,
   };
 }
 
-function useTurnAppendAndClean(
-  onTurnSaved: () => void,
-  onError: (msg: string) => void,
-  onCleanPreview: (preview: BilingualCleanResponseDto) => void,
+function buildStoryPayloadFromTurn(
+  sessionId: string | null,
+  turnText: string,
+  sharpened: string | undefined,
 ) {
-  const queryClient = useQueryClient();
-  const cleanMutation = useMutation({
-    mutationFn: cleanBilingualNote,
-    onSuccess: onCleanPreview,
-    onError: (err) => {
-      onError(err instanceof Error ? err.message : "Could not sharpen text.");
-    },
-  });
-  const turnMutation = useMutation({
-    mutationFn: (payload: {
-      readonly sessionId: string;
-      readonly role: "creator" | "interviewer";
-      readonly rawText: string;
-      readonly sharpenedEnglish?: string;
-      readonly languageHint?: string;
-    }) => appendInterviewTurn(payload.sessionId, payload),
-    onSuccess: () => {
-      onTurnSaved();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.interviews });
-    },
-    onError: (err) => {
-      onError(err instanceof Error ? err.message : "Could not append turn.");
-    },
-  });
-  return { cleanMutation, turnMutation };
+  const detail = (sharpened ?? turnText).trim();
+  const heading =
+    detail
+      .split(/[.!?\n]/u)[0]
+      ?.trim()
+      .slice(0, 72) ?? "Interview story";
+  return {
+    interviewSessionId: sessionId,
+    title: heading.length > 0 ? heading : "Interview story",
+    rawNote: turnText,
+    sharpDetail: detail,
+    onlyIKnowFact: detail,
+  };
 }
 
-function useSessionLifecycleMutations(
-  onStatus: (msg: string) => void,
-  onError: (msg: string) => void,
-) {
+function useArchiveMutations(onStatus: (msg: string) => void, onError: (msg: string) => void) {
   const queryClient = useQueryClient();
   const completeMutation = useMutation({
     mutationFn: completeInterviewSession,
@@ -148,139 +166,40 @@ function useSessionLifecycleMutations(
   return { completeMutation, extractMutation };
 }
 
-function useTurnSubmitHandlers(
-  session: InterviewSessionDto | undefined,
-  role: "creator" | "interviewer",
-  rawText: string,
-  cleanText: string | undefined,
-  m: ReturnType<typeof useTurnAppendAndClean>,
-  setErrorMessage: (msg: string) => void,
-) {
-  const onSharpen = useCallback(() => {
-    if (rawText.trim().length === 0) {
-      setErrorMessage("Write your rough or bilingual answer before sharpening.");
-      return;
-    }
-    m.cleanMutation.mutate({
-      rawText: rawText.trim(),
-      sourceLanguage: session?.sourceLanguage ?? "mixed",
-    });
-  }, [m.cleanMutation, rawText, session?.sourceLanguage, setErrorMessage]);
-  const onSubmitTurn = useCallback(
-    (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (session === undefined || rawText.trim().length === 0) {
-        setErrorMessage("Enter a question or answer before adding a turn.");
-        return;
-      }
-      m.turnMutation.mutate({
-        sessionId: session.id,
-        role,
-        rawText: rawText.trim(),
-        sharpenedEnglish: cleanText,
-        languageHint: session.sourceLanguage,
-      });
-    },
-    [cleanText, m.turnMutation, rawText, role, session, setErrorMessage],
-  );
-  return { onSharpen, onSubmitTurn };
-}
-
-function buildStoryPayloadFromTurn(
-  sessionId: string | null,
-  turnText: string,
-  sharpened: string | undefined,
-) {
-  const detail = (sharpened ?? turnText).trim();
-  const heading =
-    detail
-      .split(/[.!?\n]/u)[0]
-      ?.trim()
-      .slice(0, 72) ?? "Interview story";
-  return {
-    interviewSessionId: sessionId,
-    title: heading.length > 0 ? heading : "Interview story",
-    rawNote: turnText,
-    sharpDetail: detail,
-    onlyIKnowFact: detail,
-  };
-}
-
-function useInterviewTurnFields() {
-  const [role, setRole] = useState<"creator" | "interviewer">("creator");
-  const [rawText, setRawText] = useState("");
-  const [cleanPreview, setCleanPreview] = useState<BilingualCleanResponseDto | null>(null);
+export function useInterviewArchiveControls(session: InterviewSessionDto | undefined) {
+  const { askAgent } = useAskAgent();
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const onTurnSaved = useCallback(() => {
-    setRawText("");
-    setCleanPreview(null);
-    setErrorMessage(null);
-    setStatusMessage("Turn appended to interview transcript.");
-  }, []);
   const onStatus = useCallback((msg: string) => {
     setStatusMessage(msg);
     setErrorMessage(null);
   }, []);
-  const onClean = useCallback((res: BilingualCleanResponseDto) => {
-    setCleanPreview(res);
-    setErrorMessage(null);
-  }, []);
-  const onRoleChange = useCallback((next: string | null) => {
-    if (next === "creator" || next === "interviewer") setRole(next);
-  }, []);
-  return {
-    role,
-    onRoleChange,
-    rawText,
-    setRawText,
-    cleanPreview,
-    statusMessage,
-    errorMessage,
-    setErrorMessage,
-    onTurnSaved,
-    onStatus,
-    onClean,
-  };
-}
+  const { completeMutation, extractMutation } = useArchiveMutations(onStatus, setErrorMessage);
 
-export function useInterviewTurnControls(session: InterviewSessionDto | undefined) {
-  const f = useInterviewTurnFields();
-  const appendM = useTurnAppendAndClean(f.onTurnSaved, f.setErrorMessage, f.onClean);
-  const lifeM = useSessionLifecycleMutations(f.onStatus, f.setErrorMessage);
-  const submitHandlers = useTurnSubmitHandlers(
-    session,
-    f.role,
-    f.rawText,
-    f.cleanPreview?.cleanedText,
-    appendM,
-    f.setErrorMessage,
-  );
   const onComplete = useCallback(() => {
-    if (session !== undefined) lifeM.completeMutation.mutate(session.id);
-  }, [lifeM.completeMutation, session]);
+    if (session !== undefined) completeMutation.mutate(session.id);
+  }, [completeMutation, session]);
   const onExtractTurn = useCallback(
     (turnText: string, sharpened: string | undefined) => {
-      lifeM.extractMutation.mutate(
-        buildStoryPayloadFromTurn(session?.id ?? null, turnText, sharpened),
-      );
+      extractMutation.mutate(buildStoryPayloadFromTurn(session?.id ?? null, turnText, sharpened));
     },
-    [lifeM.extractMutation, session?.id],
+    [extractMutation, session?.id],
   );
+  const onContinueWithAgent = useCallback(() => {
+    if (session !== undefined) askAgent(buildContinueInterviewRequest(session));
+  }, [askAgent, session]);
+  const onExtractStoriesWithAgent = useCallback(() => {
+    if (session !== undefined) askAgent(buildExtractStoriesRequest(session));
+  }, [askAgent, session]);
+
   return {
-    role: f.role,
-    onRoleChange: f.onRoleChange,
-    rawText: f.rawText,
-    setRawText: f.setRawText,
-    cleanPreview: f.cleanPreview,
-    statusMessage: f.statusMessage,
-    errorMessage: f.errorMessage,
-    isCleaning: appendM.cleanMutation.isPending,
-    isSavingTurn: appendM.turnMutation.isPending,
-    isCompleting: lifeM.completeMutation.isPending,
-    isExtracting: lifeM.extractMutation.isPending,
-    ...submitHandlers,
+    statusMessage,
+    errorMessage,
+    isCompleting: completeMutation.isPending,
+    isExtracting: extractMutation.isPending,
     onComplete,
     onExtractTurn,
+    onContinueWithAgent,
+    onExtractStoriesWithAgent,
   };
 }

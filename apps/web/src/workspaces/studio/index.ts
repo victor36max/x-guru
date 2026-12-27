@@ -1,6 +1,5 @@
 export { StudioMultiplierSection } from "./multiplier/studio-multiplier-section";
 export { StudioStorySeriesSection } from "./pipeline/studio-story-series-section";
-export { StudioFourPromptsDrawer } from "./prompts/studio-four-prompts-drawer";
 export { StudioComposerSection } from "./studio-composer-section";
 export { StudioHookLabSection } from "./studio-hook-lab-section";
 export { INTRO_LOCK_SECONDS, StudioIntroSection } from "./studio-intro-section";

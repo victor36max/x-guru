@@ -1,9 +1,4 @@
-import type {
-  AiPromptId,
-  RepurposePivotBrief,
-  VisualAssetSpec,
-  VisualAssetTemplate,
-} from "@x-guru/core";
+import type { RepurposePivotBrief, VisualAssetSpec, VisualAssetTemplate } from "@x-guru/core";
 import type { PostDto } from "./studio-types";
 
 export interface VisualAssetDto {
@@ -95,37 +90,6 @@ export interface MultiplyIdeaPayload {
 
 export interface MultiplyIdeaResponseDto {
   readonly pivots: readonly RepurposePivotBrief[];
-}
-
-export interface StudioContextPromptPayload {
-  readonly popularPostsAndReplies?: readonly string[];
-  readonly popularOpinions?: readonly string[];
-  readonly firstLine?: string;
-  readonly interviewTranscriptOverride?: string;
-  readonly maxPosts?: number;
-}
-
-export interface StudioContextPromptPackDto {
-  readonly kind: AiPromptId;
-  readonly title: string;
-  readonly hitlRule: string;
-  readonly systemPrompt: string;
-  readonly promptText: string;
-  readonly contextSummary: Readonly<Record<string, number | string>>;
-}
-
-export interface StudioContextPromptCompletionDto {
-  readonly ok: boolean;
-  readonly mode?: string;
-  readonly provider?: string;
-  readonly model?: string;
-  readonly content?: string;
-  readonly error?: string;
-}
-
-export interface StudioContextPromptResponseDto {
-  readonly pack: StudioContextPromptPackDto;
-  readonly completion?: StudioContextPromptCompletionDto;
 }
 
 export interface SelfQuoteDueResponseDto {

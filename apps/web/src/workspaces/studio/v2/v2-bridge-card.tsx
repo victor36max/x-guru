@@ -17,6 +17,7 @@ import {
 } from "./v2-helpers";
 
 export { V2_EXECUTION_STEPS } from "@x-guru/core";
+export { V2HeaderStrip } from "./v2-header-strip";
 export { DEFAULT_V2_OPENERS };
 
 export function StudioBreakoutBanner({

@@ -11,11 +11,14 @@ import {
   PORCELAIN_TEXTAREA,
   SelectField,
   type SelectOption,
+  SparkleAgentIcon,
 } from "../../components/ui";
 import {
   type BilingualCleanResponseDto,
   type WordDiffSegmentDto,
+  buildBilingualAgentPrompt,
   cleanBilingualDraft,
+  useAskAgent,
 } from "../../lib";
 
 const SOURCE_LANGUAGE_OPTIONS: SelectOption[] = [
@@ -91,6 +94,7 @@ interface BilingualActionsProps {
   readonly rawEmpty: boolean;
   readonly hasResult: boolean;
   readonly onClean: () => void;
+  readonly onAskAgent: () => void;
   readonly onApply: () => void;
 }
 
@@ -98,7 +102,16 @@ function BilingualActionsRow(p: BilingualActionsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button className={BTN_PRIMARY} disabled={p.isPending || p.rawEmpty} onClick={p.onClean}>
-        {p.isPending ? "Cleaning…" : "Sharpen to Plain English"}
+        {p.isPending ? "Cleaning…" : "Sharpen Locally"}
+      </Button>
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="bilingual-ask-agent-btn"
+        disabled={p.rawEmpty}
+        onClick={p.onAskAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent</span>
       </Button>
       {p.hasResult ? (
         <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onApply}>
@@ -156,7 +169,6 @@ function useBilingualCleanState() {
 }
 
 interface BilingualCleanerProps {
-  readonly hasByokConfigured?: boolean;
   readonly onApplyCleanedText: (cleanedText: string) => void;
 }
 
@@ -167,20 +179,24 @@ function BilingualCardHeader() {
         Bilingual / Rough-Note &rarr; Plain Human English Cleaner
       </h2>
       <p className="mt-0.5 text-[12px] text-[#475569]">
-        Text-only human voice cleaner (zero audio/voice). Strips corporate AI clichés and hashtags
-        while showing a word-level diff.
+        Instant deterministic local word-diff cleaner plus Ch 9 Plain Human English coaching with
+        Ask Agent (zero audio/voice).
       </p>
     </div>
   );
 }
 
 export function BilingualCleanerCard({ onApplyCleanedText }: BilingualCleanerProps) {
+  const { askAgent } = useAskAgent();
   const s = useBilingualCleanState();
   const handleApply = useCallback(() => {
     if (s.result !== null) {
       onApplyCleanedText(s.result.cleanedText);
     }
   }, [onApplyCleanedText, s.result]);
+  const handleAskAgent = useCallback(() => {
+    askAgent(buildBilingualAgentPrompt(s.rawText, s.sourceLanguage));
+  }, [askAgent, s.rawText, s.sourceLanguage]);
 
   return (
     <section className={PORCELAIN_CARD} data-testid="bilingual-cleaner-card">
@@ -211,6 +227,7 @@ export function BilingualCleanerCard({ onApplyCleanedText }: BilingualCleanerPro
           hasResult={s.result !== null}
           isPending={s.isPending}
           onApply={handleApply}
+          onAskAgent={handleAskAgent}
           onClean={s.handleClean}
           rawEmpty={s.rawText.trim().length === 0}
         />

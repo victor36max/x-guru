@@ -13,12 +13,8 @@ import {
 } from "../test/vault-lab-fixtures";
 import {
   abortExperiment,
-  appendInterviewTurn,
-  buildLifeInterviewContextPrompt,
-  cleanBilingualNote,
   completeExperiment,
   completeInterviewSession,
-  createInterviewSession,
   createScratchPost,
   createStory,
   deleteStory,
@@ -36,7 +32,6 @@ import {
   importXAnalyticsCsv,
   logConversion,
   recordExperimentPost,
-  runReadingNumbersPrompt,
   runStallDiagnosis,
   saveTopicPillars,
   startExperiment,
@@ -51,30 +46,10 @@ async function testVaultEndpoints() {
   );
   await expect(fetchInterviews()).resolves.toMatchObject({ sessions: [{ id: "iv-1" }] });
 
-  mock.mockResolvedValueOnce(jsonResponse({ session: iv }, 201));
-  await expect(
-    createInterviewSession({ title: "T", sourceLanguage: "mixed" }),
-  ).resolves.toMatchObject({ session: { id: "iv-1" } });
-
-  mock.mockResolvedValueOnce(jsonResponse({ session: iv }));
-  await expect(
-    appendInterviewTurn("iv-1", { role: "creator", rawText: "raw note" }),
-  ).resolves.toMatchObject({ session: { id: "iv-1" } });
-
   mock.mockResolvedValueOnce(jsonResponse({ session: iv }));
   await expect(completeInterviewSession("iv-1")).resolves.toMatchObject({
     session: { id: "iv-1" },
   });
-
-  mock.mockResolvedValueOnce(jsonResponse({ rawText: "a", cleanedText: "b", wordDiff: [] }));
-  await expect(cleanBilingualNote({ rawText: "a" })).resolves.toMatchObject({ cleanedText: "b" });
-
-  mock.mockResolvedValueOnce(
-    jsonResponse({ verbatimPrompt: "v", systemPrompt: "s", userPrompt: "u" }),
-  );
-  await expect(buildLifeInterviewContextPrompt({ starterQuestionIndex: 1 })).resolves.toMatchObject(
-    { systemPrompt: "s" },
-  );
 }
 
 async function testVaultStoryAndMatrixEndpoints() {
@@ -123,11 +98,6 @@ async function testLabCoreEndpoints() {
   await expect(importXAnalyticsCsv("date,impressions\n2026-12-01,500")).resolves.toMatchObject({
     importedCount: 5,
   });
-
-  mock.mockResolvedValueOnce(
-    jsonResponse({ pack: { promptId: "reading_numbers", title: "R", promptText: "p" } }),
-  );
-  await expect(runReadingNumbersPrompt({ maxPosts: 30 })).resolves.toHaveProperty("pack");
 
   mock.mockResolvedValueOnce(
     jsonResponse({ state: "test_new_topics", lockedShape: "list", nextAction: "test" }),
@@ -206,15 +176,15 @@ describe("api-vault-lab endpoints", () => {
     vi.restoreAllMocks();
   });
 
-  it("calls Vault interview, cleaner, stories, topics, intros, posts, and matrix endpoints", async () => {
+  it("calls Vault interview, stories, topics, intros, posts, and matrix endpoints", async () => {
     await testVaultEndpoints();
     await testVaultStoryAndMatrixEndpoints();
-    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(14);
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(10);
   });
 
   it("calls Lab batches, CSV, stall, repair, experiments, resurrection, and conversions", async () => {
     await testLabCoreEndpoints();
     await testLabExperimentsAndConversions();
-    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(15);
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledTimes(14);
   });
 });

@@ -1,4 +1,3 @@
-import { useMutation } from "@tanstack/react-query";
 import type { BatchOfThirtyCohort } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import {
@@ -16,8 +15,9 @@ import {
   BTN_PRIMARY,
   BTN_SECONDARY,
   CloseIcon,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import { type ContextPromptResponseDto, copyToClipboard, runReadingNumbersPrompt } from "../../lib";
+import { buildBatchRetroAgentPrompt, useAskAgent } from "../../lib";
 
 function BatchRetroStatsGrid({ batch }: { readonly batch: BatchOfThirtyCohort }) {
   const quietPct = Math.round(batch.quietRate * 100);
@@ -76,102 +76,89 @@ function BatchOutliersBox({ batch }: { readonly batch: BatchOfThirtyCohort }) {
   );
 }
 
-function useReadingNumbersMutation() {
-  const [promptRes, setPromptRes] = useState<ContextPromptResponseDto | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const promptMutation = useMutation({
-    mutationFn: () => runReadingNumbersPrompt({ maxPosts: 100 }),
-    onSuccess: (res) => {
-      setPromptRes(res);
-      setErrorMessage(null);
-      void copyToClipboard(res.pack.promptText);
-      setFeedback("Generated & copied Ch 16 Reading Your Numbers prompt.");
-    },
-    onError: (err) => {
-      setErrorMessage(err instanceof Error ? err.message : "Could not generate prompt.");
-    },
-  });
-  const onCopyPrompt = useCallback(() => {
-    promptMutation.mutate();
-  }, [promptMutation]);
-  return {
-    promptRes,
-    feedback,
-    errorMessage,
-    isPending: promptMutation.isPending,
-    onCopyPrompt,
-  };
-}
-
-function ReadingNumbersPromptPanel() {
-  const m = useReadingNumbersMutation();
+function BatchRetroAgentPanel({
+  batch,
+  onAnalyzeWithAgent,
+}: {
+  readonly batch: BatchOfThirtyCohort;
+  readonly onAnalyzeWithAgent: () => void;
+}) {
   return (
     <div className="space-y-2.5 rounded-[6px] border border-[#24345e] bg-[#111b3e] p-4">
       <h4 className="text-[13px] font-bold text-white">Ch 16 Prompt #4 · Reading Your Numbers</h4>
       <p className="text-[12px] text-[#dbe4f5]">
-        Injects your SQLite posts into Max&apos;s verbatim analyst prompt—zero robot posts or
-        replies.
+        Run <code className="font-mono">/batch-coach</code> on Batch #{String(batch.batchNumber)}{" "}
+        using your live SQLite cohort data. Compares top outliers against bottom posts and names
+        uncertainties directly—zero robot posts or replies.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button className={BTN_PRIMARY} disabled={m.isPending} onClick={m.onCopyPrompt}>
-          {m.isPending ? "Building…" : "Generate & Copy Reading Your Numbers Prompt"}
-        </Button>
-      </div>
-      {m.feedback === null ? null : (
-        <output className="block text-[12px] font-semibold text-[#7ede99]">{m.feedback}</output>
-      )}
-      {m.errorMessage === null ? null : (
-        <output className="block text-[12px] font-semibold text-[#fcc2c7]" role="alert">
-          {m.errorMessage}
-        </output>
-      )}
-      {m.promptRes === null ? null : (
-        <pre
-          className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[#24345e] bg-[#080e24] p-3 text-[11px] text-[#dbe4f5]"
-          data-testid="reading-numbers-prompt-output"
-        >
-          {m.promptRes.pack.promptText}
-        </pre>
-      )}
+      <Button
+        className={BTN_PRIMARY}
+        data-testid="batch-retro-ask-agent-btn"
+        onClick={onAnalyzeWithAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Analyze Batch with Agent</span>
+      </Button>
     </div>
   );
 }
 
 export interface LabBatchRetroDialogProps {
   readonly batch: BatchOfThirtyCohort;
-  readonly hasByokConfigured?: boolean;
+}
+
+function BatchRetroDialogHeader({ batch }: { readonly batch: BatchOfThirtyCohort }) {
+  return (
+    <div className="flex items-start justify-between gap-3 border-b border-[#24345e] px-5 py-4">
+      <div>
+        <DialogTitle className="text-[16px] font-bold text-white">
+          Batch #{String(batch.batchNumber)} Outlier Retro (Posts #{String(batch.startSequence)}–
+          {String(batch.endSequence)})
+        </DialogTitle>
+        <DialogDescription className="mt-0.5 text-[12px] text-[#94a3b8]">
+          Judge batches of 30, never single quiet posts.
+        </DialogDescription>
+      </div>
+      <DialogClose
+        aria-label={`Close Batch ${String(batch.batchNumber)} Retro`}
+        className={BTN_SECONDARY}
+      >
+        <CloseIcon className="h-4 w-4" />
+      </DialogClose>
+    </div>
+  );
 }
 
 export function LabBatchRetroDialog({ batch }: LabBatchRetroDialogProps) {
+  const { askAgent } = useAskAgent();
+  const [open, setOpen] = useState(false);
+
+  const handleAnalyzeWithAgent = useCallback(() => {
+    setOpen(false);
+    askAgent(
+      buildBatchRetroAgentPrompt({
+        batchNumber: batch.batchNumber,
+        startSequence: batch.startSequence,
+        endSequence: batch.endSequence,
+        postCount: batch.postCount,
+        medianViews: Math.round(batch.medianViews),
+        outliersCount: batch.outliers.length,
+      }),
+    );
+  }, [askAgent, batch]);
+
   return (
-    <Dialog>
+    <Dialog onOpenChange={setOpen} open={open}>
       <DialogTrigger className={BTN_PORCELAIN_SECONDARY}>
         Open Batch #{String(batch.batchNumber)} Retro
       </DialogTrigger>
       <DialogBackdrop />
       <DialogContent className="flex w-[min(92vw,680px)] flex-col rounded-[8px] border border-[#1e5bff] bg-[#080e24] text-[#f8fafc]">
-        <div className="flex items-start justify-between gap-3 border-b border-[#24345e] px-5 py-4">
-          <div>
-            <DialogTitle className="text-[16px] font-bold text-white">
-              Batch #{String(batch.batchNumber)} Outlier Retro (Posts #{String(batch.startSequence)}
-              –{String(batch.endSequence)})
-            </DialogTitle>
-            <DialogDescription className="mt-0.5 text-[12px] text-[#94a3b8]">
-              Judge batches of 30, never single quiet posts.
-            </DialogDescription>
-          </div>
-          <DialogClose
-            aria-label={`Close Batch ${String(batch.batchNumber)} Retro`}
-            className={BTN_SECONDARY}
-          >
-            <CloseIcon className="h-4 w-4" />
-          </DialogClose>
-        </div>
+        <BatchRetroDialogHeader batch={batch} />
         <div className="space-y-4 overflow-y-auto p-5">
           <BatchRetroStatsGrid batch={batch} />
           <BatchOutliersBox batch={batch} />
-          <ReadingNumbersPromptPanel />
+          <BatchRetroAgentPanel batch={batch} onAnalyzeWithAgent={handleAnalyzeWithAgent} />
         </div>
       </DialogContent>
     </Dialog>

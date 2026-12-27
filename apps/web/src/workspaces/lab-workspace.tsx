@@ -77,11 +77,10 @@ function LabPrimaryPanels({ q }: { readonly q: ReturnType<typeof useLabWorkspace
   const batchesData = q.batchesQuery.data;
   if (profile === undefined || batchesData === undefined) return null;
   const posts = q.postsQuery.data?.posts ?? EMPTY_POSTS;
-  const hasByok = (q.profileQuery.data?.credentials.byokProvidersConfigured.length ?? 0) > 0;
   return (
     <>
       <TabsPanel value="batches">
-        <LabBatchesSection batchesData={batchesData} hasByokConfigured={hasByok} posts={posts} />
+        <LabBatchesSection batchesData={batchesData} posts={posts} />
       </TabsPanel>
       <TabsPanel value="funnels">
         <LabFunnelsSection

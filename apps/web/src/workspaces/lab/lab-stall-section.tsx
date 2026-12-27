@@ -10,11 +10,14 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
   SelectField,
+  SparkleAgentIcon,
 } from "../../components/ui";
 import {
   type MatrixResponseDto,
   type StallDiagnosisResponseDto,
+  buildLabDiagnoseAgentPrompt,
   runStallDiagnosis,
+  useAskAgent,
 } from "../../lib";
 import { FormatTopicHeatmap } from "./lab-stall-heatmap";
 import {
@@ -139,24 +142,51 @@ function useStallDiagnosisRunner() {
   return { s, result, errorMessage, isPending: diagnoseMutation.isPending, onSubmit };
 }
 
+function StallSectionHeader({ onDiagnoseWithAgent }: { readonly onDiagnoseWithAgent: () => void }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-[15px] font-bold text-[#0f172a]">
+          Controlled Stall Diagnosis (Ch 13 · 1-Variable / 3-Topic Gate)
+        </h2>
+        <p className="mt-0.5 text-[13px] text-[#475569]">
+          Wait 7d -&gt; lock shape -&gt; test 3 fresh topics before changing shape.
+        </p>
+      </div>
+      <Button
+        className={BTN_PRIMARY}
+        data-testid="lab-stall-ask-agent-btn"
+        onClick={onDiagnoseWithAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Diagnose My Account with Agent</span>
+      </Button>
+    </div>
+  );
+}
+
 export function LabStallSection({
   matrixData,
 }: {
   readonly matrixData: MatrixResponseDto | undefined;
 }) {
+  const { askAgent } = useAskAgent();
   const { s, result, errorMessage, isPending, onSubmit } = useStallDiagnosisRunner();
+  const handleDiagnoseWithAgent = useCallback(() => {
+    askAgent(
+      buildLabDiagnoseAgentPrompt("repair", "Account Stall & Repair Diagnosis", {
+        lockedShape: s.lockedShape,
+        daysStalled: s.daysStalled,
+        viewsStalled: s.viewsStalled,
+        topicTestsCount: s.topicTests.length,
+      }),
+    );
+  }, [askAgent, s.daysStalled, s.lockedShape, s.topicTests.length, s.viewsStalled]);
   return (
     <div className="space-y-5">
       <FormatTopicHeatmap matrixData={matrixData} />
       <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
-        <div>
-          <h2 className="text-[15px] font-bold text-[#0f172a]">
-            Controlled Stall Diagnosis (Ch 13 · 1-Variable / 3-Topic Gate)
-          </h2>
-          <p className="mt-0.5 text-[13px] text-[#475569]">
-            Wait 7d -&gt; lock shape -&gt; test 3 fresh topics before changing shape.
-          </p>
-        </div>
+        <StallSectionHeader onDiagnoseWithAgent={handleDiagnoseWithAgent} />
         <form className="space-y-4" onSubmit={onSubmit}>
           <StallTopRow s={s} />
           <StallTwoWeekRow s={s} />

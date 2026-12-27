@@ -257,7 +257,6 @@ function BookmarkableListCard(p: BookmarkableListCardProps) {
 export interface StudioListCleanerSectionProps {
   readonly body: string;
   readonly deliberateOmission: string;
-  readonly hasByokConfigured: boolean;
   readonly onUpdateBody: (body: string) => void;
   readonly onUpdateOmission: (omission: string) => void;
   readonly onLoadListToComposer: (body: string, omission: string) => void;
@@ -274,10 +273,7 @@ export function StudioListCleanerSection(props: StudioListCleanerSectionProps) {
         onChangeOmission={props.onUpdateOmission}
         onLoadListToComposer={props.onLoadListToComposer}
       />
-      <BilingualCleanerCard
-        hasByokConfigured={props.hasByokConfigured}
-        onApplyCleanedText={props.onApplyCleanedText}
-      />
+      <BilingualCleanerCard onApplyCleanedText={props.onApplyCleanedText} />
     </div>
   );
 }

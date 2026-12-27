@@ -15,23 +15,21 @@ async function runInterviewFlow() {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findByRole("heading", { name: "Founder Origin Interview" })).toBeTruthy();
+  expect(screen.queryByLabelText("Turn Speaker")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Copy Context Interview Prompt/iu })).toBeNull();
 
   setFieldValue(screen.getByLabelText(/Session Title/iu), "Day 3 Bilingual Dump");
-  fireEvent.click(screen.getByRole("button", { name: /Start Interview Session/iu }));
-  expect(await screen.findByText(/Started session "Day 3 Bilingual Dump"/iu)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("start-interview-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
-  fireEvent.click(screen.getByRole("button", { name: /Copy Context Interview Prompt/iu }));
-  expect(await screen.findByText(/anti-sycophancy interview prompt ready/iu)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("continue-interview-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
-  setFieldValue(
-    screen.getByLabelText(/Rough \/ Bilingual Answer or Follow-Up Question/iu),
-    "Built an offline tool after wasting 3 weekends on SaaS.",
-  );
-  fireEvent.click(screen.getByRole("button", { name: /Sharpen to Plain English/iu }));
-  expect(await screen.findByTestId("bilingual-clean-preview")).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: /Append Turn/iu }));
-  expect(await screen.findByText(/Turn appended to interview transcript/iu)).toBeTruthy();
+  fireEvent.click(screen.getByTestId("extract-stories-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   const extractButtons = screen.getAllByRole("button", { name: /Extract to Story Bank/iu });
   const firstExtract = extractButtons[0];
@@ -123,7 +121,7 @@ describe("VaultWorkspace end-to-end tabs", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  it("recovers from error and runs Text Life-Interviewer with bilingual cleaner & extraction", async () => {
+  it("recovers from error and runs Agent-Driven Life-Interviewer archive & extraction", async () => {
     await runInterviewFlow();
     expect(screen.getByText(/Session marked completed/iu)).toBeTruthy();
   });

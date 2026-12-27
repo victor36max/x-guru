@@ -1,8 +1,9 @@
 import { type StrangerAuditSummary, auditStrangerPosts } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { useMemo } from "react";
-import { ArrowRightIcon } from "../../components/icons";
+import { useCallback, useMemo } from "react";
+import { ArrowRightIcon, SparkleAgentIcon } from "../../components/icons";
 import { BTN_PORCELAIN_SECONDARY, BTN_PRIMARY, PORCELAIN_CARD } from "../../components/ui-styles";
+import { buildCalibrationAuditAgentPrompt, useAskAgent } from "../../lib";
 
 function AuditSummaryTiles({ audit }: { readonly audit: StrangerAuditSummary }) {
   const strangerPct = Math.round(audit.strangerRatio * 100);
@@ -95,12 +96,10 @@ export interface CalibrationStepAuditProps {
   readonly onNext: () => void;
 }
 
-export function CalibrationStepAudit({ posts, onBack, onNext }: CalibrationStepAuditProps) {
-  const audit = useMemo(() => auditStrangerPosts(posts), [posts]);
-
+function AuditHeader({ onAskAuditAgent }: { readonly onAskAuditAgent: () => void }) {
   return (
-    <section className={PORCELAIN_CARD}>
-      <div className="border-b border-[#cbd5e1] px-5 py-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#cbd5e1] px-5 py-4">
+      <div>
         <h2 className="text-[15px] font-bold text-[#0f172a]">
           Step 2 · Instant S vs. F Stranger Audit (Ch 1)
         </h2>
@@ -109,6 +108,35 @@ export function CalibrationStepAudit({ posts, onBack, onNext }: CalibrationStepA
           graded Stranger-legible (S) or Insider/Friend-only (F).
         </p>
       </div>
+      <Button
+        className={BTN_PRIMARY}
+        data-testid="calibration-audit-ask-agent-btn"
+        onClick={onAskAuditAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent</span>
+      </Button>
+    </div>
+  );
+}
+
+export function CalibrationStepAudit({ posts, onBack, onNext }: CalibrationStepAuditProps) {
+  const { askAgent } = useAskAgent();
+  const audit = useMemo(() => auditStrangerPosts(posts), [posts]);
+  const handleAskAuditAgent = useCallback(() => {
+    askAgent(
+      buildCalibrationAuditAgentPrompt({
+        total: audit.total,
+        strangerCount: audit.strangerCount,
+        friendCount: audit.friendCount,
+        samplePosts: posts.slice(0, 5),
+      }),
+    );
+  }, [askAgent, audit.friendCount, audit.strangerCount, audit.total, posts]);
+
+  return (
+    <section className={PORCELAIN_CARD}>
+      <AuditHeader onAskAuditAgent={handleAskAuditAgent} />
       <div className="space-y-4 p-5">
         <AuditSummaryTiles audit={audit} />
         <AuditResultsList audit={audit} />

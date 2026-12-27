@@ -28,6 +28,7 @@ import {
 import { BTN_SECONDARY, SearchIcon } from "./ui";
 import { PRIMARY_WORKSPACES } from "./workspace-nav-config";
 
+const ASK_AGENT_KEYWORDS = ["agent", "coach", "ai", "robots", "chat", "cmd+j", "hook", "interview"];
 const CALIBRATION_KEYWORDS = ["onboarding", "day-zero", "audit", "setup", "import"];
 const SETTINGS_KEYWORDS = ["preferences", "xapi", "providers", "oauth", "ollama", "models"];
 const TOGGLE_XAPI_KEYWORDS = ["xapi", "sync", "local", "offline", "credits"];
@@ -72,6 +73,10 @@ function SetupCommandGroup({
       <CommandSeparator className="my-1.5 h-px bg-[#24345e]" />
       <CommandGroup>
         <CommandGroupLabel className={GROUP_LABEL_CLASS}>Setup &amp; Guardrails</CommandGroupLabel>
+        <CommandItem className={ITEM_CLASS} keywords={ASK_AGENT_KEYWORDS} value="action:ask-agent">
+          <span className="font-semibold">Ask Agent (Pi Coach Drawer)</span>
+          <span className="text-[12px] text-[#94a3b8] in-data-highlighted:text-[#dbe4f5]">⌘J</span>
+        </CommandItem>
         <CommandItem
           className={ITEM_CLASS}
           keywords={CALIBRATION_KEYWORDS}
@@ -234,10 +239,7 @@ function PaletteDialogBody(p: {
 }
 
 function PaletteToggleErrorBadge({ message }: { readonly message: string | null }) {
-  if (message === null) {
-    return null;
-  }
-  return (
+  return message === null ? null : (
     <output
       className="inline-flex items-center gap-1.5 rounded-full border border-[#e21d2d] bg-[#111b3e] px-2.5 py-1 text-[12px] font-semibold text-[#fcc2c7]"
       data-testid="palette-toggle-error"

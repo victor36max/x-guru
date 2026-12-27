@@ -9,6 +9,7 @@ import {
 import { OverlayHost } from "@ui-sdk/react/overlays";
 import { type ReactNode, useCallback, useState } from "react";
 import { useAgentUiBridge } from "../lib/agent-ui-bridge";
+import { AskAgentDrawer } from "./agent";
 import { AgentUiToastRegion } from "./agent-ui-toast-region";
 import { TopStatusStrip } from "./top-status-strip";
 import { CloseIcon } from "./ui";
@@ -83,6 +84,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
           {children}
         </main>
       </div>
+      <AskAgentDrawer />
       <AgentUiToastRegion />
       <OverlayHost />
     </div>

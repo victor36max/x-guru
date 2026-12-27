@@ -44,10 +44,7 @@ function resolveEmptyLabGet(url: string): Response {
   if (url.includes("/api/radar/crm")) return jsonResponse({ regulars: [], dailyTargets: [] });
   if (url.includes("/api/profile")) {
     return jsonResponse(
-      makeProfileResponse(
-        { planTier: "free", currentStage: "pre_1k", bio: "VP of growth" },
-        { byokProvidersConfigured: ["grok"] },
-      ),
+      makeProfileResponse({ planTier: "free", currentStage: "pre_1k", bio: "VP of growth" }),
     );
   }
   if (url.includes("/api/xapi/status")) return jsonResponse(makeXApiStatus());

@@ -23,11 +23,9 @@ async function runBatchesSfAndCsvFlow() {
 
   fireEvent.click(screen.getByRole("button", { name: /Open Batch #1 Retro/iu }));
   expect(await screen.findByText(/Batch #1 Outlier Retro/iu)).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole("button", { name: /Generate & Copy Reading Your Numbers Prompt/iu }),
-  );
-  expect(await screen.findByTestId("reading-numbers-prompt-output")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Close Batch 1 Retro/iu }));
+  fireEvent.click(screen.getByTestId("batch-retro-ask-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   setFieldValue(
     screen.getByLabelText(/X Analytics CSV Text/iu),

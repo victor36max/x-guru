@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Textarea } from "@ui-sdk/react/textarea";
+import { useCallback } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
@@ -10,8 +11,15 @@ import {
   FormStatusLine,
   PORCELAIN_CARD,
   PORCELAIN_TEXTAREA,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { AccountProfileDto, IntroVersionDto, VaultLabPostDto } from "../../lib";
+import {
+  type AccountProfileDto,
+  type IntroVersionDto,
+  type VaultLabPostDto,
+  buildProfileAuditAgentPrompt,
+  useAskAgent,
+} from "../../lib";
 import { AvatarFacePreview, PinnedIntroPreview, TopFiveFeedCohesion } from "./vault-profile-cards";
 import { useVaultProfileState } from "./vault-profile-hooks";
 
@@ -100,10 +108,12 @@ function ProfileHeaderBar({
   score,
   total,
   passed,
+  onAuditWithAgent,
 }: {
   readonly score: number;
   readonly total: number;
   readonly passed: boolean;
+  readonly onAuditWithAgent: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cbd5e1] pb-4">
@@ -115,33 +125,62 @@ function ProfileHeaderBar({
           Portrait face, reader-benefit bio, pinned 4 lines, and top 5 posts.
         </p>
       </div>
-      <span
-        className={
-          passed
-            ? "tnum rounded-full border border-[#22b14c] bg-[#ecfdf1] px-3 py-1 text-[12px] font-bold text-[#125c28]"
-            : "tnum rounded-full border border-[#ffc20e] bg-[#fffbeb] px-3 py-1 text-[12px] font-bold text-[#b45309]"
-        }
-        data-testid="vault-profile-match-score"
-      >
-        {String(score)} / {String(total)} Match
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={
+            passed
+              ? "tnum rounded-full border border-[#22b14c] bg-[#ecfdf1] px-3 py-1 text-[12px] font-bold text-[#125c28]"
+              : "tnum rounded-full border border-[#ffc20e] bg-[#fffbeb] px-3 py-1 text-[12px] font-bold text-[#b45309]"
+          }
+          data-testid="vault-profile-match-score"
+        >
+          {String(score)} / {String(total)} Match
+        </span>
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="vault-profile-ask-agent-btn"
+          onClick={onAuditWithAgent}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Audit My Profile with Agent</span>
+        </Button>
+      </div>
     </div>
   );
+}
+
+interface VaultProfileSectionProps {
+  readonly profile: AccountProfileDto;
+  readonly pinnedIntro: IntroVersionDto | null;
+  readonly recentPosts: readonly VaultLabPostDto[];
 }
 
 export function VaultProfileSection({
   profile,
   pinnedIntro,
   recentPosts,
-}: {
-  readonly profile: AccountProfileDto;
-  readonly pinnedIntro: IntroVersionDto | null;
-  readonly recentPosts: readonly VaultLabPostDto[];
-}) {
+}: VaultProfileSectionProps) {
+  const { askAgent } = useAskAgent();
   const s = useVaultProfileState(profile, pinnedIntro, recentPosts);
+  const handleAuditWithAgent = useCallback(() => {
+    askAgent(
+      buildProfileAuditAgentPrompt({
+        handle: profile.handle,
+        bio: s.bio,
+        pinnedIntroId: pinnedIntro?.id ?? null,
+        recentPostCount: recentPosts.length,
+        matchScore: `${String(s.result.score)}/${String(s.result.total)}`,
+      }),
+    );
+  }, [askAgent, pinnedIntro?.id, profile.handle, recentPosts.length, s.bio, s.result]);
   return (
     <section className={`${PORCELAIN_CARD} p-5`}>
-      <ProfileHeaderBar passed={s.result.passed} score={s.result.score} total={s.result.total} />
+      <ProfileHeaderBar
+        onAuditWithAgent={handleAuditWithAgent}
+        passed={s.result.passed}
+        score={s.result.score}
+        total={s.result.total}
+      />
       <div className="mt-4 space-y-4">
         <AvatarFacePreview
           avatarPath={s.avatarPath}

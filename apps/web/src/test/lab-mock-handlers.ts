@@ -1,10 +1,4 @@
-import {
-  LIFE_INTERVIEW_PROMPT,
-  LIFE_INTERVIEW_STARTER_QUESTIONS,
-  diagnoseRepairRows,
-  evaluateFiveNumberHealth,
-  evaluateStallDiagnosis,
-} from "@x-guru/core";
+import { diagnoseRepairRows, evaluateFiveNumberHealth, evaluateStallDiagnosis } from "@x-guru/core";
 import type { ExperimentDto, HealthHistoryResponseDto, OffPlatformConversionDto } from "../lib";
 import { mergeMockHealthAudit } from "./lab-health-mock";
 import { jsonResponse, type makeProfileResponse } from "./test-helpers";
@@ -183,23 +177,6 @@ export function handlePromptAndCleanerMutations(
         { kind: "added", text: "burning" },
         { kind: "equal", text: "3 weekends" },
       ],
-    });
-  }
-  if (url.includes("/api/studio/prompts/life_interview") && method === "POST") {
-    return jsonResponse({
-      verbatimPrompt: LIFE_INTERVIEW_PROMPT,
-      starterQuestions: LIFE_INTERVIEW_STARTER_QUESTIONS,
-      systemPrompt: "Anti-sycophancy interviewer system prompt",
-      userPrompt: "Interview me one question at a time.",
-    });
-  }
-  if (url.includes("/api/studio/prompts/reading_numbers") && method === "POST") {
-    return jsonResponse({
-      pack: {
-        promptId: "reading_numbers",
-        title: "Reading Your Numbers",
-        promptText: "Here are my last 30 posts from SQLite. Tell me the top 5 outliers.",
-      },
     });
   }
   return null;

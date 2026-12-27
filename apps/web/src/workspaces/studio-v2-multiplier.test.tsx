@@ -1,11 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockClipboard, setupStudioFetch } from "../test/studio-test-helpers";
 import { buildBreakoutAndSelfQuotePosts } from "../test/studio-visuals-mock";
-import { getActiveAgentEntries, renderAppAtRoute, setFieldValue } from "../test/test-helpers";
-
-const agent = createAgent();
+import { renderAppAtRoute, setFieldValue } from "../test/test-helpers";
 
 describe("StudioWorkspace 2b — V2 Breakout Studio", () => {
   beforeEach(() => {
@@ -15,7 +12,7 @@ describe("StudioWorkspace 2b — V2 Breakout Studio", () => {
     vi.restoreAllMocks();
   });
 
-  it("triggers V2 Breakout banner, mines pasted comments offline, drafts V2, and copies bridge reply", async () => {
+  it("triggers V2 Breakout banner, mines pasted comments locally, drafts V2, and launches Ask Agent", async () => {
     setupStudioFetch({ initialPosts: buildBreakoutAndSelfQuotePosts(), xApiEnabled: false });
     mockClipboard();
     renderAppAtRoute("/studio");
@@ -24,13 +21,17 @@ describe("StudioWorkspace 2b — V2 Breakout Studio", () => {
     fireEvent.click(screen.getByRole("button", { name: /Open V2 Same-Day Studio/iu }));
     expect(await screen.findByTestId("v2-studio-section")).toBeTruthy();
     expect(screen.getByTestId("v2-elapsed-countdown").textContent).toContain("since V1");
+    expect(screen.queryByText(/Local Mode \(X API OFF\)/iu)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Load Sample Replies" }));
     fireEvent.click(screen.getByRole("button", { name: "Mine Gaps & Objections" }));
     expect(await screen.findByTestId("v2-mined-clusters")).toBeTruthy();
     expect(screen.getByTestId("v2-mine-status").textContent).toContain('"you forgot" gaps');
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy Miner Prompt" }));
+    fireEvent.click(screen.getByTestId("v2-ask-agent-btn"));
+    expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
+
     setFieldValue(screen.getByLabelText(/V2 Post URL/iu), "https://x.com/builder/status/999000");
     fireEvent.click(screen.getByRole("button", { name: /Copy V1->V2 Bridge Reply/iu }));
     expect(await screen.findByText(/Copied bridge reply/iu)).toBeTruthy();
@@ -60,9 +61,9 @@ describe("StudioWorkspace 2b — V2 Live Reply Sync", () => {
     fireEvent.click(await screen.findByRole("option", { name: /How cooked is your local dev/iu }));
     fireEvent.click(await screen.findByRole("button", { name: /Sync Live Replies from X/iu }));
     await waitFor(() => {
-      expect(screen.getByLabelText<HTMLTextAreaElement>(/V1 Replies to Mine/iu).value).toContain(
-        "@live_reader",
-      );
+      expect(
+        screen.getByLabelText<HTMLTextAreaElement>(/V1 Replies to Group Locally/iu).value,
+      ).toContain("@live_reader");
     });
   });
 });
@@ -85,96 +86,66 @@ describe("StudioWorkspace 2b — V2 Manual Mode", () => {
   });
 });
 
-describe("StudioWorkspace 2b — 1-to-5 Multiplier", () => {
+async function runMultiplierAndSelfQuoteFlow() {
+  fireEvent.click(await screen.findByTestId("studio-ask-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
+
+  fireEvent.click(screen.getByRole("tab", { name: /1-to-5 Multiplier/iu }));
+  expect(await screen.findByTestId("multiplier-section")).toBeTruthy();
+  fireEvent.click(screen.getByRole("combobox", { name: /Source Post or Idea/iu }));
+  fireEvent.click(await screen.findByRole("option", { name: /How cooked is your local dev/iu }));
+  fireEvent.click(screen.getByRole("combobox", { name: /Original Shape/iu }));
+  fireEvent.click((await screen.findAllByRole("option"))[1]!);
+  setFieldValue(screen.getByLabelText("Source Idea Title"), "SQLite WAL checkpoints");
+  setFieldValue(
+    screen.getByLabelText("Core Idea / Lived Takeaway"),
+    "Close idle read cursors every min.",
+  );
+  setFieldValue(screen.getByLabelText("Original Person / Audience"), "indie dev");
+  setFieldValue(
+    screen.getByLabelText(/Disagreement Harvester/iu),
+    "SQLite breaks when two processes write at once.",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Generate 5 Derivative Briefs/iu }));
+  expect(await screen.findByText(/Generated 5 human-writable derivative briefs/iu)).toBeTruthy();
+  expect(screen.getByTestId("multiplier-pivot-answer_best_comment")).toBeTruthy();
+
+  fireEvent.click(screen.getByTestId("multiplier-ask-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Draft in Composer" })[0]!);
+  await waitFor(() => {
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain("SQLite");
+  });
+  fireEvent.click(screen.getByRole("tab", { name: /1-to-5 Multiplier/iu }));
+  expect(await screen.findByTestId("self-quote-candidate-p-selfquote-day5")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: /Draft Delayed Self-Quote/iu })[0]!);
+  await waitFor(() => {
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
+      "The detail I left out",
+    );
+  });
+}
+
+describe("StudioWorkspace 2b — 1-to-5 Multiplier & Ask Agent Triggers", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("multiplies 1 idea into 5 briefs, drafts a pivot, and surfaces Day +4..+7 self-quote", async () => {
+  it("multiplies 1 idea into 5 briefs, launches Multiply with Agent, and surfaces Day +4..+7 self-quote", async () => {
     setupStudioFetch({ initialPosts: buildBreakoutAndSelfQuotePosts() });
     mockClipboard();
     renderAppAtRoute("/studio");
-
-    fireEvent.click(await screen.findByRole("tab", { name: /1-to-5 Multiplier/iu }));
-    expect(await screen.findByTestId("multiplier-section")).toBeTruthy();
-    fireEvent.click(screen.getByRole("combobox", { name: /Source Post or Idea/iu }));
-    fireEvent.click(await screen.findByRole("option", { name: /How cooked is your local dev/iu }));
-    fireEvent.click(screen.getByRole("combobox", { name: /Original Shape/iu }));
-    fireEvent.click((await screen.findAllByRole("option"))[1]!);
-    setFieldValue(screen.getByLabelText("Source Idea Title"), "SQLite WAL checkpoints");
-    setFieldValue(
-      screen.getByLabelText("Core Idea / Lived Takeaway"),
-      "Close idle read cursors every min.",
+    await runMultiplierAndSelfQuoteFlow();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
+      "The detail I left out",
     );
-    setFieldValue(screen.getByLabelText("Original Person / Audience"), "indie dev");
-    setFieldValue(
-      screen.getByLabelText(/Disagreement Harvester/iu),
-      "SQLite breaks when two processes write at once.",
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Generate 5 Derivative Briefs/iu }));
-    expect(await screen.findByText(/Generated 5 human-writable derivative briefs/iu)).toBeTruthy();
-    expect(screen.getByTestId("multiplier-pivot-answer_best_comment")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Draft in Composer" })[0]!);
-    await waitFor(() => {
-      expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
-        "SQLite",
-      );
-    });
-
-    fireEvent.click(screen.getByRole("tab", { name: /1-to-5 Multiplier/iu }));
-    expect(await screen.findByTestId("self-quote-candidate-p-selfquote-day5")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: /Draft Delayed Self-Quote/iu })[0]!);
-    await waitFor(() => {
-      expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
-        "The detail I left out",
-      );
-    });
-  });
-});
-
-describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (BYOK)", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
   });
 
-  it("runs Ch 16 4-Prompt Drawer with BYOK configured", async () => {
-    setupStudioFetch({
-      initialPosts: buildBreakoutAndSelfQuotePosts(),
-      hasByokConfigured: true,
-    });
-    mockClipboard();
-    renderAppAtRoute("/studio");
-
-    fireEvent.click(await screen.findByRole("button", { name: /Ch 16 · 4-Prompt Drawer/iu }));
-    expect(await screen.findByTestId("four-prompts-drawer")).toBeTruthy();
-    expect(screen.getByTestId("prompt-numeric-qa-warning").textContent).toContain("50th chart");
-    expect(getActiveAgentEntries(agent).every((e) => Boolean(e.label))).toBe(true);
-
-    fireEvent.click(screen.getByTestId("prompt-tab-finding_argument"));
-    expect(screen.getByTestId("prompt-tab-finding_argument").getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    setFieldValue(screen.getByLabelText(/Popular Posts & Replies/iu), "Post 1 about SQLite");
-    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
-    expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Copy Prompt \(\$0 Local\)/iu }));
-    expect(await screen.findByTestId("prompt-copy-status")).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId("prompt-tab-finding_angle"));
-    fireEvent.click(screen.getByTestId("prompt-tab-reading_numbers"));
-    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
-    expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Close 4-Prompt Drawer/iu }));
-  });
-});
-
-describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline)", () => {
-  beforeEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("builds deterministic offline prompt in 4-Prompt Drawer and validates empty multiplier inputs", async () => {
-    setupStudioFetch({ initialPosts: [], hasByokConfigured: false });
+  it("validates empty multiplier inputs and exposes Turn Story into Series with Agent", async () => {
+    setupStudioFetch({ initialPosts: [] });
     renderAppAtRoute("/studio");
 
     fireEvent.click(await screen.findByRole("tab", { name: /1-to-5 Multiplier/iu }));
@@ -183,21 +154,9 @@ describe("StudioWorkspace 2b — Ch 16 4-Prompt Drawer (Offline)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Generate 5 Derivative Briefs/iu }));
     expect(await within(screen.getByTestId("multiplier-section")).findByRole("alert")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Open Ch 16 4-Prompt Drawer/iu }));
-    expect(await screen.findByTestId("four-prompts-drawer")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("prompt-tab-attacking_hook"));
-    setFieldValue(screen.getByLabelText("First Line to Red-Team"), "Your WAL file hit 12GB.");
-    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
-    expect(await screen.findByTestId("prompt-drawer-result")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Close 4-Prompt Drawer/iu }));
-
-    fireEvent.click(screen.getByRole("tab", { name: /Composer & Linters/iu }));
-    setFieldValue(screen.getByLabelText("Main Post Copy"), "Your WAL file hit 12GB on Friday.");
-    fireEvent.click(screen.getByRole("button", { name: /Ch 16 · 4-Prompt Drawer/iu }));
-    fireEvent.click(await screen.findByRole("button", { name: /Pull Current Composer Line 1/iu }));
-    expect(screen.getByLabelText<HTMLInputElement>("First Line to Red-Team").value).toContain(
-      "Friday",
-    );
+    fireEvent.click(screen.getByRole("tab", { name: /Story -> Series/iu }));
+    fireEvent.click(await screen.findByTestId("story-series-ask-agent-btn"));
+    expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
   });
 });
 
@@ -223,7 +182,7 @@ function mockEmptyRepliesAndMineError() {
         }),
       );
     }
-    if (url.endsWith("/api/studio/v2/mine") || url.includes("/api/studio/prompts/")) {
+    if (url.endsWith("/api/studio/v2/mine")) {
       return Promise.resolve(
         new Response(JSON.stringify({ error: "Service unavailable" }), {
           status: 500,
@@ -240,7 +199,7 @@ describe("StudioWorkspace 2b — V2 Sync & Error Edge Branches", () => {
     vi.restoreAllMocks();
   });
 
-  it("handles empty live X replies, sync failure, and failed V2/prompt calls gracefully", async () => {
+  it("handles empty live X replies, sync failure, and failed V2 mine calls gracefully", async () => {
     mockEmptyRepliesAndMineError();
     vi.stubGlobal("navigator", {
       clipboard: { writeText: vi.fn<() => Promise<void>>().mockRejectedValue(new Error("Denied")) },
@@ -257,12 +216,6 @@ describe("StudioWorkspace 2b — V2 Sync & Error Edge Branches", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load Sample Replies" }));
     fireEvent.click(screen.getByRole("button", { name: "Mine Gaps & Objections" }));
     expect(await screen.findByText(/Service unavailable/iu)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /Ch 16 · 4-Prompt Drawer/iu }));
-    fireEvent.click(await screen.findByRole("button", { name: /Copy Prompt \(\$0 Local\)/iu }));
-    expect(await screen.findByTestId("prompt-copy-status")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Build Context Prompt/iu }));
-    expect((await screen.findAllByRole("alert")).length).toBeGreaterThan(0);
     vi.unstubAllGlobals();
   });
 });

@@ -7,14 +7,20 @@ import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
   CheckboxField,
-  ENAMEL_CARD,
   FIELD_LABEL_PORCELAIN,
   FormStatusLine,
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { ExperimentDto, ExperimentsResponseDto, VaultLabPostDto } from "../../lib";
+import {
+  type ExperimentsResponseDto,
+  type VaultLabPostDto,
+  buildLabDiagnoseAgentPrompt,
+  useAskAgent,
+} from "../../lib";
 import { ActiveExperimentPanel } from "./lab-active-experiment";
+import { ExperimentHistoryCard } from "./lab-experiment-history";
 import { useRepairExperimentForm } from "./lab-repair-hooks";
 
 function RepairTableRowItem(p: {
@@ -141,10 +147,16 @@ function RepairDiagInputs({ f }: { readonly f: ReturnType<typeof useRepairExperi
   );
 }
 
-function RepairHeaderBar({ f }: { readonly f: ReturnType<typeof useRepairExperimentForm> }) {
+function RepairHeaderBar({
+  f,
+  onDiagnoseWithAgent,
+}: {
+  readonly f: ReturnType<typeof useRepairExperimentForm>;
+  readonly onDiagnoseWithAgent: () => void;
+}) {
   return (
     <div className="space-y-3 border-b border-[#cbd5e1] pb-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="max-w-[68ch]">
           <h2 className="text-[15px] font-bold text-[#0f172a]">
             Ch 22 Interactive 8-Row Repair Table &amp; 10-Post Experiment Lock
@@ -153,8 +165,16 @@ function RepairHeaderBar({ f }: { readonly f: ReturnType<typeof useRepairExperim
             Pick one repair row and lock that single variable for 10 posts.
           </p>
         </div>
-        <RepairDiagInputs f={f} />
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="lab-repair-ask-agent-btn"
+          onClick={onDiagnoseWithAgent}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Diagnose My Account with Agent</span>
+        </Button>
       </div>
+      <RepairDiagInputs f={f} />
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <CheckboxField
           checked={f.oneHitFlag}
@@ -212,47 +232,11 @@ function RepairTableGrid({
   );
 }
 
-function ExperimentHistoryCard({ history }: { readonly history: readonly ExperimentDto[] }) {
-  const past = history.filter((item) => item.status !== "active");
-  if (past.length === 0) return null;
-  return (
-    <section className={`${ENAMEL_CARD} space-y-3 p-5`} data-testid="experiment-history-list">
-      <h3 className="text-[14px] font-bold text-white">
-        Past 10-Post Repair Experiments ({String(past.length)})
-      </h3>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[540px] border-collapse text-left text-[12px]">
-          <thead>
-            <tr className="border-b border-[#24345e] text-[#94a3b8]">
-              <th className="py-1.5 pr-3 font-semibold">Repair Row</th>
-              <th className="py-1.5 pr-3 font-semibold">Variable Changed</th>
-              <th className="py-1.5 pr-3 font-semibold">Posts</th>
-              <th className="py-1.5 pr-3 font-semibold">Before → After Median</th>
-              <th className="py-1.5 font-semibold">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#24345e]">
-            {past.slice(0, 6).map((item) => (
-              <tr key={item.id} data-agent-item={`experiment:${item.id}`}>
-                <td className="py-2 pr-3 font-semibold text-white">
-                  {item.repairRowKey.replaceAll("_", " ")}
-                </td>
-                <td className="py-2 pr-3 text-[#dbe4f5]">{item.variableChanged}</td>
-                <td className="tnum py-2 pr-3 text-[#dbe4f5]">
-                  {String(item.postsCounted)} / {String(item.targetPosts)}
-                </td>
-                <td className="tnum py-2 pr-3 font-semibold text-[#7ede99]">
-                  {item.beforeMedian === null ? "—" : String(Math.round(item.beforeMedian))} →{" "}
-                  {item.afterMedian === null ? "—" : String(Math.round(item.afterMedian))}
-                </td>
-                <td className="py-2 font-bold text-[#93c5fd] uppercase">{item.status}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
+interface LabRepairSectionProps {
+  readonly rows: readonly RepairTableRow[];
+  readonly experimentsData: ExperimentsResponseDto;
+  readonly baselineMedianViews: number;
+  readonly posts: readonly VaultLabPostDto[];
 }
 
 export function LabRepairSection({
@@ -260,25 +244,30 @@ export function LabRepairSection({
   experimentsData,
   baselineMedianViews,
   posts,
-}: {
-  readonly rows: readonly RepairTableRow[];
-  readonly experimentsData: ExperimentsResponseDto;
-  readonly baselineMedianViews: number;
-  readonly posts: readonly VaultLabPostDto[];
-}) {
+}: LabRepairSectionProps) {
+  const { askAgent } = useAskAgent();
   const f = useRepairExperimentForm(baselineMedianViews, posts);
   const matchedKeys = useMemo(
     () => new Set(f.diagnosis?.matchedRows.map((r) => r.key) ?? []),
     [f.diagnosis],
   );
   const hasActive = experimentsData.active !== null;
+  const handleDiagnoseWithAgent = useCallback(() => {
+    askAgent(
+      buildLabDiagnoseAgentPrompt("repair", "Ch 22 Repair Diagnosis", {
+        baselineMedianViews,
+        selectedRowKey: f.selectedRowKey,
+        hasActiveExperiment: hasActive,
+      }),
+    );
+  }, [askAgent, baselineMedianViews, f.selectedRowKey, hasActive]);
   return (
     <div className="space-y-5">
       {experimentsData.active === null ? null : (
         <ActiveExperimentPanel experiment={experimentsData.active} />
       )}
       <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
-        <RepairHeaderBar f={f} />
+        <RepairHeaderBar f={f} onDiagnoseWithAgent={handleDiagnoseWithAgent} />
         <RepairTableGrid
           hasActive={hasActive}
           matchedKeys={matchedKeys}

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Button } from "@ui-sdk/react/button";
 import {
   Progress,
   ProgressIndicator,
@@ -14,8 +15,9 @@ import {
   BTN_SECONDARY,
   ENAMEL_CARD,
   SKELETON_ENAMEL,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { LiveAuditionItemDto } from "../../lib";
+import { type LiveAuditionItemDto, buildAuditionHudAgentPrompt, useAskAgent } from "../../lib";
 import {
   AuditionMetricsTiles,
   AuditionViewsUpdateForm,
@@ -187,7 +189,33 @@ function resolveAuditionPill(count: number) {
   };
 }
 
+function AuditionHudHeader({
+  pill,
+  onAskAgent,
+}: {
+  readonly pill: { readonly label: string; readonly cls: string };
+  readonly onAskAgent: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-[15px] font-bold text-[#f8fafc]">2-Hour Audition HUD</h2>
+      <div className="flex items-center gap-2">
+        <span className={pill.cls}>{pill.label}</span>
+        <Button
+          className="inline-flex items-center gap-1 rounded-[4px] border border-[#24345e] bg-[#080e24] px-2 py-1 text-[11px] font-semibold text-[#dbe4f5] hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
+          data-testid="audition-hud-ask-agent-btn"
+          onClick={onAskAgent}
+        >
+          <SparkleAgentIcon className="h-3 w-3" />
+          <span>Ask Agent</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function AuditionHudCard(p: AuditionHudCardProps) {
+  const { askAgent } = useAskAgent();
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const entries = useMemo(
     () => computeAuditionDecayEntries(p.activeAuditions),
@@ -196,11 +224,18 @@ export function AuditionHudCard(p: AuditionHudCardProps) {
   const selectedItem =
     p.activeAuditions.find((item) => item.postId === selectedPostId) ?? p.activeAuditions[0];
   const onSelectPost = useCallback((next: string | null) => {
-    if (next !== null) {
-      setSelectedPostId(next);
-    }
+    if (next !== null) setSelectedPostId(next);
   }, []);
-  const pill = resolveAuditionPill(p.activeAuditions.length);
+  const handleAskAuditionAgent = useCallback(() => {
+    askAgent(
+      buildAuditionHudAgentPrompt({
+        postId: selectedItem?.postId,
+        bodyPreview: selectedItem?.bodyPreview,
+        views: selectedItem?.views ?? 0,
+        activeAuditionCount: p.activeAuditions.length,
+      }),
+    );
+  }, [askAgent, p.activeAuditions.length, selectedItem]);
 
   return (
     <section
@@ -208,10 +243,10 @@ export function AuditionHudCard(p: AuditionHudCardProps) {
       className={`${ENAMEL_CARD} p-4`}
       data-testid="audition-hud-card"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-bold text-[#f8fafc]">2-Hour Audition HUD</h2>
-        <span className={pill.cls}>{pill.label}</span>
-      </div>
+      <AuditionHudHeader
+        onAskAgent={handleAskAuditionAgent}
+        pill={resolveAuditionPill(p.activeAuditions.length)}
+      />
       {p.errorMessage === null ? null : (
         <p className="mt-2 text-[12px] font-semibold text-[#fcc2c7]" role="alert">
           {p.errorMessage}

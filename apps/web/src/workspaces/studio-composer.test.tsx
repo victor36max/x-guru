@@ -1,7 +1,9 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makePost, mockClipboard, setupStudioFetch } from "../test/studio-test-helpers";
+import { resetAgentUiBridgeStore } from "../lib";
+import { setupAskAgentFetchMock } from "../test/ask-agent-mock";
+import { makePost, setupStudioFetch } from "../test/studio-test-helpers";
 import {
   extractUrl,
   getActiveAgentEntries,
@@ -51,11 +53,9 @@ async function runShipOrTrashAndScratchFlow() {
 }
 
 async function runChairAndFailureChecks() {
-  mockClipboard();
-  fireEvent.click(screen.getByRole("button", { name: /Copy Rewrite Prompt/iu }));
-  await waitFor(() => {
-    expect(screen.getByRole("button", { name: /Rewrite Prompt Copied/iu })).toBeTruthy();
-  });
+  fireEvent.click(screen.getByTestId("chair-ask-agent-fix-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   fireEvent.click(screen.getByRole("button", { name: /Show 6 Ch 7 Pairs/iu }));
   fireEvent.click(screen.getAllByRole("button", { name: "Use Line 1" })[0]!);
@@ -186,9 +186,61 @@ async function runLoadPostRaceAndNumericQaResetFlow() {
   expect(numericCheckbox.getAttribute("aria-checked")).toBe("false");
 }
 
+async function runAiSlopAskAgentFixFlow() {
+  const capturedTurns: Record<string, unknown>[] = [];
+  setupAskAgentFetchMock({
+    configured: true,
+    capturedTurns,
+    stagedText: "SQLite WAL grew to 12GB after one cursor stayed open overnight.",
+  });
+  renderAppAtRoute("/studio");
+  const bodyField = await screen.findByLabelText<HTMLTextAreaElement>("Main Post Copy");
+  setFieldValue(bodyField, "My school bought 41 whiteboards in June.");
+  expect(screen.getByTestId("linter-ai-slop-card").textContent).toContain("Clean · 0/100");
+  expect(screen.queryByTestId("ai-slop-ask-agent-fix-btn")).toBeNull();
+  setFieldValue(
+    bodyField,
+    "Let's dive into a game-changer tapestry — it's not just software — it's a paradigm shift 🚀",
+  );
+  expect(screen.getByTestId("linter-ai-slop-card").textContent).toContain("Slop");
+  fireEvent.click(screen.getByTestId("ai-slop-ask-agent-fix-btn"));
+  await waitFor(() => {
+    expect(capturedTurns).toHaveLength(1);
+  });
+  expect(capturedTurns[0]?.["skillId"]).toBe("xguru-human-editor");
+  expect(String(capturedTurns[0]?.["message"])).toContain("AI-Slop Detector");
+  await waitFor(() => {
+    expect(bodyField.value).toContain("SQLite WAL grew to 12GB");
+  });
+}
+
+async function runLowSignalStrangerGradeFFlow() {
+  const capturedTurns: Record<string, unknown>[] = [];
+  setupAskAgentFetchMock({ configured: true, capturedTurns });
+  renderAppAtRoute("/studio");
+  const bodyField = await screen.findByLabelText<HTMLTextAreaElement>("Main Post Copy");
+  setFieldValue(bodyField, "Thoughts on building things");
+  const strangerCard = screen.getByTestId("linter-stranger-card");
+  expect(strangerCard.textContent).toContain("F · Insider");
+  expect(strangerCard.textContent).not.toContain("Zero insider openers");
+  expect(strangerCard.textContent).toContain("Lacks cold-reader concrete signals");
+  fireEvent.click(screen.getByTestId("stranger-ask-agent-fix-btn"));
+  await waitFor(() => {
+    expect(capturedTurns).toHaveLength(1);
+  });
+  expect(capturedTurns[0]?.["skillId"]).toBe("xguru-stranger-auditor");
+  expect(String(capturedTurns[0]?.["message"])).toContain("lacks cold-reader concrete signals");
+}
+
 describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
-  beforeEach(() => vi.restoreAllMocks());
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetAgentUiBridgeStore();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetAgentUiBridgeStore();
+  });
 
   it("recovers from error, enforces 24h Ship-or-Trash, and clears to a blank draft", async () => {
     await runShipOrTrashAndScratchFlow();
@@ -198,6 +250,18 @@ describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
   it("runs Stranger/Insider, Off-Pillar, Turn the Chair, Link Split, and Failure Museum linters", async () => {
     await runComposerLintersFlow();
     expect(screen.getByText(/Saved to 24h scratchpad/iu)).toBeTruthy();
+  });
+
+  it("detects AI slop in StudioLintersPanel and stages cleaned rewrite via Ask Agent to Fix", async () => {
+    await runAiSlopAskAgentFixFlow();
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
+      "SQLite WAL grew to 12GB",
+    );
+  });
+
+  it("shows low-signal explanation and Ask Agent to Fix on Grade F drafts without insider findings", async () => {
+    await runLowSignalStrangerGradeFFlow();
+    expect(screen.getByTestId("ask-agent-drawer")).toBeTruthy();
   });
 
   it("guards async onLoadPost races and resets numericQaVerified when body edits occur", async () => {

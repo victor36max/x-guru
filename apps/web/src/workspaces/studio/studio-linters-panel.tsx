@@ -1,16 +1,16 @@
 import {
+  type AiSlopFinding,
   type ChairPostKind,
-  TURN_THE_CHAIR_EXAMPLES,
   checkOffPillarOpinion,
-  classifyStrangerPost,
-  detectChairDirection,
+  detectAiSlop,
 } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { useCallback, useMemo, useState } from "react";
-import { BTN_PORCELAIN_SECONDARY, CopyIcon, PORCELAIN_CARD } from "../../components/ui";
-import type { TopicPillarDto } from "../../lib";
+import { useCallback, useMemo } from "react";
+import { BTN_PRIMARY, PORCELAIN_CARD, SparkleAgentIcon } from "../../components/ui";
+import { type TopicPillarDto, buildAiSlopFixPrompt, useAskAgent } from "../../lib";
+import { ChairRewriterCard } from "./studio-chair-linter-card";
 import { FailureMuseumAndLinksCard } from "./studio-linters-extra";
-import { copyTextToClipboard } from "./studio-state";
+import { StrangerLinterCard } from "./studio-stranger-linter-card";
 
 export interface StudioLintersPanelProps {
   readonly body: string;
@@ -20,75 +20,6 @@ export interface StudioLintersPanelProps {
   readonly topics: readonly TopicPillarDto[];
   readonly onSplitLinksToReply: (mainPost: string, replyText: string) => void;
   readonly onApplyChairMirror: (exampleAboutYou: string) => void;
-}
-
-interface ChairMirrorProps {
-  readonly aboutYou: string;
-  readonly aboutMe: string;
-  readonly onApply: (v: string) => void;
-}
-
-function ChairMirrorButton({ aboutYou, aboutMe, onApply }: ChairMirrorProps) {
-  const handleClick = useCallback(() => {
-    onApply(aboutYou);
-  }, [aboutYou, onApply]);
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[#cbd5e1] bg-white px-3 py-2 text-[12px]">
-      <div className="min-w-0 flex-1">
-        <span className="text-[#475569] line-through">{aboutMe}</span>
-        <span className="mx-1.5 text-[#475569]">&rarr;</span>
-        <span className="font-semibold text-[#0f172a]">{aboutYou}</span>
-      </div>
-      <Button className={BTN_PORCELAIN_SECONDARY} onClick={handleClick}>
-        Use Line 1
-      </Button>
-    </li>
-  );
-}
-
-function StrangerLinterCard({ body }: { readonly body: string }) {
-  const stranger = useMemo(() => classifyStrangerPost(body), [body]);
-  const isEmpty = body.trim().length === 0;
-  const badgeCls = isEmpty
-    ? "rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]"
-    : stranger.grade === "S"
-      ? "rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]"
-      : "rounded-full border border-[#e21d2d] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-bold text-[#b31623]";
-
-  return (
-    <section className={PORCELAIN_CARD} data-testid="linter-stranger-card">
-      <div className="flex items-center justify-between gap-2 border-b border-[#cbd5e1] px-4 py-3">
-        <h3 className="text-[14px] font-bold text-[#0f172a]">Insider Opener Linter (Ch 1)</h3>
-        <span className={badgeCls}>
-          {isEmpty ? "Waiting" : stranger.grade === "S" ? "S · Stranger" : "F · Insider"}
-        </span>
-      </div>
-      <div className="space-y-2 p-4 text-[12px]">
-        {isEmpty ? (
-          <p className="text-[#475569]">
-            Write Line 1 for a cold stranger holding a phone and a sandwich. Bans insider openers
-            like &ldquo;Excited to share&rdquo; and undefined acronyms.
-          </p>
-        ) : stranger.lint.findings.length > 0 ? (
-          <ul className="space-y-1.5">
-            {stranger.lint.findings.map((finding) => (
-              <li
-                key={`${finding.code}-${finding.match}`}
-                className="rounded-[4px] border border-[#e21d2d] bg-[#fef2f2] px-3 py-2 text-[#b31623]"
-              >
-                <p className="font-bold">{finding.message}</p>
-                <p className="mt-0.5 text-[#0f172a]">{finding.suggestion}</p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="font-semibold text-[#125c28]">
-            Zero insider openers or undefined acronyms. {stranger.strangerSignals.join(" · ")}
-          </p>
-        )}
-      </div>
-    </section>
-  );
 }
 
 interface OffPillarProps {
@@ -142,132 +73,105 @@ function OffPillarCard({ body, topics }: OffPillarProps) {
   );
 }
 
-function ChairStatusBadge({
-  exempt,
-  needsTurn,
+function AiSlopFindingsList({
+  findings,
+  severity,
+  onAskFix,
 }: {
-  readonly exempt: boolean;
-  readonly needsTurn: boolean;
+  readonly findings: readonly AiSlopFinding[];
+  readonly severity: "clean" | "suspect" | "slop";
+  readonly onAskFix: () => void;
 }) {
-  const cls = exempt
-    ? "shrink-0 whitespace-nowrap rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]"
-    : needsTurn
-      ? "shrink-0 whitespace-nowrap rounded-full border border-[#b45309] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e]"
-      : "shrink-0 whitespace-nowrap rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]";
+  const itemCls =
+    severity === "slop"
+      ? "rounded-[4px] border border-[#e21d2d] bg-[#fef2f2] px-3 py-2 text-[#b31623]"
+      : "rounded-[4px] border border-[#b45309] bg-[#fffbeb] px-3 py-2 text-[#92400e]";
   return (
-    <span className={cls}>
-      {exempt ? "Exempt" : needsTurn ? "Flip to You/Your" : "Reader-Centered"}
-    </span>
-  );
-}
-
-interface ChairBodyProps {
-  readonly body: string;
-  readonly chair: ReturnType<typeof detectChairDirection>;
-  readonly copiedPrompt: boolean;
-  readonly showExamples: boolean;
-  readonly onCopyPrompt: () => void;
-  readonly onToggleExamples: () => void;
-}
-
-function ChairBodyContent(p: ChairBodyProps) {
-  if (p.chair.exempt) {
-    return <p className="text-[#475569]">{p.chair.exemptionReason}</p>;
-  }
-  if (p.chair.needsTurn) {
-    return (
-      <>
-        <ul className="space-y-1 text-[#92400e]">
-          {p.chair.suggestions.map((s) => (
-            <li key={s} className="font-medium">
-              {s}
-            </li>
-          ))}
-        </ul>
-        <div className="flex flex-wrap gap-2">
-          <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onCopyPrompt}>
-            <CopyIcon className="h-3.5 w-3.5" />
-            <span>{p.copiedPrompt ? "Rewrite Prompt Copied" : "Copy Rewrite Prompt"}</span>
-          </Button>
-          <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onToggleExamples}>
-            {p.showExamples ? "Hide Ch 7 Pairs" : "Show 6 Ch 7 Pairs"}
-          </Button>
-        </div>
-      </>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-[#475569]">
-        {p.body.trim().length === 0
-          ? "People share a post to say something about themselves — put you/your in Line 1."
-          : `Reader framing looks solid (I/My: ${String(p.chair.firstPersonCount)}, You/Your: ${String(p.chair.secondPersonCount)}).`}
-      </p>
-      <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onToggleExamples}>
-        {p.showExamples ? "Hide Pairs" : "6 Examples"}
+    <>
+      <ul className="space-y-1.5">
+        {findings.map((finding) => (
+          <li key={`${finding.code}-${finding.match}`} className={itemCls}>
+            <p className="font-bold">{finding.message}</p>
+          </li>
+        ))}
+      </ul>
+      <Button className={BTN_PRIMARY} data-testid="ai-slop-ask-agent-fix-btn" onClick={onAskFix}>
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent to Fix</span>
       </Button>
-    </div>
+    </>
   );
 }
 
-interface ChairRewriterProps {
-  readonly body: string;
-  readonly postKind: ChairPostKind;
-  readonly onApplyChairMirror: (exampleAboutYou: string) => void;
+function getAiSlopBadge(
+  isEmpty: boolean,
+  severity: "clean" | "suspect" | "slop",
+  score: number,
+): { readonly cls: string; readonly label: string } {
+  if (isEmpty) {
+    return {
+      cls: "tnum rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]",
+      label: "Waiting",
+    };
+  }
+  if (severity === "slop") {
+    return {
+      cls: "tnum rounded-full border border-[#e21d2d] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-bold text-[#b31623]",
+      label: `Slop · ${String(score)}/100`,
+    };
+  }
+  if (severity === "suspect") {
+    return {
+      cls: "tnum rounded-full border border-[#b45309] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e]",
+      label: `Suspect · ${String(score)}/100`,
+    };
+  }
+  return {
+    cls: "tnum rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]",
+    label: "Clean · 0/100",
+  };
 }
 
-function ChairExamplesList({ onApply }: { readonly onApply: (exampleAboutYou: string) => void }) {
-  return (
-    <ul className="space-y-1.5 pt-1">
-      {TURN_THE_CHAIR_EXAMPLES.map((pair) => (
-        <ChairMirrorButton
-          key={pair.aboutMe}
-          aboutMe={pair.aboutMe}
-          aboutYou={pair.aboutYou}
-          onApply={onApply}
-        />
-      ))}
-    </ul>
-  );
-}
-
-function ChairRewriterCard({ body, postKind, onApplyChairMirror }: ChairRewriterProps) {
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
-  const [showExamples, setShowExamples] = useState(false);
-  const chair = useMemo(() => detectChairDirection(body, { postKind }), [body, postKind]);
-
-  const onCopyPrompt = useCallback(() => {
-    if (chair.rewritePrompt !== null) {
-      const prompt = chair.rewritePrompt;
-      void (async () => {
-        if (await copyTextToClipboard(prompt)) {
-          setCopiedPrompt(true);
-        }
-      })();
-    }
-  }, [chair.rewritePrompt]);
-  const onToggleExamples = useCallback(() => {
-    setShowExamples((prev) => !prev);
-  }, []);
+function AiSlopLinterCard({ body }: { readonly body: string }) {
+  const { askAgent } = useAskAgent();
+  const slop = useMemo(() => detectAiSlop(body), [body]);
+  const isEmpty = body.trim().length === 0;
+  const badge = getAiSlopBadge(isEmpty, slop.severity, slop.score);
+  const handleAskSlopFix = useCallback(() => {
+    askAgent(
+      buildAiSlopFixPrompt(
+        body,
+        slop.severity,
+        slop.score,
+        slop.findings.map((f) => f.message),
+      ),
+    );
+  }, [askAgent, body, slop.findings, slop.score, slop.severity]);
 
   return (
-    <section className={PORCELAIN_CARD} data-testid="linter-chair-card">
+    <section className={PORCELAIN_CARD} data-testid="linter-ai-slop-card">
       <div className="flex items-center justify-between gap-2 border-b border-[#cbd5e1] px-4 py-3">
-        <h3 className="text-[14px] font-bold text-[#0f172a]">
-          Turn the Chair Around (I/My &rarr; You/Your)
-        </h3>
-        <ChairStatusBadge exempt={chair.exempt} needsTurn={chair.needsTurn} />
+        <h3 className="text-[14px] font-bold text-[#0f172a]">AI-Slop Detector (Ch 9 · Ch 16)</h3>
+        <span className={badge.cls}>{badge.label}</span>
       </div>
-      <div className="space-y-2.5 p-4 text-[12px]">
-        <ChairBodyContent
-          body={body}
-          chair={chair}
-          copiedPrompt={copiedPrompt}
-          onCopyPrompt={onCopyPrompt}
-          onToggleExamples={onToggleExamples}
-          showExamples={showExamples}
-        />
-        {showExamples ? <ChairExamplesList onApply={onApplyChairMirror} /> : null}
+      <div className="space-y-2 p-4 text-[12px]">
+        {isEmpty ? (
+          <p className="text-[#475569]">
+            Catches synthetic phrases (&ldquo;delve&rdquo;, &ldquo;game-changer&rdquo;), contrast
+            templates (&ldquo;It&rsquo;s not just X — it&rsquo;s Y&rdquo;), excess em-dashes, and
+            emoji bullet spam.
+          </p>
+        ) : slop.findings.length > 0 ? (
+          <AiSlopFindingsList
+            findings={slop.findings}
+            onAskFix={handleAskSlopFix}
+            severity={slop.severity}
+          />
+        ) : (
+          <p className="font-semibold text-[#125c28]">
+            Zero AI-slop phrases, contrast clichés, or synthetic rhythm detected.
+          </p>
+        )}
       </div>
     </section>
   );
@@ -277,6 +181,7 @@ export function StudioLintersPanel(props: StudioLintersPanelProps) {
   return (
     <div className="space-y-4">
       <StrangerLinterCard body={props.body} />
+      <AiSlopLinterCard body={props.body} />
       <OffPillarCard body={props.body} topics={props.topics} />
       <ChairRewriterCard
         body={props.body}

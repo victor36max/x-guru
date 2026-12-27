@@ -1,7 +1,6 @@
 import type {
   AccountStage,
   AvailabilityWindow,
-  ByokLlmConfig,
   PlanTier,
   PostStarter,
   ProfileMatchResult,
@@ -44,7 +43,6 @@ export interface AccountProfileDto {
   readonly currentStage: AccountStage;
   readonly xApiEnabled: boolean;
   readonly dailyCreditBudget: number;
-  readonly byokLlmConfigJson: ByokLlmConfig | null;
   readonly availabilityWindowsJson: readonly AvailabilityWindow[];
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -64,7 +62,6 @@ export interface CredentialsStatusDto {
   readonly hasXApiUserToken: boolean;
   readonly maskedBearerToken: string | null;
   readonly maskedUserToken: string | null;
-  readonly byokProvidersConfigured: readonly ("grok" | "claude" | "openai" | "gemini")[];
 }
 
 export interface ProfileResponseDto {
@@ -89,7 +86,6 @@ export interface UpdateProfilePayload {
   readonly currentStage?: AccountStage;
   readonly xApiEnabled?: boolean;
   readonly dailyCreditBudget?: number;
-  readonly byokLlmConfigJson?: ByokLlmConfig | null;
   readonly availabilityWindowsJson?: readonly AvailabilityWindow[];
 }
 
@@ -101,12 +97,6 @@ export interface SaveCredentialsPayload {
     readonly apiSecret?: string;
     readonly accessToken?: string;
     readonly accessTokenSecret?: string;
-  };
-  readonly byok?: {
-    readonly grokApiKey?: string;
-    readonly claudeApiKey?: string;
-    readonly openaiApiKey?: string;
-    readonly geminiApiKey?: string;
   };
 }
 

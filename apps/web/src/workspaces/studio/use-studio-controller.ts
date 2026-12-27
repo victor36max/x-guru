@@ -118,12 +118,8 @@ function useStudioUiState() {
   const [activeTab, setActiveTab] = useState<StudioTabId>("composer");
   const [draft, setDraft] = useState<StudioDraftState>(buildEmptyDraft);
   const [gateOpen, setGateOpen] = useState(false);
-  const [promptDrawerOpen, setPromptDrawerOpen] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const onOpenPromptDrawer = useCallback(() => {
-    setPromptDrawerOpen(true);
-  }, []);
   const onOpenV2Studio = useCallback(() => {
     setActiveTab("v2_studio");
   }, []);
@@ -134,9 +130,6 @@ function useStudioUiState() {
     setDraft,
     gateOpen,
     setGateOpen,
-    promptDrawerOpen,
-    setPromptDrawerOpen,
-    onOpenPromptDrawer,
     onOpenV2Studio,
     savedMessage,
     setSavedMessage,
@@ -193,9 +186,6 @@ export function useStudioController(nowMs: number) {
     draft: ui.draft,
     gateOpen: ui.gateOpen,
     setGateOpen: ui.setGateOpen,
-    promptDrawerOpen: ui.promptDrawerOpen,
-    setPromptDrawerOpen: ui.setPromptDrawerOpen,
-    onOpenPromptDrawer: ui.onOpenPromptDrawer,
     onOpenV2Studio: ui.onOpenV2Studio,
     savedMessage: ui.savedMessage,
     errorMessage: ui.errorMessage,

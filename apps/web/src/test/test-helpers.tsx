@@ -59,7 +59,6 @@ export function makeProfile(overrides: Partial<AccountProfileDto> = {}): Account
     currentStage: "pre_1k",
     xApiEnabled: false,
     dailyCreditBudget: 25,
-    byokLlmConfigJson: null,
     availabilityWindowsJson: [
       { label: "Morning Sprint", startTime: "08:00", durationMinutes: 120 },
     ],
@@ -78,7 +77,6 @@ export function makeCredentials(
     hasXApiUserToken: false,
     maskedBearerToken: null,
     maskedUserToken: null,
-    byokProvidersConfigured: [],
     ...overrides,
   };
 }

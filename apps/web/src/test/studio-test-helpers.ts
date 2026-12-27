@@ -27,7 +27,6 @@ export { makeIntroVersion, makePost, makeStory, makeTopic, mockClipboard };
 export interface StudioMockOptions {
   readonly failProfileOnce?: boolean;
   readonly xApiEnabled?: boolean;
-  readonly hasByokConfigured?: boolean;
   readonly initialPosts?: readonly PostDto[];
   readonly initialIntros?: readonly IntroVersionDto[];
   readonly stories?: readonly StoryDto[];
@@ -233,10 +232,7 @@ function resolveStudioFallback(state: StudioMockState, url: string): Response {
       return jsonResponse({ error: "Studio DB locked" }, 500);
     }
     return jsonResponse({
-      ...makeProfileResponse(
-        { xApiEnabled: state.xApiEnabled },
-        { byokProvidersConfigured: state.hasByokConfigured ? ["grok"] : [] },
-      ),
+      ...makeProfileResponse({ xApiEnabled: state.xApiEnabled }),
       topics: state.topics,
     });
   }
@@ -256,7 +252,6 @@ export function setupStudioFetch(options?: StudioMockOptions) {
   const state: StudioMockState = {
     failOnce: options?.failProfileOnce === true,
     xApiEnabled: options?.xApiEnabled === true,
-    hasByokConfigured: options?.hasByokConfigured === true,
     posts: [...(options?.initialPosts ?? [])],
     intros: [...(options?.initialIntros ?? [])],
     stories: [...(options?.stories ?? [makeStory()])],

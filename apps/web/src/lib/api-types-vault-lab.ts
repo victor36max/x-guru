@@ -21,7 +21,6 @@ import type {
   TopicShapeMatrixResult,
   WinningShapeResult,
 } from "@x-guru/core";
-import type { ContextInjectedPromptPack, LifeInterviewPromptPack } from "@x-guru/core/ai";
 
 export interface InterviewSessionDto {
   readonly id: string;
@@ -38,19 +37,6 @@ export interface InterviewsResponseDto {
   readonly verbatimPrompt: string;
   readonly starterQuestions: readonly string[];
   readonly sessions: readonly InterviewSessionDto[];
-}
-
-export interface CreateInterviewPayload {
-  readonly title: string;
-  readonly sourceLanguage?: string;
-  readonly starterQuestionIndex?: number | null;
-}
-
-export interface AppendInterviewTurnPayload {
-  readonly role: "interviewer" | "creator";
-  readonly rawText: string;
-  readonly sharpenedEnglish?: string;
-  readonly languageHint?: string;
 }
 
 export interface CreateStoryPayload {
@@ -223,15 +209,6 @@ export interface ImportPostsResponseDto {
   readonly skippedRepliesCount: number;
 }
 
-export interface ContextPromptResponseDto {
-  readonly pack: ContextInjectedPromptPack;
-  readonly completion?: {
-    readonly ok: boolean;
-    readonly content?: string;
-    readonly error?: string;
-  };
-}
-
 export interface CrmContactDto {
   readonly id: string;
   readonly handle: string;
@@ -243,7 +220,5 @@ export interface CrmResponseDto {
   readonly regulars: readonly CrmContactDto[];
   readonly dailyTargets: readonly CrmContactDto[];
 }
-
-export type LifeInterviewPromptResponseDto = LifeInterviewPromptPack;
 
 export type { RepairRowKey };

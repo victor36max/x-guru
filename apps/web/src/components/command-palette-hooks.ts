@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
-import { fetchStarters, fetchStories, queryKeys, toggleXApi } from "../lib";
+import { fetchStarters, fetchStories, queryKeys, toggleXApi, useAskAgent } from "../lib";
 import type { WorkspaceRoutePath } from "./workspace-nav-config";
 
 const VALID_PATHS: readonly WorkspaceRoutePath[] = [
@@ -96,6 +96,7 @@ export function usePaletteAction(
 ) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { openDrawer } = useAskAgent();
   const toggleMutation = useMutation({
     mutationFn: (nextEnabled: boolean) => toggleXApi(nextEnabled),
     onSuccess: () => {
@@ -111,6 +112,10 @@ export function usePaletteAction(
   const handleAction = useCallback(
     (value: string) => {
       closePalette();
+      if (value === "action:ask-agent") {
+        openDrawer();
+        return;
+      }
       if (value === "action:toggle-xapi") {
         setToggleError(null);
         toggleMutation.mutate(!xApiEnabled);
@@ -118,20 +123,13 @@ export function usePaletteAction(
       }
       if (value.startsWith("route:")) {
         const matched = VALID_PATHS.find((path) => path === value.slice("route:".length));
-        if (matched !== undefined) {
-          void navigate({ to: matched });
-        }
+        if (matched !== undefined) void navigate({ to: matched });
         return;
       }
-      if (value.startsWith("starter:")) {
-        void navigate({ to: "/studio" });
-        return;
-      }
-      if (value.startsWith("story:")) {
-        void navigate({ to: "/vault" });
-      }
+      if (value.startsWith("starter:")) void navigate({ to: "/studio" });
+      else if (value.startsWith("story:")) void navigate({ to: "/vault" });
     },
-    [closePalette, navigate, setToggleError, toggleMutation, xApiEnabled],
+    [closePalette, navigate, openDrawer, setToggleError, toggleMutation, xApiEnabled],
   );
   return { handleAction, togglePending: toggleMutation.isPending };
 }

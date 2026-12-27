@@ -17,26 +17,21 @@ async function runVaultInterviewAndStoryE2e(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: "Vault" })).toBeVisible();
   await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
 
+  await expect(page.getByLabel("Turn Speaker")).toBeHidden();
   await page.getByLabel(/Session Title/u).fill("E2E Life Interview");
-  await page.getByRole("button", { name: /Start Interview Session/u }).click();
-  await expect(page.getByText(/Started session "E2E Life Interview"/u)).toBeVisible();
-
-  await page
-    .getByLabel(/Rough \/ Bilingual Answer or Follow-Up Question/u)
-    .fill("Paid $4,200 in March 2024 for a landing page that brought 0 signups.");
-  await page.getByRole("button", { name: /Sharpen to Plain English/u }).click();
-  await expect(page.getByTestId("bilingual-clean-preview")).toBeVisible();
-
-  await page.getByRole("button", { name: /Append Turn/u }).click();
-  await expect(page.getByText(/Turn appended to interview transcript/u)).toBeVisible();
-
-  await page
-    .getByRole("button", { name: /Extract to Story Bank/u })
-    .first()
-    .click();
-  await expect(page.getByText(/Extracted .* into Personal Story Bank/u)).toBeVisible();
+  await page.getByTestId("start-interview-agent-btn").click();
+  await expect(page.getByTestId("ask-agent-drawer")).toBeVisible();
+  await page.getByRole("button", { name: "Close Ask Agent drawer" }).click();
 
   await page.getByRole("tab", { name: /Story Bank/u }).click();
+  await page.getByLabel("Story Title").fill("Paid $4,200 for zero signups");
+  await page
+    .getByLabel("Concrete Lived Detail")
+    .fill("Paid $4,200 in March 2024 for a landing page that brought 0 signups.");
+  await page
+    .getByLabel(/Only-I-Know Fact/u)
+    .fill("Zero conversions after 1,400 paid clicks in 6 days.");
+  await page.getByRole("button", { name: /Save Story Card/u }).click();
   await expect(page.getByTestId("story-bank-list")).toBeVisible();
 }
 
@@ -71,9 +66,9 @@ async function runLabBatchesAndFunnelsE2e(page: Page) {
   await expect(page.getByText(/Imported 2 new/u)).toBeVisible();
 
   await page.getByRole("button", { name: /Open Batch #1 Retro/u }).click();
-  await page.getByRole("button", { name: /Generate & Copy Reading Your Numbers Prompt/u }).click();
-  await expect(page.getByTestId("reading-numbers-prompt-output")).toBeVisible();
-  await page.getByRole("button", { name: /Close Batch 1 Retro/u }).click();
+  await page.getByTestId("batch-retro-ask-agent-btn").click();
+  await expect(page.getByTestId("ask-agent-drawer")).toBeVisible();
+  await page.getByRole("button", { name: "Close Ask Agent drawer" }).click();
 
   await page.getByRole("tab", { name: /Funnels & Split/u }).click();
   await expect(page.getByText(/Distribution vs\. Utility \(Bookmark\) Split/u)).toBeVisible();

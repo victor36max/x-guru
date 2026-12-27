@@ -70,8 +70,6 @@ function StudioWritingPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
 
 function StudioIntroAndListPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
   const versions = ctrl.queries.introsQuery.data?.versions ?? EMPTY_INTROS;
-  const hasByok =
-    (ctrl.queries.profileQuery.data?.credentials.byokProvidersConfigured.length ?? 0) > 0;
   return (
     <>
       <TabsPanel value="intro">
@@ -81,7 +79,6 @@ function StudioIntroAndListPanels({ ctrl }: { readonly ctrl: StudioCtrl }) {
         <StudioListCleanerSection
           body={ctrl.draft.body}
           deliberateOmission={ctrl.draft.deliberateOmission}
-          hasByokConfigured={hasByok}
           onApplyCleanedText={ctrl.onApplyCleaned}
           onLoadListToComposer={ctrl.onLoadList}
           onUpdateBody={ctrl.onUpdateListBody}
@@ -138,7 +135,6 @@ function StudioV2AndQueuePanels({
           currentDraftBody={ctrl.draft.body}
           nowMs={nowMs}
           onLoadDerivative={ctrl.onLoadGeneratedDraft}
-          onOpenPromptDrawer={ctrl.onOpenPromptDrawer}
         />
       </TabsPanel>
       <TabsPanel value="queue">

@@ -1,12 +1,9 @@
-import type { AiPromptId } from "@x-guru/core";
 import { hasAllKeys, requestJson } from "./api-client";
 import type {
   CreateVisualAssetPayload,
   MultiplyIdeaPayload,
   MultiplyIdeaResponseDto,
   SelfQuoteDueResponseDto,
-  StudioContextPromptPayload,
-  StudioContextPromptResponseDto,
   SyncRepliesResponseDto,
   V2MinePayload,
   V2MineResponseDto,
@@ -30,8 +27,6 @@ const isV2MineRes = (v: unknown): v is V2MineResponseDto =>
 const isSyncRepliesRes = (v: unknown): v is SyncRepliesResponseDto => hasAllKeys(v, ["ok", "mode"]);
 const isMultiplyRes = (v: unknown): v is MultiplyIdeaResponseDto => hasAllKeys(v, ["pivots"]);
 const isSelfQuoteDueRes = (v: unknown): v is SelfQuoteDueResponseDto => hasAllKeys(v, ["posts"]);
-const isContextPromptRes = (v: unknown): v is StudioContextPromptResponseDto =>
-  hasAllKeys(v, ["pack"]);
 
 export function fetchVisualAssets(
   postId?: string,
@@ -77,14 +72,4 @@ export function multiplyIdea(payload: MultiplyIdeaPayload): Promise<MultiplyIdea
 
 export function fetchSelfQuoteDuePosts(): Promise<SelfQuoteDueResponseDto> {
   return requestJson("/api/posts/self-quote-due", isSelfQuoteDueRes);
-}
-
-export function buildContextPrompt(
-  kind: AiPromptId,
-  payload: StudioContextPromptPayload,
-): Promise<StudioContextPromptResponseDto> {
-  return requestJson(`/api/studio/prompts/${encodeURIComponent(kind)}`, isContextPromptRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
 }

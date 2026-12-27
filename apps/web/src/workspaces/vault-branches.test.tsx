@@ -72,10 +72,7 @@ async function runVaultSelectAndSessionSwitchFlow() {
   expect(await screen.findByRole("heading", { name: "Founder Origin Interview" })).toBeTruthy();
 
   await agent.act({
-    steps: [
-      { ref: "Brain-Dump Language", action: "setValue", args: ["English (rough notes)"] },
-      { ref: "Turn Speaker", action: "setValue", args: ["Interviewer follow-up question"] },
-    ],
+    steps: [{ ref: "Brain-Dump Language", action: "setValue", args: ["English (rough notes)"] }],
   });
 
   fireEvent.click(screen.getByRole("tab", { name: /Story Bank/iu }));
@@ -99,12 +96,6 @@ async function runVaultMutationErrorsFlow() {
   renderAppAtRoute("/vault");
   expect(await screen.findByRole("heading", { name: "Session Alpha" })).toBeTruthy();
 
-  setFieldValue(
-    screen.getByLabelText(/Rough \/ Bilingual Answer or Follow-Up Question/iu),
-    "Rough draft line for error checks",
-  );
-  fireEvent.click(screen.getByRole("button", { name: /Sharpen to Plain English/iu }));
-  fireEvent.click(screen.getByRole("button", { name: /Append Turn/iu }));
   fireEvent.click(screen.getByRole("button", { name: /Extract to Story Bank/iu }));
   fireEvent.click(screen.getByRole("button", { name: /Mark Session Complete/iu }));
   expect((await screen.findAllByText(/Vault write failed/iu)).length).toBeGreaterThan(0);

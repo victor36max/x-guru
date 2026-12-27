@@ -6,7 +6,6 @@ import { jsonResponse } from "./test-helpers";
 export interface StudioMockState {
   failOnce: boolean;
   xApiEnabled: boolean;
-  hasByokConfigured: boolean;
   posts: PostDto[];
   intros: IntroVersionDto[];
   stories: StoryDto[];

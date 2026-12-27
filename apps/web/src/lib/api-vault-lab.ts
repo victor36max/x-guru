@@ -1,9 +1,6 @@
 import type {
-  AppendInterviewTurnPayload,
   BatchesResponseDto,
-  ContextPromptResponseDto,
   ConversionsResponseDto,
-  CreateInterviewPayload,
   CreateScratchPostPayload,
   CreateStoryPayload,
   CrmResponseDto,
@@ -12,7 +9,6 @@ import type {
   ImportPostsResponseDto,
   InterviewSessionDto,
   InterviewsResponseDto,
-  LifeInterviewPromptResponseDto,
   LogConversionPayload,
   MatrixResponseDto,
   OffPlatformConversionDto,
@@ -29,7 +25,6 @@ import type {
   UpdateStoryPayload,
   VaultLabPostDto,
 } from "./api-types";
-import type { BilingualCleanResponseDto } from "./studio-types";
 import { hasAllKeys, requestJson } from "./api-client";
 
 const isInterviewsRes = (v: unknown): v is InterviewsResponseDto =>
@@ -62,34 +57,10 @@ const isConversionRes = (v: unknown): v is { readonly conversion: OffPlatformCon
   hasAllKeys(v, ["conversion"]);
 const isImportPostsRes = (v: unknown): v is ImportPostsResponseDto =>
   hasAllKeys(v, ["parsedCount", "importedCount"]);
-const isBilingualRes = (v: unknown): v is BilingualCleanResponseDto =>
-  hasAllKeys(v, ["rawText", "cleanedText", "wordDiff"]);
-const isLifePromptRes = (v: unknown): v is LifeInterviewPromptResponseDto =>
-  hasAllKeys(v, ["verbatimPrompt", "systemPrompt", "userPrompt"]);
-const isContextPromptRes = (v: unknown): v is ContextPromptResponseDto => hasAllKeys(v, ["pack"]);
 const isCrmRes = (v: unknown): v is CrmResponseDto => hasAllKeys(v, ["regulars", "dailyTargets"]);
 
 export function fetchInterviews(): Promise<InterviewsResponseDto> {
   return requestJson("/api/vault/interviews", isInterviewsRes);
-}
-
-export function createInterviewSession(
-  payload: CreateInterviewPayload,
-): Promise<{ readonly session: InterviewSessionDto }> {
-  return requestJson("/api/vault/interviews", isSessionRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function appendInterviewTurn(
-  sessionId: string,
-  payload: AppendInterviewTurnPayload,
-): Promise<{ readonly session: InterviewSessionDto }> {
-  return requestJson(`/api/vault/interviews/${encodeURIComponent(sessionId)}/turns`, isSessionRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
 }
 
 export function completeInterviewSession(
@@ -250,35 +221,6 @@ export function importXAnalyticsCsv(csvText: string): Promise<ImportPostsRespons
   return requestJson("/api/xapi/import/csv", isImportPostsRes, {
     method: "POST",
     body: JSON.stringify({ csvText }),
-  });
-}
-
-export function cleanBilingualNote(payload: {
-  readonly rawText: string;
-  readonly sourceLanguage?: string;
-}): Promise<BilingualCleanResponseDto> {
-  return requestJson("/api/studio/bilingual/clean", isBilingualRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function buildLifeInterviewContextPrompt(payload: {
-  readonly starterQuestionIndex?: number;
-  readonly sourceLanguage?: string;
-}): Promise<LifeInterviewPromptResponseDto> {
-  return requestJson("/api/studio/prompts/life_interview", isLifePromptRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function runReadingNumbersPrompt(payload: {
-  readonly maxPosts?: number;
-}): Promise<ContextPromptResponseDto> {
-  return requestJson("/api/studio/prompts/reading_numbers", isContextPromptRes, {
-    method: "POST",
-    body: JSON.stringify(payload),
   });
 }
 

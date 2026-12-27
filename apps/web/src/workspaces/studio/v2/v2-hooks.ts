@@ -114,19 +114,8 @@ function useV2ClipboardAndDraftCallbacks(params: {
   readonly bridgeReply: string;
   readonly v2Url: string;
   readonly onCreateV2Draft: (patch: Partial<StudioDraftState>, message: string) => void;
-  readonly setStatusMessage: (v: string | null) => void;
   readonly setBridgeCopied: (v: string | null) => void;
 }) {
-  const handleCopyPrompt = useCallback(() => {
-    if (params.mined === null) {
-      return;
-    }
-    const text = params.mined.promptText;
-    void (async () => {
-      const ok = await copyTextToClipboard(text);
-      params.setStatusMessage(ok ? "Copied V2 Comment Miner prompt." : "Clipboard write blocked.");
-    })();
-  }, [params]);
   const handleUseOpener = useCallback(
     (opener: string) => {
       const body = buildV2DraftBody(opener, params.mined);
@@ -151,7 +140,7 @@ function useV2ClipboardAndDraftCallbacks(params: {
       params.setBridgeCopied(ok ? "Copied bridge reply." : "Clipboard blocked.");
     })();
   }, [params]);
-  return { handleCopyPrompt, handleUseOpener, handleCopyBridge };
+  return { handleUseOpener, handleCopyBridge };
 }
 
 function useV2LocalFields(initialPostId: string) {

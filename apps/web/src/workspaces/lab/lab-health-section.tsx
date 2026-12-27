@@ -1,14 +1,24 @@
 import { PLAN_MEDIAN_BENCHMARKS } from "@x-guru/core";
+import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
+import { useCallback } from "react";
 import {
+  BTN_PRIMARY,
   CheckboxField,
   ENAMEL_CARD,
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import { type AccountProfileDto, type HealthHistoryResponseDto, formatPlanLabel } from "../../lib";
+import {
+  type AccountProfileDto,
+  type HealthHistoryResponseDto,
+  buildLabDiagnoseAgentPrompt,
+  formatPlanLabel,
+  useAskAgent,
+} from "../../lib";
 import { useLabHealthController } from "./lab-health-hooks";
 import { ShadowbanAuditCard } from "./lab-shadowban-card";
 
@@ -176,11 +186,16 @@ function FiveNumberStepsList({ c }: { readonly c: ReturnType<typeof useLabHealth
 function FiveNumberCard({
   profile,
   c,
+  onDiagnoseWithAgent,
 }: {
   readonly profile: AccountProfileDto;
   readonly c: ReturnType<typeof useLabHealthController>;
+  readonly onDiagnoseWithAgent: () => void;
 }) {
   const benchmark = PLAN_MEDIAN_BENCHMARKS[profile.planTier];
+  const verdictCls = c.liveHealth.overallHealthy
+    ? "rounded-full border border-[#22b14c] bg-[#ecfdf1] px-3 py-1 text-[12px] font-bold text-[#125c28]"
+    : "rounded-full border border-[#ffc20e] bg-[#fffbeb] px-3 py-1 text-[12px] font-bold text-[#b45309]";
   return (
     <section className={`${PORCELAIN_CARD} space-y-4 p-5`}>
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#cbd5e1] pb-3.5">
@@ -194,18 +209,21 @@ function FiveNumberCard({
             % ER.
           </p>
         </div>
-        <span
-          className={
-            c.liveHealth.overallHealthy
-              ? "rounded-full border border-[#22b14c] bg-[#ecfdf1] px-3 py-1 text-[12px] font-bold text-[#125c28]"
-              : "rounded-full border border-[#ffc20e] bg-[#fffbeb] px-3 py-1 text-[12px] font-bold text-[#b45309]"
-          }
-          data-testid="lab-health-verdict"
-        >
-          {c.liveHealth.overallHealthy
-            ? "All 5 Numbers Healthy"
-            : `Stop at #${String(c.liveHealth.firstFailingStep?.order ?? 1)}: ${c.liveHealth.firstFailingStep?.id ?? ""}`}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={verdictCls} data-testid="lab-health-verdict">
+            {c.liveHealth.overallHealthy
+              ? "All 5 Numbers Healthy"
+              : `Stop at #${String(c.liveHealth.firstFailingStep?.order ?? 1)}: ${c.liveHealth.firstFailingStep?.id ?? ""}`}
+          </span>
+          <Button
+            className={BTN_PRIMARY}
+            data-testid="lab-health-ask-agent-btn"
+            onClick={onDiagnoseWithAgent}
+          >
+            <SparkleAgentIcon className="h-3.5 w-3.5" />
+            <span>Diagnose My Account with Agent</span>
+          </Button>
+        </div>
       </div>
       <FiveNumberInputsGrid c={c} />
       <FiveNumberStepsList c={c} />
@@ -220,10 +238,20 @@ export function LabHealthSection({
   readonly profile: AccountProfileDto;
   readonly healthHistory: HealthHistoryResponseDto;
 }) {
+  const { askAgent } = useAskAgent();
   const c = useLabHealthController(profile, healthHistory);
+  const handleDiagnoseWithAgent = useCallback(() => {
+    askAgent(
+      buildLabDiagnoseAgentPrompt("health", "Account Health Audit", {
+        planTier: profile.planTier,
+        overallHealthy: c.liveHealth.overallHealthy,
+        firstFailingStep: c.liveHealth.firstFailingStep?.id ?? "healthy",
+      }),
+    );
+  }, [askAgent, c.liveHealth.firstFailingStep?.id, c.liveHealth.overallHealthy, profile.planTier]);
   return (
     <form className="space-y-5" onSubmit={c.onSubmit}>
-      <FiveNumberCard c={c} profile={profile} />
+      <FiveNumberCard c={c} onDiagnoseWithAgent={handleDiagnoseWithAgent} profile={profile} />
       <ShadowbanAuditCard c={c} />
       <section className={`${ENAMEL_CARD} space-y-3 p-5`}>
         <h3 className="text-[15px] font-bold text-white">Saved Weekly Health Audits</h3>

@@ -6,7 +6,7 @@ description: Run Ch 13 Format vs Topic Fatigue Stall Diagnosis (wait 7d -> chang
 # X-Guru Robot 9 — Stall & Repair Doctor (Ch 13, Ch 22, Companion Guides)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You diagnose stalls calmly, lock a single-variable 10-post repair experiment, and keep the creator from thrashing formats prematurely.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works with `X API OFF`.
+> **Embedded Pi Agent Harness:** Runs directly inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`), using synced live X metrics when available and working offline on local SQLite snapshots.
 
 ## Purpose
 
@@ -17,7 +17,7 @@ When growth stalls, most creators panic and change everything at once — destro
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Run Ch 13 Stall Diagnosis State Machine | `xguru diagnose stall --shape <shape> --days <n> --prev-impressions <n> --prev-follows <n> --curr-impressions <n> --curr-follows <n> --json` | `xguru_diagnose_stall` |
 | Diagnose Ch 22 8-Row Repair Table | `xguru repair diagnose --json` | `xguru_repair_diagnose` |

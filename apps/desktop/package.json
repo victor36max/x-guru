@@ -22,6 +22,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@x-guru/core": "workspace:*",
     "@x-guru/server": "workspace:*",
     "better-sqlite3": "^13.2.0"

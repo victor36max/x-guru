@@ -14,6 +14,7 @@ export interface CliRuntimeOptions {
 
 export interface CliContext {
   readonly getNow: () => Date;
+  readonly getEnv: (cmd: Command) => Record<string, string | undefined>;
   readonly isJson: (cmd: Command) => boolean;
   readonly withDb: <T>(cmd: Command, fn: (db: XguruDatabaseHandle) => T) => T;
   readonly withDbAsync: <T>(
@@ -149,5 +150,12 @@ export function createCliContext(runtime: CliRuntimeOptions = {}): CliContext {
     writeOut(humanText.endsWith("\n") ? humanText : `${humanText}\n`);
   };
 
-  return { getNow, isJson: isJsonCommand, withDb, withDbAsync, emit };
+  return {
+    getNow,
+    getEnv: (cmd) => resolveDataDirOverride(cmd, runtime),
+    isJson: isJsonCommand,
+    withDb,
+    withDbAsync,
+    emit,
+  };
 }

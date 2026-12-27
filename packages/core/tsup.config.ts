@@ -12,6 +12,7 @@ export default defineConfig({
     "rules/writing/index": "src/rules/writing/index.ts",
     "xapi/index": "src/xapi/index.ts",
     "ai/index": "src/ai/index.ts",
+    "playbook/index": "src/playbook/index.ts",
   },
   format: ["esm"],
   dts: false,

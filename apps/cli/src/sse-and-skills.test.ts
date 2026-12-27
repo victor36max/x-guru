@@ -62,7 +62,8 @@ function validateSkillFile(
   expect(content).toContain(`name: ${robot}`);
   expect(content).toMatch(/^description:\s+\S+/mu);
   expect(content).toContain(HITL_RULE_TEXT);
-  expect(content).toContain("X API OFF");
+  expect(content).toContain("Embedded Agent Tool");
+  expect(content).not.toContain("xguru-mcp");
 
   const textOnlyValid = TEXT_ONLY_ROBOTS.has(robot)
     ? content.toLowerCase().includes("bilingual") &&

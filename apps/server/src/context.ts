@@ -1,3 +1,4 @@
+import type { StreamFn } from "@earendil-works/pi-agent-core";
 import type { CredentialStore } from "@earendil-works/pi-ai";
 import {
   type SmallAccountAuditionStatus,
@@ -13,6 +14,7 @@ import {
   X_API_BASE_URL,
   createXApiClient,
 } from "@x-guru/core/xapi";
+import { type AgentSessionService, createAgentSessionService } from "./agent/index.js";
 import { type AiRuntime, createAiRuntime } from "./ai/index.js";
 import { type ServerEventBus, createServerEventBus } from "./events-bus.js";
 
@@ -31,6 +33,8 @@ export interface ServerContextOptions {
   readonly piAgentDir?: string;
   readonly attemptTimeoutMs?: number;
   readonly publicCallbackOrigin?: string;
+  readonly agentStreamFn?: StreamFn;
+  readonly skillsDir?: string;
 }
 
 export interface LiveAuditionItem {
@@ -59,6 +63,7 @@ export interface ServerContext {
   readonly getDb: () => XguruDatabaseHandle;
   readonly getXApi: () => XApiClient;
   readonly getAi: () => AiRuntime;
+  readonly getAgent: () => AgentSessionService;
   readonly eventBus: ServerEventBus;
   readonly now: () => Date;
   readonly dataDir: string | undefined;
@@ -240,11 +245,16 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
     now: nowFn,
     pollIntervalMs: options.ssePollIntervalMs,
   });
-
-  return {
+  let agentService: AgentSessionService | null = null;
+  const ctx: ServerContext = {
     getDb,
     getXApi,
     getAi,
+    getAgent: () =>
+      (agentService ??= createAgentSessionService(ctx, {
+        streamFn: options.agentStreamFn,
+        skillsDir: options.skillsDir,
+      })),
     eventBus,
     now: nowFn,
     dataDir: options.dataDir,
@@ -256,6 +266,8 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
       eventBus.publish("db.changed", { source: "in_process", entity, action, id: id ?? null });
     },
     close: () => {
+      agentService?.close();
+      agentService = null;
       closeAi();
       eventBus.close();
       if (ownsDb && dbHandle !== null) {
@@ -264,4 +276,5 @@ export function createServerContext(options: ServerContextOptions = {}): ServerC
       }
     },
   };
+  return ctx;
 }

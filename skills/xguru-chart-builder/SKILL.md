@@ -7,7 +7,7 @@ description: Build and render deterministic 2,000x2,000px mobile-legible visual 
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."*
 > **Ch 16 Numeric QA Warning:** *"My chart bot draws like a champion, and around every fiftieth chart he forgets something important. Check everything that has a number in it, because the mistake will have your name on it."*
-> **Offline Guarantee:** 100% local rendering via `@x-guru/charts` + `@resvg/resvg-js` (`X API OFF`).
+> **Embedded Pi Agent Harness & Local Rendering:** Deterministic local rendering via `@x-guru/charts` + `@resvg/resvg-js` inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI (`outPath` strictly confined inside `XGURU_DATA_DIR`).
 
 ## Purpose
 
@@ -23,7 +23,7 @@ Over 90% of X readers scroll on iOS mobile. Crisp `2,000×2,000px` Midnight Enam
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Render `2,000×2,000px` PNG (+ optional SVG & SQLite asset) | `xguru chart render --spec <spec.json> --out <card.png> --save --json` | `xguru_chart_render` |
 | Extract every numeric claim in post/caption for human QA | `xguru qa numbers "<captionText>" --json` | `xguru_lint_post` (`numericQa`) |

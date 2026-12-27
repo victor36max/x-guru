@@ -125,23 +125,6 @@ function verifyCli(bundleDir, dataDir) {
   assert.ok(typeof parsed === "object" && parsed !== null);
 }
 
-/** @param {string} bundleDir @param {string} dataDir */
-async function verifyMcp(bundleDir, dataDir) {
-  assertNoWorkspaceSpecifiers(bundleDir);
-  installProdDeps(bundleDir);
-  const started = await spawnAndWaitForLine(
-    "node",
-    ["./bin/xguru-mcp.mjs", "--http", "--host", "127.0.0.1", "--port", "0", "--data-dir", dataDir],
-    {
-      cwd: bundleDir,
-      env: { ...process.env, XGURU_DATA_DIR: dataDir },
-      stream: "stderr",
-      pattern: /xguru-mcp listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)/u,
-    },
-  );
-  await started.stop();
-}
-
 /** @param {string} bundleDir */
 function verifySkills(bundleDir) {
   const manifestPath = join(bundleDir, "manifest.json");
@@ -172,7 +155,7 @@ function verifyChecksums(bundlesDir) {
     .trim()
     .split("\n")
     .filter((line) => line.length > 0);
-  assert.equal(lines.length, 4, "Expected 4 entries in SHA256SUMS.txt");
+  assert.equal(lines.length, 3, "Expected 3 entries in SHA256SUMS.txt");
   return lines.map((line) => {
     const match = line.match(/^([a-f0-9]{64}) {2}(.+)$/u);
     assert.ok(match !== null && match[1] !== undefined && match[2] !== undefined);
@@ -203,19 +186,11 @@ try {
   verifySkills(findExtractedDir("x-guru-skills-"));
   await verifyWebServer(findExtractedDir("x-guru-web-server-"), dataDir);
   verifyCli(findExtractedDir("x-guru-cli-"), dataDir);
-  await verifyMcp(findExtractedDir("x-guru-mcp-"), dataDir);
   console.log(
     JSON.stringify({
       ok: true,
       verifiedTarballs: tarballs,
-      checks: [
-        "utils",
-        "sha256",
-        "skills(10)",
-        "web-server(/health,/)",
-        "cli(--help,status)",
-        "mcp(http)",
-      ],
+      checks: ["utils", "sha256", "skills(10)", "web-server(/health,/)", "cli(--help,status)"],
     }),
   );
 } finally {

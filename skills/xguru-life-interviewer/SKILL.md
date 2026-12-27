@@ -7,7 +7,7 @@ description: Run Ch 6 text-based anti-sycophancy Life Interviews (supporting rou
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."*
 > **Input Mode Constraint:** Strictly **text and bilingual brain-dump only** — never ask for voice notes, audio recordings, or speech transcription.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works identically with `X API OFF`.
+> **Embedded Pi Agent Harness:** Runs directly inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`), persisting interviews and Story Bank entries locally.
 
 ## Purpose
 
@@ -19,9 +19,9 @@ Opinions earn a median of ~757 views; lived life earns outliers (`1.15M` views o
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool / Prompt |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
-| Load prompt + 10 starter questions | `xguru interview --json` | `xguru_interview` (`action: "overview"`) or prompt `life-interview` |
+| Load prompt + 10 starter questions | `xguru interview --json` | `xguru_interview` (`action: "overview"`) |
 | Start a text interview session | `xguru interview --start "<title>" --question <1..10> --language <lang> --json` | `xguru_interview` (`action: "start"`) |
 | Record creator brain-dump turn | `xguru interview --session <id> --answer "<raw>" --sharpened "<plain>" --json` | `xguru_interview` (`action: "append_turn"`) |
 | Complete session | `xguru interview --complete <id> --json` | `xguru_interview` (`action: "complete"`) |

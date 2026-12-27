@@ -169,7 +169,7 @@ export const CREATOR_STUDIO_APPLICATION_STATUSES = [
 ] as const;
 export type CreatorStudioApplicationStatus = (typeof CREATOR_STUDIO_APPLICATION_STATUSES)[number];
 
-export const X_API_TRIGGERS = ["manual_ui", "cli", "mcp"] as const;
+export const X_API_TRIGGERS = ["manual_ui", "cli", "agent", "mcp"] as const;
 export type XApiTrigger = (typeof X_API_TRIGGERS)[number];
 
 /**

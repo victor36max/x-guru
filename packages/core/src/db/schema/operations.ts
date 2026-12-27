@@ -170,7 +170,10 @@ export const xApiLedger = sqliteTable(
   },
   (table) => [
     check("x_api_ledger_units_chk", sql`${table.estimatedUnits} >= 0`),
-    check("x_api_ledger_trigger_chk", sql`${table.triggeredBy} IN ('manual_ui', 'cli', 'mcp')`),
+    check(
+      "x_api_ledger_trigger_chk",
+      sql`${table.triggeredBy} IN ('manual_ui', 'cli', 'agent', 'mcp')`,
+    ),
     index("x_api_ledger_date_idx").on(table.ledgerDate, table.timestamp),
   ],
 );

@@ -5,6 +5,7 @@ import { registerAuditProfileCommands } from "./audit-profile.js";
 import { registerDailyCommands } from "./daily.js";
 import { registerLabBatchCommands } from "./lab-batch.js";
 import { registerLabRepairCommands } from "./lab-repair.js";
+import { registerPlaybookCommands } from "./playbook.js";
 import { registerStatusCommands } from "./status.js";
 
 export function registerCoreCommands(program: Command, ctx: CliContext): void {
@@ -14,4 +15,5 @@ export function registerCoreCommands(program: Command, ctx: CliContext): void {
   registerAuditHealthCommands(program, ctx);
   registerLabBatchCommands(program, ctx);
   registerLabRepairCommands(program, ctx);
+  registerPlaybookCommands(program, ctx);
 }

@@ -10,7 +10,7 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     platform: "node",
-    external: ["electron", "better-sqlite3"],
+    external: ["electron", "better-sqlite3", "@resvg/resvg-js"],
   },
   {
     entry: {
@@ -21,8 +21,18 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     platform: "node",
-    noExternal: ["@x-guru/core", "@x-guru/server", "hono", "@hono/node-server", "drizzle-orm"],
-    external: ["electron", "better-sqlite3"],
+    banner: {
+      js: 'import { createRequire as __xguruCreateRequire } from "node:module"; const require = __xguruCreateRequire(import.meta.url);',
+    },
+    noExternal: [
+      "@x-guru/core",
+      "@x-guru/charts",
+      "@x-guru/server",
+      "hono",
+      "@hono/node-server",
+      "drizzle-orm",
+    ],
+    external: ["electron", "better-sqlite3", "@resvg/resvg-js"],
   },
   {
     entry: {

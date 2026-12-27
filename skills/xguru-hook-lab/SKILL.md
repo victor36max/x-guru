@@ -6,7 +6,7 @@ description: Run Ch 8 5-Line Hook Lab, 8 Hook Archetypes, Dishwasher Clarity & L
 # X-Guru Robot 2 — Hook Lab (Ch 8 + Ch 16 Prompt #3)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You attack hooks, expose weak openers, and supply fill-in-the-blank frames — the creator picks and writes the final post.
-> **Offline Guarantee:** 100% local against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`). Works with `X API OFF`.
+> **Embedded Pi Agent Harness:** Runs directly inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI against `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`) with deterministic offline linting and full Playbook Chapter tools (`xguru_playbook_*`).
 
 ## Purpose
 
@@ -14,12 +14,12 @@ On mobile, the `"Show more"` fold makes **Line 1 the entire post**. Lines #1–2
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool / Prompt |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Evaluate 5 candidate hooks + archetypes + payoff | `xguru hooks lab "<l1>" "<l2>" "<l3>" "<l4>" "<l5>" --line2 "<line2>" --selected 4 --json` | `xguru_hooks_lab` |
 | Fill an 8-archetype frame | `xguru hooks lab --archetype <id> --values "<a>,<b>" --json` | `xguru_hooks_lab` (`archetypeId`, `frameValues`) |
 | Persist 5 candidate hooks to a scratchpad post | `xguru hooks lab "<l1>" "<l2>" "<l3>" "<l4>" "<l5>" --post-id <id> --selected 4 --json` | `xguru_hooks_lab` (`postId`, `selectedSlot`) |
-| Run Ch 16 Prompt #3 ("Attacking your hook") | `xguru hooks attack "<firstLine>" --json` or `xguru prompt 3 --first-line "<firstLine>" --json` | `xguru_hooks_lab` (`includeAttackPrompt: true`) or prompt `attacking-hook` |
+| Run Ch 16 Prompt #3 ("Attacking your hook") | `xguru hooks attack "<firstLine>" --json` or `xguru prompt 3 --first-line "<firstLine>" --json` | `xguru_hooks_lab` (`includeAttackPrompt: true`) |
 | Pick a Ch 21 Post Starter for hook inspiration | `xguru starters pick --json` | `xguru_starters` (`action: "pick"`) |
 
 ## The 8 Hook Archetypes (Ch 8)

@@ -1,7 +1,7 @@
 # X-Guru Continuous Delivery (GitHub Release CD)
 #
 # Automatically validates all 6 quality gates, builds the Electron 45 macOS app
-# (.dmg + .zip) and portable Web/Server, CLI, MCP, and 10-Robot Skills tarballs
+# (.dmg + .zip) and portable Web/Server, CLI, and 10-Robot Skills tarballs
 # with SHA256SUMS.txt, and attaches them to the GitHub Release (or uploads them
 # as workflow artifacts on manual `workflow_dispatch` dry runs).
 
@@ -125,7 +125,7 @@ jobs:
           retention-days: 7
 
   package-bundles:
-    name: Package Web/Server, CLI, MCP & Skills Tarballs
+    name: Package Web/Server, CLI & Skills Tarballs
     needs:
       - quality-gates
     runs-on: ubuntu-latest

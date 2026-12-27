@@ -30,6 +30,7 @@ const bundleRoot = import.meta.dirname;
 const env = {
   ...process.env,
   XGURU_WEB_DIST_DIR: process.env["XGURU_WEB_DIST_DIR"] || join(bundleRoot, "web-dist"),
+  XGURU_SKILLS_DIR: process.env["XGURU_SKILLS_DIR"] || join(bundleRoot, "skills"),
   XGURU_MIGRATIONS_DIR:
     process.env["XGURU_MIGRATIONS_DIR"] || join(bundleRoot, "packages", "core", "dist", "db", "migrations"),
 };
@@ -52,26 +53,6 @@ import { runCliBin } from "../cli/dist/bin.js";
 const result = await runCliBin(process.argv.slice(2));
 if (result.exitCode !== 0) {
   process.exitCode = result.exitCode;
-}
-`;
-
-const MCP_BIN_SCRIPT = `#!/usr/bin/env node
-import { parseMcpCliArgs } from "../mcp/dist/bin.js";
-import { startHttpMcpServer, startStdioMcpServer } from "@x-guru/mcp";
-
-const installShutdown = (closeFn) => {
-  const stop = () => void closeFn().catch(() => {}).finally(() => process.exit(0));
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
-};
-const parsed = parseMcpCliArgs(process.argv.slice(2));
-if (parsed.mode === "http") {
-  const running = await startHttpMcpServer({ dataDir: parsed.dataDir, host: parsed.host, port: parsed.port });
-  installShutdown(running.close);
-  process.stderr.write(\`xguru-mcp listening on \${running.url}\\n\`);
-} else {
-  const running = await startStdioMcpServer({ dataDir: parsed.dataDir });
-  installShutdown(running.close);
 }
 `;
 
@@ -162,12 +143,15 @@ function stageWebServerBundle(stageRoot, version) {
   const dirName = `x-guru-web-server-${version}`;
   const bundleDir = join(stageRoot, dirName);
   const webDistSrc = join(repoRoot, "apps", "web", "dist");
+  const skillsSrc = join(repoRoot, "skills");
   assertExists(webDistSrc, "@x-guru/web dist");
+  assertExists(skillsSrc, "10-Robot skills directory");
 
   mkdirSync(bundleDir, { recursive: true });
-  stageWorkspacePackages(join(bundleDir, "packages"), version, false);
-  stageAppDist("server", join(bundleDir, "server"), version, false);
+  stageWorkspacePackages(join(bundleDir, "packages"), version, true);
+  stageAppDist("server", join(bundleDir, "server"), version, true);
   cpSync(webDistSrc, join(bundleDir, "web-dist"), { recursive: true, dereference: true });
+  cpSync(skillsSrc, join(bundleDir, "skills"), { recursive: true, dereference: true });
   writeExecutable(join(bundleDir, "start.mjs"), WEB_SERVER_START_SCRIPT);
   writeJson(join(bundleDir, "package.json"), {
     name: "x-guru-web-server",
@@ -175,7 +159,11 @@ function stageWebServerBundle(stageRoot, version) {
     private: true,
     type: "module",
     scripts: { start: "node ./start.mjs" },
-    dependencies: { "@x-guru/core": "file:./packages/core", "@x-guru/server": "file:./server" },
+    dependencies: {
+      "@x-guru/charts": "file:./packages/charts",
+      "@x-guru/core": "file:./packages/core",
+      "@x-guru/server": "file:./server",
+    },
   });
   writeFileSync(
     join(bundleDir, "README.txt"),
@@ -185,21 +173,18 @@ function stageWebServerBundle(stageRoot, version) {
   return dirName;
 }
 
-/** @param {string} stageRoot @param {string} version @param {"cli" | "mcp"} kind @returns {string} */
-function stageToolBundle(stageRoot, version, kind) {
-  const dirName = `x-guru-${kind}-${version}`;
+/** @param {string} stageRoot @param {string} version @returns {string} */
+function stageCliBundle(stageRoot, version) {
+  const dirName = `x-guru-cli-${version}`;
   const bundleDir = join(stageRoot, dirName);
-  const binName = kind === "cli" ? "xguru" : "xguru-mcp";
+  const binName = "xguru";
 
   mkdirSync(join(bundleDir, "bin"), { recursive: true });
   stageWorkspacePackages(join(bundleDir, "packages"), version, true);
-  stageAppDist(kind, join(bundleDir, kind), version, true);
-  writeExecutable(
-    join(bundleDir, "bin", `${binName}.mjs`),
-    kind === "cli" ? CLI_BIN_SCRIPT : MCP_BIN_SCRIPT,
-  );
+  stageAppDist("cli", join(bundleDir, "cli"), version, true);
+  writeExecutable(join(bundleDir, "bin", `${binName}.mjs`), CLI_BIN_SCRIPT);
   writeJson(join(bundleDir, "package.json"), {
-    name: `x-guru-${kind}`,
+    name: "x-guru-cli",
     version,
     private: true,
     type: "module",
@@ -207,7 +192,7 @@ function stageToolBundle(stageRoot, version, kind) {
     dependencies: {
       "@x-guru/charts": "file:./packages/charts",
       "@x-guru/core": "file:./packages/core",
-      [`@x-guru/${kind}`]: `file:./${kind}`,
+      "@x-guru/cli": "file:./cli",
     },
   });
   writeFileSync(
@@ -272,8 +257,7 @@ mkdirSync(stageRoot, { recursive: true });
 try {
   const bundleDirs = [
     stageWebServerBundle(stageRoot, version),
-    stageToolBundle(stageRoot, version, "cli"),
-    stageToolBundle(stageRoot, version, "mcp"),
+    stageCliBundle(stageRoot, version),
     stageSkillsBundle(stageRoot, version),
   ];
   const entries = bundleDirs.map((dirName) => {

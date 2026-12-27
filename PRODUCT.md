@@ -8,15 +8,15 @@ web
 
 ## Stack
 
-- **Monorepo & Tooling:** `bun` workspaces (`packages/*`, `apps/*`, `trustedDependencies` for Electron) + Turborepo (`packages/core`, `packages/charts`, `apps/server`, `apps/web`, `apps/desktop`, `apps/cli`, `apps/mcp`, `skills/`), TypeScript, `tsup`.
+- **Monorepo & Tooling:** `bun` workspaces (`packages/*`, `apps/*`, `trustedDependencies` for Electron) + Turborepo (`packages/core`, `packages/charts`, `apps/server`, `apps/web`, `apps/desktop`, `apps/cli`, `skills/`), TypeScript, `tsup`.
 - **Web App (`apps/web`):** Vite + React 19 + TanStack Router (type-safe file-based routing) + TanStack Query + `@ui-sdk/react` & `@ui-sdk/core` (`0.1.0-beta.26`, pinned exact beta, `vercel-labs/ui`) + Tailwind CSS v4.
   - Setup constraint: install `@ui-sdk/react` and `@ui-sdk/core` (stop and ask if a release-age policy blocks install); add `AGENTS.md` note referencing the `ui-sdk` skill, `node_modules/@ui-sdk/react/docs/llms.txt`, `node_modules/@ui-sdk/react/docs/core.md`, and `rendering.md`; install `vercel-labs/ui` `ui-sdk` skill.
-- **API Server (`apps/server`):** Hono `^4` (TypeScript) with typed RPC, SSE live timer/event stream, and embedded Pi Provider/OAuth runtime (`@earendil-works/pi-ai@1.12.0` + `proper-lockfile` for OAuth subscriptions, API keys, custom JSONC `models.json` endpoints across all 5 compatible wire APIs, and explicit opt-in `~/.pi/agent` import), sharing `packages/core`.
+- **API & Embedded Pi Agent Server (`apps/server`):** Hono `^4` (TypeScript) with typed RPC, SSE live timer/event stream, embedded Pi Provider/OAuth runtime (`@earendil-works/pi-ai@1.12.0` + `proper-lockfile` for OAuth subscriptions, API keys, custom JSONC `models.json` endpoints across all 5 compatible wire APIs, and explicit opt-in `~/.pi/agent` import), and embedded Pi Agent Loop (`@earendil-works/pi-agent-core@1.12.0` + `@earendil-works/pi-schema@1.12.0` with 34 typed `xguru_*` tools: 27 domain + 4 live read-only X API + 3 Playbook Chapter tools), sharing `packages/core` and `packages/charts`.
 - **Desktop Wrapper (`apps/desktop`):** Thin Electron 45 macOS wrapper around `apps/web` + `apps/server` providing a menu-bar 2-hour Audition Timer, 80/day reply cap HUD, native macOS notifications, and a global quick-capture hotkey.
 - **Database (`packages/core`):** Drizzle ORM + SQLite in WAL mode (`better-sqlite3@^13.2.0` N-API prebuilds — works natively across Node 26, Bun, and Electron 45 without ABI rebuilds), stored locally at `~/.x-guru/xguru.db` (configurable via `XGURU_DATA_DIR`, portable to Postgres/Turso if hosted online later).
-- **Quality, CI & CD:** Strictest type-aware `oxlint` (`oxlint` + `oxlint-tsgolint`, `--type-aware --deny-warnings`), `oxfmt`, Vitest + `@vitest/coverage-v8` enforcing `> 80%` coverage across lines/statements/functions/branches, Playwright E2E, GitHub Actions CI (`oven-sh/setup-bun@v2`), and GitHub Release CD (macOS `.dmg`/`.zip` + Web/CLI/MCP/Skills tarballs).
-- **Visual Shape Engine (`packages/charts`):** Interactive SVG canvas in GUI + `@resvg/resvg-js` PNG renderer so deterministic `2,000×2,000px` mobile-legible visual cards render identically from Web, Desktop, CLI, and MCP.
-- **Agent & Terminal Layer:** `xguru` CLI (`apps/cli`, Commander), `xguru-mcp` MCP Server (`apps/mcp`, `@modelcontextprotocol/sdk`), and shippable `skills/` (`SKILL.md` playbooks for all 10 Robots) reading and writing the same SQLite database.
+- **Quality, CI & CD:** Strictest type-aware `oxlint` (`oxlint` + `oxlint-tsgolint`, `--type-aware --deny-warnings`), `oxfmt`, Vitest + `@vitest/coverage-v8` enforcing `> 80%` coverage across lines/statements/functions/branches, Playwright E2E, GitHub Actions CI (`oven-sh/setup-bun@v2`), and GitHub Release CD (macOS `.dmg`/`.zip` + Web/Server, CLI, and Skills tarballs).
+- **Visual Shape Engine (`packages/charts`):** Interactive SVG canvas in GUI + `@resvg/resvg-js` PNG renderer so deterministic `2,000×2,000px` mobile-legible visual cards render identically from Web, Desktop, CLI, and Embedded Agent tools.
+- **Agent & Terminal Layer:** Embedded Pi Agent Harness (`apps/server`), `xguru` CLI (`apps/cli`, Commander), and shippable `skills/` (`SKILL.md` playbooks for all 10 Robots) reading and writing the same SQLite database.
 
 ## Users
 
@@ -35,14 +35,14 @@ Success means:
 ## Positioning
 
 Unlike generic X schedulers, AI ghostwriters, or vanity-metric dashboards that encourage robotic content, passive drafts graveyards, and compulsive single-post refresh loops, X-Guru is a **local-first, agent-native operating system with behavioral guardrails built directly into the workflow**:
-- **Zero-slop human authorship by architecture:** AI runs as 10 specialized single-purpose "Robots" over the embedded **"Ask Agent"** Pi harness (`@earendil-works/pi-ai`, supporting existing OAuth subscriptions like SuperGrok / X Premium, Claude Pro/Max, ChatGPT Plus/Pro, GitHub Copilot, OpenRouter, Kimi, Meta, Radius, API keys, and local/custom endpoints like Ollama/LM Studio) as well as CLI, MCP, and `SKILL.md`—with zero autonomous posting or replying.
+- **Zero-slop human authorship by architecture:** AI runs as 10 specialized single-purpose "Robots" over the embedded **"Ask Agent"** Pi harness (`@earendil-works/pi-ai` + `@earendil-works/pi-agent-core`, supporting existing OAuth subscriptions like SuperGrok / X Premium, Claude Pro/Max, ChatGPT Plus/Pro, GitHub Copilot, OpenRouter, Kimi, Meta, Radius, API keys, and local/custom endpoints like Ollama/LM Studio) alongside `xguru` CLI and `SKILL.md`—with zero autonomous posting or replying.
 - **Non-native English clarity without homogenization:** Text-based life interviews and rough/bilingual brain-dumps sharpen into plain, concrete, blunt human English with deterministic word-level diffs and **"Ask Agent"** refinement instead of corporate AI prose.
 - **Mandatory Credit-Safe X API & Stage-Focused Onboarding:** X API defaults to `ON` (`xApiEnabled: true`, strictly read-only, zero background polling, pre-fetch call estimation, daily credit budget cap, and aggressive SQLite caching) so first-run sync computes live stats and exact growth stage (`stage_0_foundation` 0–99, `stage_1_signal` 100–999, `stage_2_winners` 1,000–9,999, `stage_3_scale` 10,000+) and shows only what matters for the creator's current stage.
 
 ## Operating Context
 
 - **Daily routine:** Three 20-minute blocks (morning, lunch, evening) around a builder's workday, staying present for 2 hours after original posts to engage early replies.
-- **Environments:** macOS desktop app (menu-bar HUD + full studio window), browser web app (desktop-first + mobile-responsive quick capture & 2-hour reply view), terminal (`xguru` CLI), and AI agent hosts (`xguru-mcp` + `skills/`).
+- **Environments:** macOS desktop app (menu-bar HUD + full studio window), browser web app (desktop-first + mobile-responsive quick capture & 2-hour reply view), embedded Pi Agent Server (`apps/server`), terminal (`xguru` CLI), and shippable `skills/` playbooks.
 - **Data hygiene:** All personal data, life-interview transcripts, Story Bank entries, analytics snapshots, and BYO X API v2 credentials live in a gitignored local directory (`~/.x-guru/`), keeping the repository clean for open-source publication.
 
 ## Capabilities and Constraints
@@ -73,7 +73,7 @@ Unlike generic X schedulers, AI ghostwriters, or vanity-metric dashboards that e
 
 ## Brand Commitments
 
-- **Working Name:** X-Guru (`xguru` CLI / `xguru-mcp` MCP server).
+- **Working Name:** X-Guru (`xguru` CLI / embedded Pi Agent Server).
 - **Voice:** Direct, concrete, calm, anti-hype, anti-slop. Uses plain English and exact numbers instead of marketing jargon or gamified streaks.
 
 ## Evidence on Hand

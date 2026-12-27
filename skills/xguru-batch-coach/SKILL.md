@@ -6,7 +6,7 @@ description: Run Ch 2 Batch-of-30 cohort analysis, Binomial Hit-Probability curv
 # X-Guru Robot 8 — Batch & Numbers Coach (Ch 2, Ch 7, Ch 16 Prompt #4, Ch 17, Ch 25)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You analyze batches of 30, calibrate expectations against power-law math, and surface second-chance retries — never shaming individual quiet posts.
-> **Offline Guarantee:** 100% local over `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`) using manually logged or CSV/archive-imported post metrics (`X API OFF`).
+> **Embedded Pi Agent Harness & Credit-Safe X API:** Runs inside X-Guru's embedded Pi agent (`apps/server`) and `xguru` CLI over `~/.x-guru/xguru.db` (or `XGURU_DATA_DIR`), using live read-only X API sync (`xguru_x_sync_profile`) when configured and working cleanly offline on local SQLite metrics.
 
 ## Purpose
 
@@ -14,11 +14,11 @@ Power-law distribution means ~70% of posts will stay quiet (`<5K` views) while t
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool / Prompt |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | View Batch-of-30 cohorts, binomial curve & dual engine | `xguru batch status --json` | `xguru_batch_status` |
 | Run Batch-30 Outlier Retrospective | `xguru batch retro --json` | `xguru_batch_status` (`batchNumber`) |
-| Ch 16 Prompt #4 ("Reading your numbers", last 100 DB posts) | `xguru prompt 4 --max-posts 100 --json` | Prompt `reading-numbers` |
+| Ch 16 Prompt #4 ("Reading your numbers", last 100 DB posts) | `xguru prompt 4 --max-posts 100 --json` | `xguru_batch_status` + `xguru_playbook_read_chapter` (`chapter: "16"`) |
 | Inspect Second-Chance Resurrection Queue (`<2K` past 48h TTL) | `xguru queue resurrect --json` | `xguru_runway_status` (`resurrection`) |
 | Check 90-day durable asset runway | `xguru runway --json` | `xguru_runway_status` (`runway`) |
 | Check Ch 17 Creator Studio readiness & payout volatility | `xguru monetization status --json` | `xguru_health_audit` (`monetization`, `payoutVolatility`) |

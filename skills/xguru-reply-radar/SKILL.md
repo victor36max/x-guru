@@ -6,7 +6,7 @@ description: Run Ch 5 Stranger-Room 4-step flow, 80/day anti-shadowban reply cap
 # X-Guru Robot 6 — Reply & Moving-Train Radar (Ch 5, Ch 14, Ch 15, Ch 24)
 
 > **Ironclad HITL Rule (Ch 16):** *"No robot posts for me, and no robot replies for me."* You surface `<2h` climbing threads, lint drafts against receptionist/AI-slop phrasing, triage critics, and track the `<80/day` cap — the creator writes and sends every reply and quote.
-> **Offline Guarantee:** Works 100% offline (`X API OFF`) via `x.com/search` live links, `x.com/intent` URLs, pasted posts, and manual reply logging.
+> **Embedded Pi Agent Harness & Mandatory Read-Only X API:** Uses credit-safe read-only live X API tools (`xguru_x_search_moving_trains`, `xguru_x_get_post_replies`, `xguru_x_get_profile` — SQLite-cached, daily-budgeted, zero background polling) inside X-Guru's embedded Pi agent, with clean offline fallback via `x.com/intent` URLs and manual reply logging.
 
 ## Purpose
 
@@ -14,7 +14,7 @@ Small accounts split energy 50/50 between original posts and conversations with 
 
 ## Verified Tools & CLI Contracts
 
-| Action | `xguru` CLI | `xguru-mcp` Tool |
+| Action | `xguru` CLI | Embedded Agent Tool |
 |---|---|---|
 | Check `<80/day` anti-shadowban reply cap | `xguru reply cap --json` | `xguru_reply_tools` (`action: "cap"`) |
 | Lint reply (Receptionist + AI-slop + scaffolds) | `xguru reply lint "<reply>" --parent "<post>" --json` | `xguru_reply_tools` (`action: "lint"`) |
@@ -22,8 +22,8 @@ Small accounts split energy 50/50 between original posts and conversations with 
 | List Daily 5-Reply Targets | `xguru reply targets --json` | `xguru_crm_list` (`dailyTargets`) |
 | List recurring regulars & log CRM / zero-pitch DM | `xguru crm regulars --json` / `xguru crm log <handle> --mutual --building "<notes>" --json` | `xguru_crm_list` / `xguru_reply_tools` (`action: "crm_upsert"`, `"crm_zero_pitch_dm"`) |
 | Run 6-Point Moving-Train Quote Coach | `xguru quote coach "<quote>" --age 30 --url "<postUrl>" --json` | `xguru_quote_coach` |
-| Find `<2h` Moving Trains (credit-safe) | `xguru radar trains --dry-run --json` | `xguru_sync_preview` (`operation: "search_moving_trains"`) |
-| Classify critic into 3 buckets (`funny`/`precise`/`mute`) | `xguru triage "<comment>" --json` | `xguru_reply_tools` (`action: "triage"`) |
+| Find `<2h` Moving Trains (live read-only X API + cache) | `xguru radar trains --dry-run --json` | `xguru_x_search_moving_trains` (preview via `xguru_sync_preview`) |
+| Fetch live replies for Why? Inbox & critic triage | `xguru triage "<comment>" --json` | `xguru_x_get_post_replies` + `xguru_reply_tools` (`action: "triage"`) |
 
 ## Operating Procedure
 
@@ -37,4 +37,4 @@ Small accounts split energy 50/50 between original posts and conversations with 
 ## Hard Boundaries
 
 - Never auto-reply, auto-quote, or auto-DM any user.
-- Never call live X search endpoints unless X API Master Toggle is ON and the user approved the `--dry-run` call estimate.
+- Respect the SQLite response cache and daily X API credit budget; zero background polling.

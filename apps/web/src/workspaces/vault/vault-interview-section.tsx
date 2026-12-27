@@ -12,7 +12,11 @@ import {
   SparkleAgentIcon,
 } from "../../components/ui";
 import type { InterviewSessionDto, InterviewsResponseDto } from "../../lib";
-import { LANGUAGE_OPTIONS, useStartAgentInterview } from "./vault-interview-hooks";
+import {
+  LANGUAGE_OPTIONS,
+  NO_STARTER_VALUE,
+  useStartAgentInterview,
+} from "./vault-interview-hooks";
 import { ActiveInterviewSessionPanel } from "./vault-interview-transcript";
 
 function AgentInterviewHeroCard({
@@ -169,11 +173,13 @@ export function VaultInterviewSection({ data }: { readonly data: InterviewsRespo
   const [selectedId, setSelectedId] = useState<string | null>(() => data.sessions[0]?.id ?? null);
   const starter = useStartAgentInterview(data.starterQuestions);
   const starterItems = useMemo(
-    () =>
-      data.starterQuestions.map((question, idx) => ({
+    () => [
+      { value: NO_STARTER_VALUE, label: "None · Open-ended (let Agent start)" },
+      ...data.starterQuestions.map((question, idx) => ({
         value: String(idx + 1),
         label: `Q${String(idx + 1)}: ${question}`,
       })),
+    ],
     [data.starterQuestions],
   );
   const activeSession = useMemo(

@@ -23,7 +23,7 @@ async function verifyWorkspaceAskAgentTriggers(page: Page, webUrl: string) {
   await page.getByRole("tab", { name: /^Life Interview$/u }).click();
   await page.getByTestId("start-interview-agent-btn").click();
   await expect(page.getByTestId("ask-agent-drawer")).toBeVisible();
-  await expect(page.getByTestId("ask-agent-drawer")).toContainText("Life Interview · Q1", {
+  await expect(page.getByTestId("ask-agent-drawer")).toContainText("Life Interview", {
     timeout: 10_000,
   });
 

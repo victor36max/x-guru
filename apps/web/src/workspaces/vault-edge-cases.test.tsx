@@ -1,12 +1,15 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { LIFE_INTERVIEW_PROMPT, LIFE_INTERVIEW_STARTER_QUESTIONS } from "@x-guru/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAgentUiBridgeStore } from "../lib";
+import { setupAskAgentFetchMock } from "../test/ask-agent-mock";
 import {
   extractUrl,
   jsonResponse,
   makeLiveSnapshot,
   makeProfileResponse,
   makeXApiStatus,
+  parseJsonBody,
   renderAppAtRoute,
   setFieldValue,
 } from "../test/test-helpers";
@@ -128,9 +131,60 @@ async function runVaultValidationAndTopicEditingFlow() {
   expect((await screen.findAllByText(/Lock at least 1 topic pillar/iu)).length).toBeGreaterThan(0);
 }
 
+async function runOptionalStarterInterviewFlow() {
+  const capturedTurns: Record<string, unknown>[] = [];
+  const baseSpy = setupAskAgentFetchMock({ configured: true, capturedTurns });
+  const baseImpl = baseSpy.getMockImplementation();
+  baseSpy.mockImplementation((input, init) => {
+    const url = extractUrl(input);
+    const method = init?.method ?? "GET";
+    if (url.includes("/api/vault/interviews")) {
+      return Promise.resolve(
+        jsonResponse({
+          verbatimPrompt: LIFE_INTERVIEW_PROMPT,
+          starterQuestions: LIFE_INTERVIEW_STARTER_QUESTIONS,
+          sessions: [],
+        }),
+      );
+    }
+    if (/\/api\/agent\/sessions\/[^/]+\/turns$/u.test(url) && method === "POST") {
+      capturedTurns.push(parseJsonBody(init?.body));
+      const sse =
+        'event: turn_start\ndata: {"sessionId":"ag_live_1"}\n\n' +
+        'event: text_delta\ndata: {"sessionId":"ag_live_1","delta":"What mistake cost you the most time?"}\n\n' +
+        'event: turn_end\ndata: {"sessionId":"ag_live_1"}\n\n';
+      return Promise.resolve(
+        new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } }),
+      );
+    }
+    return baseImpl === undefined ? Promise.reject(new Error("unmocked")) : baseImpl(input, init);
+  });
+  renderAppAtRoute("/vault");
+  fireEvent.click(await screen.findByTestId("start-interview-agent-btn"));
+  await waitFor(() => {
+    expect(capturedTurns).toHaveLength(1);
+  });
+  expect(String(capturedTurns[0]?.["message"])).not.toContain("Starter Q");
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
+
+  fireEvent.click(screen.getByRole("combobox", { name: /Starter Question \(1–10\)/iu }));
+  fireEvent.click(await screen.findByRole("option", { name: /^Q1:/iu }));
+  fireEvent.click(screen.getByTestId("start-interview-agent-btn"));
+  await waitFor(() => {
+    expect(capturedTurns).toHaveLength(2);
+  });
+  expect(String(capturedTurns[1]?.["message"])).toContain("Starter Q1:");
+}
+
 describe("VaultWorkspace edge, empty, validation, and error states", () => {
-  beforeEach(() => vi.restoreAllMocks());
-  afterEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetAgentUiBridgeStore();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetAgentUiBridgeStore();
+  });
 
   it("renders empty states, avatar upload, profile checkboxes, and matrix retry recovery", async () => {
     await runEmptyAndErrorVaultFlow();
@@ -140,5 +194,10 @@ describe("VaultWorkspace edge, empty, validation, and error states", () => {
   it("validates story edit cancel and empty topic pillar lock", async () => {
     await runVaultValidationAndTopicEditingFlow();
     expect(screen.getAllByText(/Lock at least 1 topic pillar/iu).length).toBeGreaterThan(0);
+  });
+
+  it("supports optional open-ended Life Interview starter and Q1 selection", async () => {
+    await runOptionalStarterInterviewFlow();
+    expect(screen.getByTestId("ask-agent-drawer")).toBeTruthy();
   });
 });

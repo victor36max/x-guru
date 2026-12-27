@@ -214,6 +214,24 @@ async function runAiSlopAskAgentFixFlow() {
   });
 }
 
+async function runLowSignalStrangerGradeFFlow() {
+  const capturedTurns: Record<string, unknown>[] = [];
+  setupAskAgentFetchMock({ configured: true, capturedTurns });
+  renderAppAtRoute("/studio");
+  const bodyField = await screen.findByLabelText<HTMLTextAreaElement>("Main Post Copy");
+  setFieldValue(bodyField, "Thoughts on building things");
+  const strangerCard = screen.getByTestId("linter-stranger-card");
+  expect(strangerCard.textContent).toContain("F · Insider");
+  expect(strangerCard.textContent).not.toContain("Zero insider openers");
+  expect(strangerCard.textContent).toContain("Lacks cold-reader concrete signals");
+  fireEvent.click(screen.getByTestId("stranger-ask-agent-fix-btn"));
+  await waitFor(() => {
+    expect(capturedTurns).toHaveLength(1);
+  });
+  expect(capturedTurns[0]?.["skillId"]).toBe("xguru-stranger-auditor");
+  expect(String(capturedTurns[0]?.["message"])).toContain("lacks cold-reader concrete signals");
+}
+
 describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -239,6 +257,11 @@ describe("StudioWorkspace composer, Ship-or-Trash, and live linters", () => {
     expect(screen.getByLabelText<HTMLTextAreaElement>("Main Post Copy").value).toContain(
       "SQLite WAL grew to 12GB",
     );
+  });
+
+  it("shows low-signal explanation and Ask Agent to Fix on Grade F drafts without insider findings", async () => {
+    await runLowSignalStrangerGradeFFlow();
+    expect(screen.getByTestId("ask-agent-drawer")).toBeTruthy();
   });
 
   it("guards async onLoadPost races and resets numericQaVerified when body edits occur", async () => {

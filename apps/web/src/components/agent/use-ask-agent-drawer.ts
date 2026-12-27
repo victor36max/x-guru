@@ -1,54 +1,21 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type AgentSessionRecordDto,
   type QueuedAskAgentRequest,
   type TranscriptMessage,
-  agentQueryKeys,
-  aiQueryKeys,
-  fetchAgentSession,
-  fetchAgentSessions,
-  fetchAgentSkills,
-  fetchAiModels,
   parseSessionMessagesToTranscript,
   useAskAgent,
 } from "../../lib";
 import type { ModelPickerValue } from "../model-picker";
 import { type TurnExecutionParams, useAgentTurnRunner } from "./use-agent-turn-runner";
 import { useComposerHandlers, useSessionHandlers } from "./use-ask-agent-handlers";
-
-function useAgentDrawerQueries(
-  open: boolean,
-  activeSessionId: string | null,
-  isStreaming: boolean,
-) {
-  const skillsQuery = useQuery({
-    queryKey: agentQueryKeys.skills,
-    queryFn: fetchAgentSkills,
-    enabled: open,
-    staleTime: 300_000,
-  });
-  const sessionsQuery = useQuery({
-    queryKey: agentQueryKeys.sessions,
-    queryFn: fetchAgentSessions,
-    enabled: open,
-    staleTime: 10_000,
-  });
-  const sessionQuery = useQuery({
-    queryKey: agentQueryKeys.session(activeSessionId ?? ""),
-    queryFn: () => fetchAgentSession(activeSessionId ?? ""),
-    enabled: open && activeSessionId !== null && !isStreaming,
-    staleTime: 5_000,
-  });
-  const modelsQuery = useQuery({
-    queryKey: aiQueryKeys.models,
-    queryFn: () => fetchAiModels({ configuredOnly: true }),
-    enabled: open,
-    staleTime: 15_000,
-  });
-  return { skillsQuery, sessionsQuery, sessionQuery, modelsQuery };
-}
+import {
+  resolveDrawerQueryError,
+  resolveModelValue,
+  useAgentDrawerQueries,
+} from "./use-ask-agent-queries";
 
 interface QueuedDispatchParams {
   readonly open: boolean;
@@ -88,7 +55,7 @@ function useQueuedRequestDispatch(params: QueuedDispatchParams) {
     onStageRequest("", queuedRequest.skillId);
     void runTurn({
       prompt: queuedRequest.prompt,
-      skillId: queuedRequest.skillId,
+      skillId: queuedRequest.skillId ?? null,
       context: queuedRequest.context,
       sessionTitle: queuedRequest.sessionTitle,
       forceNewSession:
@@ -106,31 +73,6 @@ function useQueuedRequestDispatch(params: QueuedDispatchParams) {
   ]);
 }
 
-function getQueryErrorMessage(
-  label: string,
-  query: { readonly isError: boolean; readonly error: unknown },
-): string | null {
-  if (!query.isError) return null;
-  const detail = query.error instanceof Error ? query.error.message : "Request failed.";
-  return `${label}: ${detail}`;
-}
-
-function resolveModelValue(
-  modelOverride: ModelPickerValue | null,
-  sessionRecord: AgentSessionRecordDto | undefined,
-  defaults: ModelPickerValue | undefined,
-): ModelPickerValue {
-  if (modelOverride !== null) return modelOverride;
-  if (sessionRecord !== undefined && sessionRecord.modelId !== null) {
-    return {
-      providerId: sessionRecord.providerId,
-      modelId: sessionRecord.modelId,
-      thinkingLevel: sessionRecord.thinkingLevel,
-    };
-  }
-  return defaults ?? { providerId: null, modelId: null, thinkingLevel: "off" };
-}
-
 function useDrawerLocalState() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
@@ -138,6 +80,7 @@ function useDrawerLocalState() {
   const [inputText, setInputText] = useState("");
   const [activeSkillId, setActiveSkillId] = useState<string | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [modelOverride, setModelOverride] = useState<ModelPickerValue | null>(null);
   return {
@@ -153,6 +96,8 @@ function useDrawerLocalState() {
     setActiveSkillId,
     isStreaming,
     setIsStreaming,
+    isDeleting,
+    setIsDeleting,
     bannerError,
     setBannerError,
     modelOverride,
@@ -160,17 +105,24 @@ function useDrawerLocalState() {
   };
 }
 
-function resolveDrawerQueryError(q: ReturnType<typeof useAgentDrawerQueries>): string | null {
-  return (
-    getQueryErrorMessage("Could not load session transcript", q.sessionQuery) ??
-    getQueryErrorMessage("Could not load AI models", q.modelsQuery) ??
-    getQueryErrorMessage("Could not load agent sessions", q.sessionsQuery) ??
-    getQueryErrorMessage("Could not load robot skills", q.skillsQuery)
-  );
+function syncSessionTranscript(
+  st: ReturnType<typeof useDrawerLocalState>,
+  sessionRecord: AgentSessionRecordDto | undefined,
+) {
+  if (st.isStreaming || st.isDeleting || sessionRecord === undefined) return;
+  if (sessionRecord.id !== st.activeSessionId) return;
+  const nextKey = `${sessionRecord.id}:${sessionRecord.updatedAt}`;
+  if (nextKey === st.syncedSessionKey) return;
+  const keepLocalTurnError =
+    sessionRecord.messages.length === 0 && st.messages.some((m) => m.errorMessage !== null);
+  st.setSyncedSessionKey(nextKey);
+  if (!keepLocalTurnError) {
+    st.setMessages(parseSessionMessagesToTranscript(sessionRecord.messages));
+  }
 }
 
 function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLocalState>) {
-  const q = useAgentDrawerQueries(open, st.activeSessionId, st.isStreaming);
+  const q = useAgentDrawerQueries(open, st.activeSessionId, st.isStreaming, st.isDeleting);
   const skills = useMemo(() => q.skillsQuery.data?.skills ?? [], [q.skillsQuery.data?.skills]);
   const quickActions = useMemo(
     () => q.skillsQuery.data?.quickActions ?? [],
@@ -185,14 +137,7 @@ function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLoca
   const noProvidersConfigured =
     q.modelsQuery.isSuccess && (q.modelsQuery.data?.models.length ?? 0) === 0;
   const sessionRecord = q.sessionQuery.data?.session;
-  const nextKey =
-    !st.isStreaming && sessionRecord !== undefined && sessionRecord.id === st.activeSessionId
-      ? `${sessionRecord.id}:${sessionRecord.updatedAt}`
-      : null;
-  if (nextKey !== null && nextKey !== st.syncedSessionKey && sessionRecord !== undefined) {
-    st.setSyncedSessionKey(nextKey);
-    st.setMessages(parseSessionMessagesToTranscript(sessionRecord.messages));
-  }
+  syncSessionTranscript(st, sessionRecord);
   const modelValue = useMemo(
     () => resolveModelValue(st.modelOverride, sessionRecord, q.modelsQuery.data?.defaults),
     [q.modelsQuery.data?.defaults, sessionRecord, st.modelOverride],
@@ -201,8 +146,6 @@ function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLoca
     () => skills.find((s) => s.id === st.activeSkillId) ?? null,
     [skills, st.activeSkillId],
   );
-  const isLoadingSession =
-    q.sessionQuery.isLoading && st.activeSessionId !== null && st.messages.length === 0;
   return {
     skills,
     quickActions,
@@ -210,9 +153,11 @@ function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLoca
     modelsSettled,
     modelsFailed,
     noProvidersConfigured,
+    canDispatchTurn: modelsSettled && !modelsFailed && !noProvidersConfigured,
     modelValue,
     activeSkill,
-    isLoadingSession,
+    isLoadingSession:
+      q.sessionQuery.isLoading && st.activeSessionId !== null && st.messages.length === 0,
     queryError: resolveDrawerQueryError(q),
   };
 }
@@ -241,7 +186,7 @@ function useDrawerTurnWiring(
   });
   const onStageRequest = useCallback(
     (prompt: string, skillId?: string) => {
-      if (skillId !== undefined) setActiveSkillId(skillId);
+      setActiveSkillId(skillId ?? null);
       setInputText(prompt);
     },
     [setActiveSkillId, setInputText],
@@ -274,7 +219,8 @@ export function useAskAgentDrawerController() {
   const composerHandlers = useComposerHandlers({
     inputText: st.inputText,
     isStreaming: st.isStreaming,
-    noProvidersConfigured: d.noProvidersConfigured,
+    isDeleting: st.isDeleting,
+    canDispatchTurn: d.canDispatchTurn,
     setInputText: st.setInputText,
     setActiveSkillId: st.setActiveSkillId,
     runTurn,
@@ -290,6 +236,7 @@ export function useAskAgentDrawerController() {
     setInputText: st.setInputText,
     activeSkillId: st.activeSkillId,
     isStreaming: st.isStreaming,
+    isDeleting: st.isDeleting,
     bannerError: st.bannerError ?? d.queryError,
     handleStop,
     ...sessionHandlers,

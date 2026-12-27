@@ -17,10 +17,18 @@ import { applySseEventToTranscript } from "./agent-stream-state";
 
 export interface TurnExecutionParams {
   readonly prompt: string;
-  readonly skillId?: string;
+  readonly skillId?: string | null;
   readonly context?: AgentTurnContextPayload;
   readonly sessionTitle?: string;
   readonly forceNewSession?: boolean;
+}
+
+function resolveEffectiveSkillId(
+  paramSkillId: string | null | undefined,
+  activeSkillId: string | null,
+): string | undefined {
+  if (paramSkillId === null) return undefined;
+  return paramSkillId ?? activeSkillId ?? undefined;
 }
 
 interface TurnRunnerDeps {
@@ -79,10 +87,10 @@ async function ensureSessionId(
       providerId: deps.modelValue.providerId ?? undefined,
       modelId: deps.modelValue.modelId ?? undefined,
       thinkingLevel: deps.modelValue.thinkingLevel,
-      skillId: params.skillId ?? deps.activeSkillId ?? undefined,
+      skillId: resolveEffectiveSkillId(params.skillId, deps.activeSkillId),
     });
     if (controller.signal.aborted || !mountedRef.current) return null;
-    deps.setSyncedSessionKey(null);
+    deps.setSyncedSessionKey(`${created.session.id}:${created.session.updatedAt}`);
     deps.setActiveSessionId(created.session.id);
     void deps.queryClient.invalidateQueries({ queryKey: agentQueryKeys.sessions });
     return created.session.id;
@@ -98,7 +106,7 @@ function buildTurnPayload(deps: TurnRunnerDeps, params: TurnExecutionParams, pro
   const workspaceFallback = deps.currentPath === "/" ? "today" : deps.currentPath.slice(1);
   return {
     message: prompt,
-    skillId: params.skillId ?? deps.activeSkillId ?? undefined,
+    skillId: resolveEffectiveSkillId(params.skillId, deps.activeSkillId),
     context: params.context ?? { workspace: workspaceFallback },
     modelOverride:
       deps.modelValue.providerId !== null && deps.modelValue.modelId !== null

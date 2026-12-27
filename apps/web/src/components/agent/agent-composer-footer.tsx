@@ -63,7 +63,8 @@ function ActiveSkillPill({
 interface ComposerFormRowProps {
   readonly inputText: string;
   readonly isStreaming: boolean;
-  readonly noProvidersConfigured: boolean;
+  readonly isDeleting: boolean;
+  readonly canDispatchTurn: boolean;
   readonly onInputChange: (v: string) => void;
   readonly onSubmit: () => void;
   readonly onStop: () => void;
@@ -105,7 +106,8 @@ function ComposerSubmitBar({
 
 function ComposerFormRow(p: ComposerFormRowProps) {
   const { onSubmit } = p;
-  const canSend = !p.isStreaming && !p.noProvidersConfigured && p.inputText.trim().length > 0;
+  const isBusy = p.isStreaming || p.isDeleting;
+  const canSend = !isBusy && p.canDispatchTurn && p.inputText.trim().length > 0;
   const handleFormSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -129,7 +131,7 @@ function ComposerFormRow(p: ComposerFormRowProps) {
         className="w-full resize-none rounded-[6px] border border-[#24345e] bg-[#111b3e] px-3 py-2 text-[13.5px] leading-[1.5] text-[#f8fafc] placeholder:text-[#94a3b8] focus-visible:border-[#1e5bff] focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#93c5fd]/40 disabled:opacity-45"
         data-agent-keep-focus="true"
         data-testid="ask-agent-input"
-        disabled={p.isStreaming}
+        disabled={isBusy}
         onKeyDown={handleKeyDown}
         onValueChange={p.onInputChange}
         placeholder="Ask about hooks, stories, replies, or type / for a Robot…"
@@ -147,7 +149,9 @@ export interface AgentComposerFooterProps {
   readonly onSubmit: () => void;
   readonly onStop: () => void;
   readonly isStreaming: boolean;
+  readonly isDeleting: boolean;
   readonly noProvidersConfigured: boolean;
+  readonly canDispatchTurn: boolean;
   readonly activeSkill: RobotSkillSummaryDto | null;
   readonly onClearSkill: () => void;
   readonly skills: readonly RobotSkillSummaryDto[];
@@ -165,7 +169,7 @@ export function AgentComposerFooter(p: AgentComposerFooterProps) {
       ) : (
         <ModelPicker
           compact
-          disabled={p.isStreaming}
+          disabled={p.isStreaming || p.isDeleting}
           label="Agent Model"
           onChange={p.onModelChange}
           persistDefaults={false}
@@ -181,9 +185,10 @@ export function AgentComposerFooter(p: AgentComposerFooterProps) {
       />
       <ActiveSkillPill activeSkill={p.activeSkill} onClearSkill={p.onClearSkill} />
       <ComposerFormRow
+        canDispatchTurn={p.canDispatchTurn}
         inputText={p.inputText}
+        isDeleting={p.isDeleting}
         isStreaming={p.isStreaming}
-        noProvidersConfigured={p.noProvidersConfigured}
         onInputChange={p.onInputChange}
         onStop={p.onStop}
         onSubmit={p.onSubmit}

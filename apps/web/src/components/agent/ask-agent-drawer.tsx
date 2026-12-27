@@ -107,13 +107,14 @@ function DrawerTitleRow() {
 }
 
 function DrawerHeaderBar({ c }: { readonly c: ReturnType<typeof useAskAgentDrawerController> }) {
+  const isBusy = c.isStreaming || c.isDeleting;
   return (
     <div className="shrink-0 space-y-2.5 border-b border-[#24345e] bg-[#080e24] px-4 py-3">
       <DrawerTitleRow />
       <div className="flex items-center gap-1.5">
         <SessionSwitcher
           activeSessionId={c.activeSessionId}
-          disabled={c.isStreaming}
+          disabled={isBusy}
           onSelectSession={c.handleSelectSession}
           sessions={c.sessions}
         />
@@ -121,7 +122,7 @@ function DrawerHeaderBar({ c }: { readonly c: ReturnType<typeof useAskAgentDrawe
           aria-label="Start new chat"
           className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[4px] border border-[#24345e] bg-[#111b3e] px-2.5 text-[11.5px] font-semibold text-[#dbe4f5] hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45"
           data-testid="agent-new-chat-btn"
-          disabled={c.isStreaming}
+          disabled={isBusy}
           onClick={c.handleNewChat}
         >
           <PlusIcon className="h-3.5 w-3.5" />
@@ -129,12 +130,14 @@ function DrawerHeaderBar({ c }: { readonly c: ReturnType<typeof useAskAgentDrawe
         </Button>
         {c.activeSessionId === null ? null : (
           <Button
-            aria-label="Delete active session"
+            aria-busy={c.isDeleting}
+            aria-label={c.isDeleting ? "Deleting active session…" : "Delete active session"}
             className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-[#24345e] bg-[#111b3e] text-[#94a3b8] hover:border-[#e21d2d] hover:text-[#fcc2c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45"
-            disabled={c.isStreaming}
+            data-testid="agent-delete-session-btn"
+            disabled={isBusy}
             onClick={c.handleDeleteSession}
           >
-            <TrashIcon className="h-3.5 w-3.5" />
+            <TrashIcon className={c.isDeleting ? "h-3.5 w-3.5 animate-pulse" : "h-3.5 w-3.5"} />
           </Button>
         )}
       </div>
@@ -156,6 +159,7 @@ function DrawerErrorBanner({ message }: { readonly message: string | null }) {
 }
 
 function DrawerBody({ c }: { readonly c: ReturnType<typeof useAskAgentDrawerController> }) {
+  const isBusy = c.isStreaming || c.isDeleting;
   return (
     <DrawerContent
       className="flex h-full w-full flex-col border-l border-[#24345e] bg-[#0b1230] text-[#f8fafc] sm:w-[460px] lg:w-[500px]"
@@ -166,7 +170,7 @@ function DrawerBody({ c }: { readonly c: ReturnType<typeof useAskAgentDrawerCont
       <DrawerHeaderBar c={c} />
       <AgentSkillLauncherBar
         activeSkillId={c.activeSkillId}
-        disabled={c.isStreaming}
+        disabled={isBusy}
         onRunQuickAction={c.handleRunQuickAction}
         onSelectSkill={c.handleSelectSkill}
         quickActions={c.quickActions}
@@ -174,7 +178,7 @@ function DrawerBody({ c }: { readonly c: ReturnType<typeof useAskAgentDrawerCont
       />
       <DrawerErrorBanner message={c.bannerError} />
       <AgentTranscriptList
-        disableActions={c.isStreaming}
+        disableActions={isBusy}
         isLoadingSession={c.isLoadingSession}
         messages={c.messages}
         onNavigateSettings={c.handleNavigateSettings}
@@ -183,7 +187,9 @@ function DrawerBody({ c }: { readonly c: ReturnType<typeof useAskAgentDrawerCont
       />
       <AgentComposerFooter
         activeSkill={c.activeSkill}
+        canDispatchTurn={c.canDispatchTurn}
         inputText={c.inputText}
+        isDeleting={c.isDeleting}
         isStreaming={c.isStreaming}
         modelValue={c.modelValue}
         noProvidersConfigured={c.noProvidersConfigured}

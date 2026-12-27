@@ -9,6 +9,8 @@ import {
   useAskAgent,
 } from "../../lib";
 
+export const NO_STARTER_VALUE = "none";
+
 export const LANGUAGE_OPTIONS = [
   { value: "mixed", label: "Bilingual / Mixed brain-dump" },
   { value: "en", label: "English (rough notes)" },
@@ -17,36 +19,42 @@ export const LANGUAGE_OPTIONS = [
   { value: "ru", label: "Russian -> English" },
 ];
 
+function resolveStarterChoice(
+  starterIndex: string,
+  starterQuestions: readonly string[],
+): { readonly index: number; readonly text: string } | null {
+  if (starterIndex === NO_STARTER_VALUE) return null;
+  const num = Number(starterIndex);
+  if (!Number.isInteger(num) || num < 1 || num > starterQuestions.length) return null;
+  return { index: num, text: starterQuestions[num - 1] ?? "" };
+}
+
 function buildStartInterviewRequest(
   starterIndex: string,
   starterQuestions: readonly string[],
   sourceLanguage: string,
   title: string,
 ): AskAgentRequest {
-  const num = Number(starterIndex);
-  const validIndex = Number.isInteger(num) && num >= 1 && num <= 10 ? num : 1;
-  const questionText = starterQuestions[validIndex - 1] ?? "";
-  const sessionTitle =
-    title.trim().length > 0 ? title.trim() : `Life Interview · Q${String(validIndex)}`;
+  const starter = resolveStarterChoice(starterIndex, starterQuestions);
+  const defaultTitle =
+    starter === null ? "Life Interview" : `Life Interview · Q${String(starter.index)}`;
+  const sessionTitle = title.trim().length > 0 ? title.trim() : defaultTitle;
+  const promptLines = [
+    `Start a Ch 6 Life Interview ("${sessionTitle}") in ${sourceLanguage} mode.`,
+    ...(starter === null ? [] : [`Starter Q${String(starter.index)}: "${starter.text}"`]),
+    "Follow Ch 6 anti-sycophancy rules strictly: ask 1 sharp, blunt question at a time, zero compliments, log turns with xguru_interview, and when concrete stories emerge save them to Story Bank via xguru_stories and highlight them with xguru_ui_focus_item.",
+  ];
+  const extra: Record<string, unknown> = { sourceLanguage, sessionTitle };
+  if (starter !== null) {
+    extra["starterQuestionIndex"] = starter.index;
+    extra["starterQuestion"] = starter.text;
+  }
   return {
     skillId: "xguru-life-interviewer",
     sessionTitle,
     newSession: true,
-    context: {
-      workspace: "vault",
-      tab: "interview",
-      extra: {
-        starterQuestionIndex: validIndex,
-        starterQuestion: questionText,
-        sourceLanguage,
-        sessionTitle,
-      },
-    },
-    prompt: [
-      `Start a Ch 6 Life Interview ("${sessionTitle}") in ${sourceLanguage} mode.`,
-      `Starter Q${String(validIndex)}: "${questionText}"`,
-      "Follow Ch 6 anti-sycophancy rules strictly: ask 1 sharp, blunt question at a time, zero compliments, log turns with xguru_interview, and when concrete stories emerge save them to Story Bank via xguru_stories and highlight them with xguru_ui_focus_item.",
-    ].join("\n"),
+    context: { workspace: "vault", tab: "interview", extra },
+    prompt: promptLines.join("\n"),
   };
 }
 
@@ -90,7 +98,7 @@ export function useStartAgentInterview(starterQuestions: readonly string[]) {
   const { askAgent } = useAskAgent();
   const [title, setTitle] = useState("");
   const [sourceLanguage, setSourceLanguage] = useState("mixed");
-  const [starterIndex, setStarterIndex] = useState("1");
+  const [starterIndex, setStarterIndex] = useState(NO_STARTER_VALUE);
 
   const onLanguageChange = useCallback((next: string | null) => {
     if (next !== null) setSourceLanguage(next);

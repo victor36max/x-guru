@@ -1,5 +1,6 @@
 import { Button } from "@ui-sdk/react/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Toggle } from "@ui-sdk/react/toggle";
 import { useCallback, useMemo } from "react";
 import type { Ch16QuickActionDto, RobotSkillSummaryDto } from "../../lib";
 import { ChevronDownIcon } from "../icons";
@@ -29,6 +30,9 @@ function QuickActionChip({
   );
 }
 
+const ROBOT_PILL_CLS =
+  "cursor-pointer rounded-[4px] border border-[#24345e] bg-[#080e24] px-2 py-1 text-[11px] font-semibold text-[#dbe4f5] transition-colors duration-150 hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd] disabled:opacity-45 data-pressed:border-[#1e5bff] data-pressed:bg-[#1e5bff] data-pressed:font-bold data-pressed:text-white";
+
 function RobotSkillPill({
   skill,
   active,
@@ -40,23 +44,20 @@ function RobotSkillPill({
   readonly disabled: boolean;
   readonly onSelect: (skill: RobotSkillSummaryDto) => void;
 }) {
-  const handleClick = useCallback(() => {
+  const handlePressedChange = useCallback(() => {
     onSelect(skill);
   }, [onSelect, skill]);
   return (
-    <Button
-      className={
-        active
-          ? "rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-2 py-1 text-[11px] font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
-          : "rounded-[4px] border border-[#24345e] bg-[#080e24] px-2 py-1 text-[11px] font-semibold text-[#dbe4f5] hover:border-[#4c7eff] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
-      }
+    <Toggle
+      className={ROBOT_PILL_CLS}
       data-testid={`robot-skill-${skill.id}`}
       disabled={disabled}
-      onClick={handleClick}
+      onPressedChange={handlePressedChange}
+      pressed={active}
       title={skill.description}
     >
       {skill.slashCommand}
-    </Button>
+    </Toggle>
   );
 }
 

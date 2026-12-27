@@ -50,31 +50,69 @@ function useAgentDrawerQueries(
   return { skillsQuery, sessionsQuery, sessionQuery, modelsQuery };
 }
 
-function useQueuedRequestDispatch(params: {
+interface QueuedDispatchParams {
   readonly open: boolean;
+  readonly modelsSettled: boolean;
+  readonly modelsFailed: boolean;
   readonly queuedRequest: QueuedAskAgentRequest | null;
   readonly noProvidersConfigured: boolean;
   readonly consumeQueuedRequest: (id: number) => void;
   readonly onStageRequest: (prompt: string, skillId?: string) => void;
   readonly runTurn: (turn: TurnExecutionParams) => Promise<void>;
-}) {
+}
+
+function useQueuedRequestDispatch(params: QueuedDispatchParams) {
+  const {
+    open,
+    modelsSettled,
+    modelsFailed,
+    queuedRequest,
+    noProvidersConfigured,
+    consumeQueuedRequest,
+    onStageRequest,
+    runTurn,
+  } = params;
   useEffect(() => {
-    const req = params.queuedRequest;
-    if (req === null || !params.open) return;
-    params.consumeQueuedRequest(req.requestId);
-    if (req.autoSend === false || params.noProvidersConfigured) {
-      params.onStageRequest(req.prompt, req.skillId);
+    if (queuedRequest === null || !open) return;
+    if (queuedRequest.autoSend === false) {
+      consumeQueuedRequest(queuedRequest.requestId);
+      onStageRequest(queuedRequest.prompt, queuedRequest.skillId);
       return;
     }
-    params.onStageRequest("", req.skillId);
-    void params.runTurn({
-      prompt: req.prompt,
-      skillId: req.skillId,
-      context: req.context,
-      sessionTitle: req.sessionTitle,
-      forceNewSession: req.newSession === true || req.sessionTitle !== undefined,
+    if (!modelsSettled) return;
+    consumeQueuedRequest(queuedRequest.requestId);
+    if (noProvidersConfigured || modelsFailed) {
+      onStageRequest(queuedRequest.prompt, queuedRequest.skillId);
+      return;
+    }
+    onStageRequest("", queuedRequest.skillId);
+    void runTurn({
+      prompt: queuedRequest.prompt,
+      skillId: queuedRequest.skillId,
+      context: queuedRequest.context,
+      sessionTitle: queuedRequest.sessionTitle,
+      forceNewSession:
+        queuedRequest.newSession === true || queuedRequest.sessionTitle !== undefined,
     });
-  }, [params]);
+  }, [
+    consumeQueuedRequest,
+    modelsFailed,
+    modelsSettled,
+    noProvidersConfigured,
+    onStageRequest,
+    open,
+    queuedRequest,
+    runTurn,
+  ]);
+}
+
+function getQueryErrorMessage(
+  label: string,
+  query: { readonly isError: boolean; readonly error: unknown },
+): string | null {
+  if (!query.isError) return null;
+  const detail = query.error instanceof Error ? query.error.message : "Request failed.";
+  return `${label}: ${detail}`;
 }
 
 function resolveModelValue(
@@ -122,6 +160,15 @@ function useDrawerLocalState() {
   };
 }
 
+function resolveDrawerQueryError(q: ReturnType<typeof useAgentDrawerQueries>): string | null {
+  return (
+    getQueryErrorMessage("Could not load session transcript", q.sessionQuery) ??
+    getQueryErrorMessage("Could not load AI models", q.modelsQuery) ??
+    getQueryErrorMessage("Could not load agent sessions", q.sessionsQuery) ??
+    getQueryErrorMessage("Could not load robot skills", q.skillsQuery)
+  );
+}
+
 function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLocalState>) {
   const q = useAgentDrawerQueries(open, st.activeSessionId, st.isStreaming);
   const skills = useMemo(() => q.skillsQuery.data?.skills ?? [], [q.skillsQuery.data?.skills]);
@@ -133,6 +180,8 @@ function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLoca
     () => q.sessionsQuery.data?.sessions ?? [],
     [q.sessionsQuery.data?.sessions],
   );
+  const modelsSettled = !q.modelsQuery.isPending;
+  const modelsFailed = q.modelsQuery.isError;
   const noProvidersConfigured =
     q.modelsQuery.isSuccess && (q.modelsQuery.data?.models.length ?? 0) === 0;
   const sessionRecord = q.sessionQuery.data?.session;
@@ -158,10 +207,13 @@ function useDerivedDrawerData(open: boolean, st: ReturnType<typeof useDrawerLoca
     skills,
     quickActions,
     sessions,
+    modelsSettled,
+    modelsFailed,
     noProvidersConfigured,
     modelValue,
     activeSkill,
     isLoadingSession,
+    queryError: resolveDrawerQueryError(q),
   };
 }
 
@@ -174,9 +226,11 @@ function useDrawerTurnWiring(
 ) {
   const queryClient = useQueryClient();
   const currentPath = useRouterState({ select: (s) => s.location.pathname });
+  const { setActiveSkillId, setInputText } = st;
   const { runTurn, handleStop } = useAgentTurnRunner({
     activeSessionId: st.activeSessionId,
     setActiveSessionId: st.setActiveSessionId,
+    setSyncedSessionKey: st.setSyncedSessionKey,
     setMessages: st.setMessages,
     setIsStreaming: st.setIsStreaming,
     setBannerError: st.setBannerError,
@@ -187,13 +241,15 @@ function useDrawerTurnWiring(
   });
   const onStageRequest = useCallback(
     (prompt: string, skillId?: string) => {
-      if (skillId !== undefined) st.setActiveSkillId(skillId);
-      st.setInputText(prompt);
+      if (skillId !== undefined) setActiveSkillId(skillId);
+      setInputText(prompt);
     },
-    [st],
+    [setActiveSkillId, setInputText],
   );
   useQueuedRequestDispatch({
     open,
+    modelsSettled: d.modelsSettled,
+    modelsFailed: d.modelsFailed,
     queuedRequest,
     noProvidersConfigured: d.noProvidersConfigured,
     consumeQueuedRequest,
@@ -234,7 +290,7 @@ export function useAskAgentDrawerController() {
     setInputText: st.setInputText,
     activeSkillId: st.activeSkillId,
     isStreaming: st.isStreaming,
-    bannerError: st.bannerError,
+    bannerError: st.bannerError ?? d.queryError,
     handleStop,
     ...sessionHandlers,
     ...composerHandlers,

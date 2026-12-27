@@ -1,7 +1,7 @@
 import { type ParsedAgentUiCommand, parseAgentUiCommandEnvelope } from "./agent-ui-bridge-types";
 import type { TranscriptMessage, TranscriptToolCall } from "./agent-types";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -14,7 +14,7 @@ function readContentBlocksText(content: unknown): string {
   }
   const parts: string[] = [];
   for (const item of content) {
-    if (isRecord(item) && item["type"] === "text" && typeof item["text"] === "string") {
+    if (isPlainRecord(item) && item["type"] === "text" && typeof item["text"] === "string") {
       parts.push(item["text"]);
     }
   }
@@ -28,7 +28,7 @@ export function formatToolResultText(rawResult: unknown): string {
   if (typeof rawResult === "string") {
     return rawResult;
   }
-  if (isRecord(rawResult)) {
+  if (isPlainRecord(rawResult)) {
     const text = readContentBlocksText(rawResult["content"]);
     if (text.length > 0) {
       return text;
@@ -45,14 +45,14 @@ export function formatToolResultText(rawResult: unknown): string {
 }
 
 export function extractUiCommandFromToolResult(rawResult: unknown): ParsedAgentUiCommand | null {
-  if (!isRecord(rawResult)) {
+  if (!isPlainRecord(rawResult)) {
     return null;
   }
   const direct = parseAgentUiCommandEnvelope(rawResult["uiCommand"]);
   if (direct !== null) {
     return direct;
   }
-  if (isRecord(rawResult["details"])) {
+  if (isPlainRecord(rawResult["details"])) {
     const fromDetails = parseAgentUiCommandEnvelope(rawResult["details"]["uiCommand"]);
     if (fromDetails !== null) {
       return fromDetails;
@@ -62,7 +62,7 @@ export function extractUiCommandFromToolResult(rawResult: unknown): ParsedAgentU
   if (text.startsWith("{")) {
     try {
       const parsed: unknown = JSON.parse(text);
-      return isRecord(parsed) ? parseAgentUiCommandEnvelope(parsed["uiCommand"]) : null;
+      return isPlainRecord(parsed) ? parseAgentUiCommandEnvelope(parsed["uiCommand"]) : null;
     } catch {
       return null;
     }
@@ -76,7 +76,11 @@ function readThinkingBlocks(content: unknown): string {
   }
   const parts: string[] = [];
   for (const item of content) {
-    if (isRecord(item) && item["type"] === "thinking" && typeof item["thinking"] === "string") {
+    if (
+      isPlainRecord(item) &&
+      item["type"] === "thinking" &&
+      typeof item["thinking"] === "string"
+    ) {
       parts.push(item["thinking"]);
     }
   }
@@ -90,7 +94,7 @@ function readToolCallsFromAssistant(content: unknown): TranscriptToolCall[] {
   const calls: TranscriptToolCall[] = [];
   for (const item of content) {
     if (
-      isRecord(item) &&
+      isPlainRecord(item) &&
       item["type"] === "toolCall" &&
       typeof item["id"] === "string" &&
       typeof item["name"] === "string"
@@ -195,7 +199,7 @@ export function parseSessionMessagesToTranscript(
   const out: TranscriptMessage[] = [];
   for (let i = 0; i < rawMessages.length; i += 1) {
     const raw = rawMessages[i];
-    if (!isRecord(raw) || typeof raw["role"] !== "string") {
+    if (!isPlainRecord(raw) || typeof raw["role"] !== "string") {
       continue;
     }
     if (raw["role"] === "user") {

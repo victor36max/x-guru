@@ -147,6 +147,7 @@ function DrawerErrorBanner({ message }: { readonly message: string | null }) {
   return (
     <div
       className="mx-4 mt-3 rounded-[6px] border border-[#e21d2d] bg-[#111b3e] px-3 py-2 text-[12px] font-semibold text-[#fcc2c7]"
+      data-testid="ask-agent-error-banner"
       role="alert"
     >
       {message}

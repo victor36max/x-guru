@@ -104,22 +104,23 @@ function ComposerSubmitBar({
 }
 
 function ComposerFormRow(p: ComposerFormRowProps) {
-  const canSend = p.inputText.trim().length > 0 && !p.noProvidersConfigured;
+  const { onSubmit } = p;
+  const canSend = !p.isStreaming && !p.noProvidersConfigured && p.inputText.trim().length > 0;
   const handleFormSubmit = useCallback(
     (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (!p.isStreaming && p.inputText.trim().length > 0) p.onSubmit();
+      if (canSend) onSubmit();
     },
-    [p],
+    [canSend, onSubmit],
   );
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        if (!p.isStreaming && p.inputText.trim().length > 0) p.onSubmit();
+        if (canSend) onSubmit();
       }
     },
-    [p],
+    [canSend, onSubmit],
   );
   return (
     <form className="space-y-2" onSubmit={handleFormSubmit}>

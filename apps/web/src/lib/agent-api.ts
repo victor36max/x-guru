@@ -7,6 +7,7 @@ import type {
   RunAgentTurnPayload,
   UpdateAgentSessionModelPayload,
 } from "./agent-types";
+import { isPlainRecord } from "./agent-transcript-parser";
 import { hasAllKeys, requestJson } from "./api-client";
 
 export const agentQueryKeys = {
@@ -82,8 +83,6 @@ export function abortAgentSession(
   );
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const asString = (v: unknown): string => (typeof v === "string" ? v : "");
 const asOptionalString = (v: unknown): string | undefined =>
   typeof v === "string" && v.length > 0 ? v : undefined;
@@ -179,7 +178,7 @@ export function parseSseFrameBlock(block: string): AgentTurnSseEvent | null {
   }
   try {
     const parsed: unknown = JSON.parse(dataLines.join("\n"));
-    return isRecord(parsed) ? parseSseDataEvent(eventName, parsed) : null;
+    return isPlainRecord(parsed) ? parseSseDataEvent(eventName, parsed) : null;
   } catch {
     return null;
   }
@@ -188,7 +187,7 @@ export function parseSseFrameBlock(block: string): AgentTurnSseEvent | null {
 async function readErrorMessage(res: Response): Promise<string> {
   try {
     const parsed: unknown = await res.json();
-    if (isRecord(parsed) && typeof parsed["error"] === "string") {
+    if (isPlainRecord(parsed) && typeof parsed["error"] === "string") {
       return parsed["error"];
     }
   } catch {

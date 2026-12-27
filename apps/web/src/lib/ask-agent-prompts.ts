@@ -63,6 +63,29 @@ export function buildChairFixPrompt(
   };
 }
 
+export function buildAiSlopFixPrompt(
+  body: string,
+  severity: "clean" | "suspect" | "slop",
+  score: number,
+  findings: readonly string[],
+): AskAgentRequest {
+  return {
+    skillId: "xguru-human-editor",
+    sessionTitle: "Fix AI-Slop Violations",
+    context: {
+      workspace: "studio",
+      tab: "composer",
+      draftText: body,
+      extra: { severity, score, findings },
+    },
+    prompt: [
+      `My Studio draft triggered the Ch 9 / Ch 16 AI-Slop Detector (severity: ${severity}, score: ${String(score)}/100).`,
+      `Findings: ${findings.join("; ")}`,
+      "Rewrite this draft in plain, concrete human English (zero AI-slop phrases, zero contrast clichés, zero emoji spam, preserve concrete facts), and stage the cleaned editable rewrite into Studio Composer via xguru_ui_stage_studio.",
+    ].join("\n"),
+  };
+}
+
 export function buildBilingualAgentPrompt(
   rawText: string,
   sourceLanguage: string,

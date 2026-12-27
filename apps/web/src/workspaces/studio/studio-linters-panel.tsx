@@ -1,8 +1,19 @@
-import { type ChairPostKind, checkOffPillarOpinion, classifyStrangerPost } from "@x-guru/core";
+import {
+  type AiSlopFinding,
+  type ChairPostKind,
+  checkOffPillarOpinion,
+  classifyStrangerPost,
+  detectAiSlop,
+} from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { useCallback, useMemo } from "react";
 import { BTN_PRIMARY, PORCELAIN_CARD, SparkleAgentIcon } from "../../components/ui";
-import { type TopicPillarDto, buildStrangerFixPrompt, useAskAgent } from "../../lib";
+import {
+  type TopicPillarDto,
+  buildAiSlopFixPrompt,
+  buildStrangerFixPrompt,
+  useAskAgent,
+} from "../../lib";
 import { ChairRewriterCard } from "./studio-chair-linter-card";
 import { FailureMuseumAndLinksCard } from "./studio-linters-extra";
 
@@ -142,10 +153,115 @@ function OffPillarCard({ body, topics }: OffPillarProps) {
   );
 }
 
+function AiSlopFindingsList({
+  findings,
+  severity,
+  onAskFix,
+}: {
+  readonly findings: readonly AiSlopFinding[];
+  readonly severity: "clean" | "suspect" | "slop";
+  readonly onAskFix: () => void;
+}) {
+  const itemCls =
+    severity === "slop"
+      ? "rounded-[4px] border border-[#e21d2d] bg-[#fef2f2] px-3 py-2 text-[#b31623]"
+      : "rounded-[4px] border border-[#b45309] bg-[#fffbeb] px-3 py-2 text-[#92400e]";
+  return (
+    <>
+      <ul className="space-y-1.5">
+        {findings.map((finding) => (
+          <li key={`${finding.code}-${finding.match}`} className={itemCls}>
+            <p className="font-bold">{finding.message}</p>
+          </li>
+        ))}
+      </ul>
+      <Button className={BTN_PRIMARY} data-testid="ai-slop-ask-agent-fix-btn" onClick={onAskFix}>
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent to Fix</span>
+      </Button>
+    </>
+  );
+}
+
+function getAiSlopBadge(
+  isEmpty: boolean,
+  severity: "clean" | "suspect" | "slop",
+  score: number,
+): { readonly cls: string; readonly label: string } {
+  if (isEmpty) {
+    return {
+      cls: "tnum rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]",
+      label: "Waiting",
+    };
+  }
+  if (severity === "slop") {
+    return {
+      cls: "tnum rounded-full border border-[#e21d2d] bg-[#fef2f2] px-2.5 py-0.5 text-[11px] font-bold text-[#b31623]",
+      label: `Slop · ${String(score)}/100`,
+    };
+  }
+  if (severity === "suspect") {
+    return {
+      cls: "tnum rounded-full border border-[#b45309] bg-[#fffbeb] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e]",
+      label: `Suspect · ${String(score)}/100`,
+    };
+  }
+  return {
+    cls: "tnum rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[11px] font-bold text-[#125c28]",
+    label: "Clean · 0/100",
+  };
+}
+
+function AiSlopLinterCard({ body }: { readonly body: string }) {
+  const { askAgent } = useAskAgent();
+  const slop = useMemo(() => detectAiSlop(body), [body]);
+  const isEmpty = body.trim().length === 0;
+  const badge = getAiSlopBadge(isEmpty, slop.severity, slop.score);
+  const handleAskSlopFix = useCallback(() => {
+    askAgent(
+      buildAiSlopFixPrompt(
+        body,
+        slop.severity,
+        slop.score,
+        slop.findings.map((f) => f.message),
+      ),
+    );
+  }, [askAgent, body, slop.findings, slop.score, slop.severity]);
+
+  return (
+    <section className={PORCELAIN_CARD} data-testid="linter-ai-slop-card">
+      <div className="flex items-center justify-between gap-2 border-b border-[#cbd5e1] px-4 py-3">
+        <h3 className="text-[14px] font-bold text-[#0f172a]">AI-Slop Detector (Ch 9 · Ch 16)</h3>
+        <span className={badge.cls}>{badge.label}</span>
+      </div>
+      <div className="space-y-2 p-4 text-[12px]">
+        {isEmpty ? (
+          <p className="text-[#475569]">
+            Catches synthetic phrases (&ldquo;delve&rdquo;, &ldquo;game-changer&rdquo;), contrast
+            templates (&ldquo;It&rsquo;s not just X — it&rsquo;s Y&rdquo;), excess em-dashes, and
+            emoji bullet spam.
+          </p>
+        ) : slop.findings.length > 0 ? (
+          <AiSlopFindingsList
+            findings={slop.findings}
+            onAskFix={handleAskSlopFix}
+            severity={slop.severity}
+          />
+        ) : (
+          <p className="font-semibold text-[#125c28]">
+            Zero AI-slop phrases, contrast clichés, or synthetic rhythm detected.
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function StudioLintersPanel(props: StudioLintersPanelProps) {
   return (
     <div className="space-y-4">
       <StrangerLinterCard body={props.body} />
+      <AiSlopLinterCard body={props.body} />
       <OffPillarCard body={props.body} topics={props.topics} />
       <ChairRewriterCard
         body={props.body}

@@ -19,6 +19,7 @@ import type {
   UnfairRankingChartSpec,
   WatermarkPosition,
 } from "@x-guru/charts";
+import { parseFieldGuideSlideSpec } from "./chart-field-guide.js";
 import {
   optionalBoolean,
   optionalEnum,
@@ -247,7 +248,10 @@ export function parseChartSpec(value: unknown): ChartSpec {
   if (kind === "table") {
     return parseTableSpec(obj, base);
   }
+  if (kind === "field_guide_slide") {
+    return parseFieldGuideSlideSpec(obj, base);
+  }
   throw new Error(
-    `Invalid ChartSpec: unsupported kind "${kind}". Expected quadrant, unfair_ranking, before_after, price_breakdown, or table.`,
+    `Invalid ChartSpec: unsupported kind "${kind}". Expected quadrant, unfair_ranking, before_after, price_breakdown, table, or field_guide_slide.`,
   );
 }

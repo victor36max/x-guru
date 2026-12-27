@@ -29,6 +29,13 @@
       "when": 1798400000000,
       "tag": "0003_dec_2026_guardrails",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798410000000,
+      "tag": "0004_add_field_guide_slide_template",
+      "breakpoints": true
     }
   ]
 }

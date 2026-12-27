@@ -1,7 +1,12 @@
 import type { ChartQaIssue } from "./qa-spec.js";
 import { normalizeWatermarkHandle, unescapeXml } from "./text-utils.js";
 import { MIN_FOOTNOTE_FONT_PX, MIN_MOBILE_LABEL_FONT_PX } from "./tokens.js";
-import { CHART_DIMENSION_PX } from "./types.js";
+import {
+  CHART_DIMENSION_PX,
+  FIELD_GUIDE_PORTRAIT_HEIGHT_PX,
+  FIELD_GUIDE_PORTRAIT_WIDTH_PX,
+  isSupportedChartDimensions,
+} from "./types.js";
 
 export interface SvgAuditReport {
   readonly ok: boolean;
@@ -111,12 +116,16 @@ function auditSvgDimensions(
   const width = parseNumericAttr(svg, "width");
   const height = parseNumericAttr(svg, "height");
   const viewBox = /<svg[^>]*\bviewBox="([^"]+)"/u.exec(svg)?.[1];
-  const expectedViewBox = `0 0 ${String(CHART_DIMENSION_PX)} ${String(CHART_DIMENSION_PX)}`;
-  if (width !== CHART_DIMENSION_PX || height !== CHART_DIMENSION_PX) {
+  const validSize = isSupportedChartDimensions(width, height);
+  const expectedViewBox =
+    validSize && width !== undefined && height !== undefined
+      ? `0 0 ${String(width)} ${String(height)}`
+      : `0 0 ${String(CHART_DIMENSION_PX)} ${String(CHART_DIMENSION_PX)}`;
+  if (!validSize) {
     issues.push({
       code: "INVALID_DIMENSIONS",
       severity: "error",
-      message: `SVG dimensions must be ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px (got ${String(width)}x${String(height)}).`,
+      message: `SVG dimensions must be ${String(CHART_DIMENSION_PX)}x${String(CHART_DIMENSION_PX)}px or ${String(FIELD_GUIDE_PORTRAIT_WIDTH_PX)}x${String(FIELD_GUIDE_PORTRAIT_HEIGHT_PX)}px (got ${String(width)}x${String(height)}).`,
     });
   }
   if (viewBox !== expectedViewBox) {

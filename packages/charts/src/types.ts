@@ -1,4 +1,6 @@
 export const CHART_DIMENSION_PX = 2000;
+export const FIELD_GUIDE_PORTRAIT_WIDTH_PX = 1600;
+export const FIELD_GUIDE_PORTRAIT_HEIGHT_PX = 2000;
 
 export const DEFAULT_CHART_DISCLAIMER = "Based on vibes and lived receipts. Not advice.";
 
@@ -7,7 +9,12 @@ export type ChartKind =
   | "unfair_ranking"
   | "before_after"
   | "price_breakdown"
-  | "table";
+  | "table"
+  | "field_guide_slide";
+
+export type FieldGuideAspectRatio = "1:1" | "4:5";
+export type FieldGuideVariant = "cover" | "rule";
+export type FieldGuideVisualKind = "bars" | "comparison" | "flow" | "callout";
 
 export type ChartThemeMode = "midnight" | "porcelain";
 
@@ -143,9 +150,121 @@ export interface TableChartSpec extends ChartSpecBase {
   readonly summaryNote?: string;
 }
 
+export interface FieldGuidePipelineStep {
+  readonly label: string;
+  readonly detail?: string;
+  readonly highlight?: boolean;
+}
+
+export interface FieldGuideTocItem {
+  readonly number: string;
+  readonly label: string;
+}
+
+export interface FieldGuideDataRow {
+  readonly label: string;
+  readonly value: string;
+  readonly highlight?: boolean;
+}
+
+export interface FieldGuideFixStep {
+  readonly title: string;
+  readonly detail: string;
+}
+
+export interface FieldGuideVisualBar {
+  readonly label: string;
+  readonly valueLabel: string;
+  readonly score: number;
+  readonly accent?: boolean;
+}
+
+export interface FieldGuideVisualComparison {
+  readonly leftLabel: string;
+  readonly leftValue: string;
+  readonly leftSub?: string;
+  readonly rightLabel: string;
+  readonly rightValue: string;
+  readonly rightSub?: string;
+}
+
+export interface FieldGuideVisualFlowNode {
+  readonly label: string;
+  readonly sub?: string;
+  readonly accent?: boolean;
+}
+
+export interface FieldGuideVisualCallout {
+  readonly badge?: string;
+  readonly stat: string;
+  readonly caption: string;
+}
+
+export interface FieldGuideVisualBlock {
+  readonly kind: FieldGuideVisualKind;
+  readonly caption?: string;
+  readonly bars?: readonly FieldGuideVisualBar[];
+  readonly comparison?: FieldGuideVisualComparison;
+  readonly flow?: readonly FieldGuideVisualFlowNode[];
+  readonly callout?: FieldGuideVisualCallout;
+}
+
+export interface FieldGuideSlideChartSpec extends ChartSpecBase {
+  readonly kind: "field_guide_slide";
+  readonly variant: FieldGuideVariant;
+  readonly aspectRatio?: FieldGuideAspectRatio;
+  readonly eyebrow: string;
+  readonly accentPhrase?: string;
+  readonly slideNumber: number;
+  readonly totalSlides: number;
+  readonly editionTag?: string;
+  readonly pipelineSteps?: readonly FieldGuidePipelineStep[];
+  readonly summaryParagraphs?: readonly string[];
+  readonly tocHeading?: string;
+  readonly tocItems?: readonly FieldGuideTocItem[];
+  readonly ruleNumber?: string;
+  readonly problemQuote?: string;
+  readonly visual?: FieldGuideVisualBlock;
+  readonly mistakeHeading?: string;
+  readonly mistakeBody?: string;
+  readonly dataHeading?: string;
+  readonly dataRows?: readonly FieldGuideDataRow[];
+  readonly proofNote?: string;
+  readonly fixLabel?: string;
+  readonly fixThesis?: string;
+  readonly fixSteps?: readonly FieldGuideFixStep[];
+}
+
 export type ChartSpec =
   | QuadrantChartSpec
   | UnfairRankingChartSpec
   | BeforeAfterChartSpec
   | PriceBreakdownChartSpec
-  | TableChartSpec;
+  | TableChartSpec
+  | FieldGuideSlideChartSpec;
+
+export function isSupportedChartDimensions(
+  width: number | undefined,
+  height: number | undefined,
+): boolean {
+  if (width === CHART_DIMENSION_PX && height === CHART_DIMENSION_PX) {
+    return true;
+  }
+  return width === FIELD_GUIDE_PORTRAIT_WIDTH_PX && height === FIELD_GUIDE_PORTRAIT_HEIGHT_PX;
+}
+
+export function getChartDimensions(spec: ChartSpec): {
+  readonly width: number;
+  readonly height: number;
+} {
+  if (spec.kind === "field_guide_slide" && spec.aspectRatio === "4:5") {
+    return {
+      width: FIELD_GUIDE_PORTRAIT_WIDTH_PX,
+      height: FIELD_GUIDE_PORTRAIT_HEIGHT_PX,
+    };
+  }
+  return {
+    width: CHART_DIMENSION_PX,
+    height: CHART_DIMENSION_PX,
+  };
+}

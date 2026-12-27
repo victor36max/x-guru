@@ -1,10 +1,11 @@
-import type {
-  BeforeAfterChartSpec,
-  ChartSpec,
-  PriceBreakdownChartSpec,
-  QuadrantChartSpec,
-  TableChartSpec,
-  UnfairRankingChartSpec,
+import {
+  serializeFieldGuideVisualItems,
+  type BeforeAfterChartSpec,
+  type ChartSpec,
+  type PriceBreakdownChartSpec,
+  type QuadrantChartSpec,
+  type TableChartSpec,
+  type UnfairRankingChartSpec,
 } from "@x-guru/charts";
 import type { VisualAssetSpec } from "@x-guru/core/db";
 
@@ -118,6 +119,12 @@ export function toVisualAssetSpec(spec: ChartSpec): VisualAssetSpec {
   }
   if (spec.kind === "price_breakdown") {
     return mapPriceBreakdown(spec);
+  }
+  if (spec.kind === "field_guide_slide") {
+    return {
+      ...baseVisualSpec(spec),
+      items: serializeFieldGuideVisualItems(spec),
+    };
   }
   return mapTable(spec);
 }

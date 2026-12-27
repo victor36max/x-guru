@@ -1,4 +1,5 @@
 import { renderBeforeAfterSvg } from "./templates/before-after.js";
+import { renderFieldGuideSlideSvg } from "./templates/field-guide.js";
 import { renderPriceBreakdownSvg } from "./templates/price-breakdown.js";
 import { renderQuadrantSvg } from "./templates/quadrant.js";
 import { renderTableSvg } from "./templates/table.js";
@@ -21,6 +22,9 @@ export function renderChartSvg(spec: ChartSpec): string {
     }
     case "table": {
       return renderTableSvg(spec);
+    }
+    case "field_guide_slide": {
+      return renderFieldGuideSlideSvg(spec);
     }
     default: {
       const unreachable: never = spec;

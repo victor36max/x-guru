@@ -183,6 +183,37 @@ async function verifyMultiplierAndAskAgentDrawer(page: Page) {
   await page.getByRole("button", { name: "Close Ask Agent drawer" }).click();
 }
 
+async function verifyFieldGuideSlideTemplateAndExport(page: Page) {
+  await page.getByRole("combobox", { name: /Visual Shape Template/u }).click();
+  await page.getByRole("option", { name: "Field Guide Slide" }).click();
+  await expect(page.getByTestId("field-guide-slide-editor")).toBeVisible();
+  await expect(page.getByTestId("field-guide-rule-fields")).toBeVisible();
+
+  await page.getByRole("combobox", { name: /Carousel Aspect Ratio/u }).click();
+  await page.getByRole("option", { name: /4:5 Portrait Carousel/u }).click();
+  await expect(page.getByRole("button", { name: /Export 1,600×2,000px PNG/u })).toBeVisible();
+
+  const [fgDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /Export 1,600×2,000px PNG/u }).click(),
+  ]);
+  const fgPath = await fgDownload.path();
+  expect(fgPath).toBeTruthy();
+  if (fgPath === null) {
+    throw new Error("Expected browser download path for Field Guide PNG");
+  }
+  const fgBytes = new Uint8Array(readFileSync(fgPath));
+  expect(readPngDimensions(fgBytes)).toStrictEqual({ width: 1600, height: 2000 });
+  await expect(page.getByTestId("visual-export-status")).toContainText("1600×2000px");
+
+  await page.getByRole("button", { name: "Save to Studio DB" }).click();
+  await expect(page.getByTestId("visual-export-status")).toContainText("Saved visual asset");
+
+  await page.getByRole("combobox", { name: /Slide Variant/u }).click();
+  await page.getByRole("option", { name: /Cover Slide/u }).click();
+  await expect(page.getByTestId("field-guide-cover-fields")).toBeVisible();
+}
+
 test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & Ask Agent)", () => {
   test("exports verified 2000x2000 PNG in browser, audits QA cards, and runs 9-step wizard offline", async ({
     page,
@@ -190,6 +221,7 @@ test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & Ask
     await enableFullCockpitMode(page);
     const errors = trackPageErrors(page);
     await verifyVisualCanvasAndPngExport(page);
+    await verifyFieldGuideSlideTemplateAndExport(page);
     await verifyVisualQaAndStoryPipeline(page);
     expect(errors.consoleErrors).toStrictEqual([]);
     expect(errors.pageErrors).toStrictEqual([]);

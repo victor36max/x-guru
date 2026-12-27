@@ -149,7 +149,7 @@ The palette pairs a committed deep midnight-blue enamel shell with crisp porcela
 ### Named Rules
 - **The Line-Ink Discipline Rule.** Never apply Cobalt, Green, Amber, or Scarlet as decorative backgrounds across full cards or inactive navigation items; each ink carries a single state or line identity and earns contrast cleanly on enamel or porcelain.
 - **The Porcelain Prose Rule.** Every multi-line writing or reading editor (Composer, 4-Line Intro, 5-Hook Lab, Bookmarkable List, Bilingual Diff, Life Interview) renders on Porcelain White (`#f8fafc`/`#ffffff`) with Ink Dark (`#0f172a`) so non-native English drafting stays crisp and glare-free.
-- **The Shared Chart Palette Rule.** `packages/charts` (`2,000×2,000px` PNG exports) draws from the same Midnight Enamel / Porcelain White grounds and four transit inks so exported X visuals stay unmistakably cohesive and legible on >90% iOS mobile screens.
+- **The Shared Chart Palette Rule.** `packages/charts` (`2,000×2,000px` PNG exports) draws from the same Midnight Enamel / Porcelain White grounds and four transit inks so exported X visuals stay unmistakably cohesive and legible on >90% iOS mobile screens. **Scoped Exception (`field_guide_slide`, ENG-26):** The exported `field_guide_slide` editorial carousel chart template intentionally renders on warm editorial paper (`#f7f3eb` ground, `#111827` charcoal ink, `#d63624` vermilion editorial accent) inside `packages/charts` SVG/PNG outputs, while Studio web chrome and controls remain strictly on Midnight Enamel / Porcelain White tokens.
 
 ## Typography
 

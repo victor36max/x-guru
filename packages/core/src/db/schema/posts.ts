@@ -188,7 +188,7 @@ export const visualAssets = sqliteTable(
   (table) => [
     check(
       "visual_assets_template_chk",
-      sql`${table.templateType} IN ('quadrant', 'unfair_ranking', 'before_after', 'price_breakdown', 'table')`,
+      sql`${table.templateType} IN ('quadrant', 'unfair_ranking', 'before_after', 'price_breakdown', 'table', 'field_guide_slide')`,
     ),
     check("visual_assets_dimensions_chk", sql`${table.widthPx} > 0 AND ${table.heightPx} > 0`),
     check("visual_assets_slide_order_chk", sql`${table.carouselSlideOrder} >= 1`),

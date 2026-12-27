@@ -1,7 +1,7 @@
 import {
-  CHART_DIMENSION_PX,
   type ChartKind,
   type ChartSpec,
+  getChartDimensions,
   renderChartSvg,
   validateChartSpec,
 } from "@x-guru/charts";
@@ -32,6 +32,11 @@ function useSaveVisualAssetMutation(params: {
   readonly setError: (m: string | null) => void;
 }) {
   const queryClient = useQueryClient();
+  const dims = getChartDimensions(params.activeSpec);
+  const slideOrder =
+    params.activeSpec.kind === "field_guide_slide"
+      ? params.activeSpec.slideNumber
+      : (params.activeSpec.slideIndicator?.current ?? 1);
   const saveMutation = useMutation({
     mutationFn: () =>
       createVisualAsset({
@@ -41,9 +46,9 @@ function useSaveVisualAssetMutation(params: {
         specJson: serializeChartSpecForDb(params.activeSpec),
         watermarkHandle: params.activeSpec.watermarkHandle,
         disclaimerText: params.activeSpec.disclaimer ?? "",
-        widthPx: CHART_DIMENSION_PX,
-        heightPx: CHART_DIMENSION_PX,
-        carouselSlideOrder: 1,
+        widthPx: dims.width,
+        heightPx: dims.height,
+        carouselSlideOrder: slideOrder,
         numericQaVerified: params.numericQaVerified,
       }),
     onSuccess: (res) => {
@@ -68,13 +73,19 @@ function usePngAndSvgHandlers(
   setError: (m: string | null) => void,
 ) {
   const [exportPending, setExportPending] = useState(false);
+  const dims = getChartDimensions(activeSpec);
   const handleExportPng = useCallback(() => {
     setExportPending(true);
     setError(null);
-    const filename = slugifyChartFilename(activeSpec.title, activeSpec.kind);
+    const filename = slugifyChartFilename(
+      activeSpec.title,
+      activeSpec.kind,
+      dims.width,
+      dims.height,
+    );
     void (async () => {
       try {
-        const res = await rasterizeSvgToVerifiedPng(svg, filename);
+        const res = await rasterizeSvgToVerifiedPng(svg, filename, dims.width, dims.height);
         triggerPngDownload(res.blob, res.filename);
         const kb = Math.max(1, Math.round(res.byteLength / 1024));
         setStatus(
@@ -86,19 +97,21 @@ function usePngAndSvgHandlers(
         setExportPending(false);
       }
     })();
-  }, [activeSpec.kind, activeSpec.title, setError, setStatus, svg]);
+  }, [activeSpec.kind, activeSpec.title, dims.height, dims.width, setError, setStatus, svg]);
 
   const handleCopySvg = useCallback(() => {
     void (async () => {
       const ok = await copyTextToClipboard(svg);
       if (ok) {
-        setStatus("Copied 2,000×2,000px SVG markup to clipboard.");
+        setStatus(
+          `Copied ${dims.width.toLocaleString("en-US")}×${dims.height.toLocaleString("en-US")}px SVG markup to clipboard.`,
+        );
         setError(null);
       } else {
         setError("Clipboard write blocked in this browser.");
       }
     })();
-  }, [setError, setStatus, svg]);
+  }, [dims.height, dims.width, setError, setStatus, svg]);
 
   return { exportPending, handleExportPng, handleCopySvg };
 }

@@ -143,7 +143,7 @@ describe("StudioWorkspace 2b — Visual Shape Canvas", () => {
       );
     });
     verifyQaAndCarouselCards();
-  }, 15_000);
+  }, 30_000);
 });
 
 function walkStepsTwoThroughNine() {

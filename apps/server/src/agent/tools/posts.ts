@@ -1,7 +1,4 @@
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { bool, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
-import { renderChartPng, validateChartSpec } from "@x-guru/charts";
 import {
   POST_KINDS,
   POST_SHAPES,
@@ -10,12 +7,8 @@ import {
 } from "@x-guru/core";
 import type { XguruDatabaseHandle } from "@x-guru/core/db";
 import { buildOfflinePublishPack, createHumanPublishConfirmationToken } from "@x-guru/core/xapi";
+import { executeChartRenderPipeline } from "../../chart-render-service.js";
 import type { ServerContext } from "../../context.js";
-import {
-  parseAgentChartSpec,
-  resolveConfinedChartOutPath,
-  toVisualAssetSpec,
-} from "./chart-spec.js";
 import { type AgentToolDeps, type XguruAgentTool, defineXguruTool } from "./helpers.js";
 
 interface PostWorkflowArgs {
@@ -153,37 +146,11 @@ function executeChartRender(
     readonly saveAsset?: boolean;
   },
 ) {
-  const spec = parseAgentChartSpec(args.spec);
-  const qa = validateChartSpec(spec);
-  if (!qa.ok) {
-    throw new Error(`Chart spec failed QA: ${qa.issues.map((i) => i.code).join(", ")}`);
-  }
-  const rendered = renderChartPng(spec);
-  let writtenPath: string | null = null;
-  if (args.outPath !== undefined && args.outPath.trim().length > 0) {
-    writtenPath = resolveConfinedChartOutPath(deps.getDataDir(), args.outPath);
-    mkdirSync(dirname(writtenPath), { recursive: true });
-    const tempPath = `${writtenPath}.${crypto.randomUUID()}.tmp`;
-    writeFileSync(tempPath, rendered.png);
-    renameSync(tempPath, writtenPath);
-  }
-  const savedAsset =
-    args.saveAsset === true || args.postId !== undefined
-      ? deps.ctx.getDb().repos.posts.createVisualAsset({
-          postId: args.postId ?? null,
-          templateType: spec.kind,
-          title: spec.title,
-          specJson: toVisualAssetSpec(spec),
-          watermarkHandle: qa.normalizedWatermark,
-          disclaimerText: spec.disclaimer,
-          widthPx: rendered.width,
-          heightPx: rendered.height,
-          renderedPngPath: writtenPath,
-        })
-      : null;
-  if (savedAsset !== null) {
-    deps.ctx.emitMutation("visual_assets", "create", savedAsset.id);
-  }
+  const { spec, qa, rendered, writtenPath, savedAsset } = executeChartRenderPipeline(
+    deps.ctx,
+    deps.getDataDir(),
+    args,
+  );
   return {
     kind: spec.kind,
     width: rendered.width,
@@ -200,7 +167,7 @@ function makeChartRenderTool(deps: AgentToolDeps): XguruAgentTool {
     name: "xguru_chart_render",
     label: "Visual Chart Renderer",
     description:
-      "Render deterministic 2,000x2,000px SVG + PNG chart via @x-guru/charts (outPath confined inside XGURU_DATA_DIR).",
+      "Render deterministic 2,000x2,000px (or 1,600x2,000px 4:5 portrait field_guide_slide) SVG + PNG charts via @x-guru/charts (quadrant, unfair_ranking, before_after, price_breakdown, table, field_guide_slide). outPath is strictly confined inside XGURU_DATA_DIR.",
     parameters: obj({
       spec: map(unknown()),
       outPath: opt(str()),

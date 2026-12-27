@@ -11,10 +11,12 @@ import {
   createManualOAuth,
   createOAuthTestHarness,
   createPkceOAuth,
+  isCancelPromptReady,
   readAttemptId,
   registerOAuthMock,
+  waitForAttemptState,
 } from "./ai-oauth-fixtures.js";
-import { delayMs, jsonReq } from "./test-utils.js";
+import { jsonReq } from "./test-utils.js";
 
 const harness = createOAuthTestHarness();
 
@@ -31,7 +33,9 @@ describe("OAuth PKCE redirect & hardened callback", () => {
     const attemptId = await readAttemptId(
       await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-pkce" })),
     );
-    await delayMs(20);
+    await waitForAttemptState(rt, attemptId, (snap) =>
+      snap.notices.some((notice) => notice.type === "auth_url"),
+    );
 
     const dupRes = await rt.app.request(
       `http://127.0.0.1:4321/api/auth/oauth/callback?state=${state}&code=a&code=b`,
@@ -57,7 +61,7 @@ describe("OAuth PKCE redirect & hardened callback", () => {
     expect((await rt.app.request(okUrl)).status).toBe(200);
     expect((await rt.app.request(okUrl)).status).toBe(409);
 
-    await delayMs(25);
+    await waitForAttemptState(rt, attemptId, (snap) => snap.status === "done");
     const sseText = await (await rt.app.request(`/api/ai/auth/stream/${attemptId}`)).text();
     expect(sseText).toContain("event: auth_url");
     expect(sseText).toContain("event: done");
@@ -130,7 +134,7 @@ describe("OAuth device-code & manual prompt flows", () => {
     const manId = await readAttemptId(
       await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-manual" })),
     );
-    await delayMs(15);
+    await waitForAttemptState(rt, manId, (snap) => snap.pendingPrompt?.type === "select");
     expect(
       (await rt.app.request(jsonReq(`/api/ai/auth/answer/${manId}`, "POST", { value: "bad" })))
         .status,
@@ -142,7 +146,7 @@ describe("OAuth device-code & manual prompt flows", () => {
         )
       ).status,
     ).toBe(200);
-    await delayMs(15);
+    await waitForAttemptState(rt, manId, (snap) => snap.pendingPrompt?.type === "manual_code");
     expect(
       (
         await rt.app.request(
@@ -150,7 +154,7 @@ describe("OAuth device-code & manual prompt flows", () => {
         )
       ).status,
     ).toBe(200);
-    await delayMs(20);
+    await waitForAttemptState(rt, manId, (snap) => snap.status === "done");
     expect(await rt.ctx.getAi().credentialStore.read("mock-manual")).toMatchObject({
       type: "oauth",
       access: "manual-pasted-999",
@@ -182,7 +186,7 @@ describe("OAuth cancel & secret prompt", () => {
     const cancelId = await readAttemptId(
       await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-cancel" })),
     );
-    await delayMs(15);
+    await waitForAttemptState(rt, cancelId, isCancelPromptReady);
     expect(await (await rt.app.request(`/api/ai/auth/stream/${cancelId}?once=1`)).text()).toContain(
       "event: info",
     );
@@ -207,7 +211,7 @@ describe("OAuth attempt timeout", () => {
     const timeoutId = await readAttemptId(
       await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-timeout" })),
     );
-    await delayMs(95);
+    await waitForAttemptState(rt, timeoutId, (snap) => snap.status === "error");
     expect(await (await rt.app.request(`/api/ai/auth/stream/${timeoutId}`)).text()).toContain(
       "timed out",
     );
@@ -251,7 +255,9 @@ describe("OAuth SSE listener isolation & trimmed state release", () => {
     const attemptId = await readAttemptId(
       await rt.app.request(jsonReq("/api/ai/auth/start", "POST", { providerId: "mock-resilient" })),
     );
-    await delayMs(20);
+    await waitForAttemptState(rt, attemptId, (snap) =>
+      snap.notices.some((notice) => notice.type === "auth_url"),
+    );
 
     const badSub = rt.ctx.getAi().subscribeAuthAttempt(attemptId, () => {
       throw new Error("Simulated disconnected SSE controller");

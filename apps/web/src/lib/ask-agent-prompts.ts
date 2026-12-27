@@ -197,6 +197,43 @@ export function buildStorySeriesAgentPrompt(params: {
   };
 }
 
+export function buildFieldGuideSlideAgentPrompt(params: {
+  readonly title: string;
+  readonly variant: "cover" | "rule";
+  readonly aspectRatio: "1:1" | "4:5";
+  readonly eyebrow: string;
+  readonly slideNumber: number;
+  readonly totalSlides: number;
+  readonly watermarkHandle: string;
+  readonly postId: string | null;
+}): AskAgentRequest {
+  const dims = params.aspectRatio === "4:5" ? "1,600×2,000px (4:5)" : "2,000×2,000px (1:1)";
+  return {
+    skillId: "xguru-chart-builder",
+    sessionTitle: "Draft Field Guide Carousel Slide",
+    context: {
+      workspace: "studio",
+      tab: "visual_canvas",
+      postId: params.postId ?? undefined,
+      extra: {
+        templateKind: "field_guide_slide",
+        variant: params.variant,
+        aspectRatio: params.aspectRatio,
+        eyebrow: params.eyebrow,
+        slideNumber: params.slideNumber,
+        totalSlides: params.totalSlides,
+        watermarkHandle: params.watermarkHandle,
+        title: params.title,
+      },
+    },
+    prompt: [
+      `Draft a crisp editorial Field Guide ${params.variant} slide (slide ${String(params.slideNumber)} of ${String(params.totalSlides)}, ${dims}) for "${params.title}" watermarked ${params.watermarkHandle}.`,
+      'Use kind: "field_guide_slide" with concrete numbers, an accented italic phrase, a clean schematic visual block, "The mistake" vs "The data", and a 3-step "THE FIX" strip (or a 3-4 step pipeline + INSIDE TOC for a cover slide).',
+      "Render the deterministic PNG into charts/ with xguru_chart_render (saveAsset: true), then stage the saved asset directly into Studio Visual Canvas via xguru_ui_stage_studio (target: 'chart', chartAssetId: savedAsset.id).",
+    ].join("\n"),
+  };
+}
+
 export {
   buildAuditionHudAgentPrompt,
   buildBatchRetroAgentPrompt,

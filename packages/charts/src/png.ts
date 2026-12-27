@@ -7,8 +7,11 @@ import { CHART_DIMENSION_PX, type ChartSpec } from "./types.js";
 
 const BUNDLED_FONT_FILES = [
   "Figtree-Regular.ttf",
+  "Figtree-Italic.ttf",
   "Figtree-SemiBold.ttf",
+  "Figtree-SemiBoldItalic.ttf",
   "Figtree-Bold.ttf",
+  "Figtree-BoldItalic.ttf",
 ] as const;
 
 export interface PngRenderOptions {
@@ -44,8 +47,17 @@ export function getBundledFontPaths(): readonly string[] {
   return [];
 }
 
+function parseSvgWidthPx(svg: string): number {
+  const match = /<svg[^>]*\bwidth="(\d+(?:\.\d+)?)"/u.exec(svg);
+  if (match?.[1] === undefined) {
+    return CHART_DIMENSION_PX;
+  }
+  const parsed = Math.round(Number(match[1]));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : CHART_DIMENSION_PX;
+}
+
 export function svgToPng(svg: string, options: PngRenderOptions = {}): Uint8Array {
-  const targetWidth = options.width ?? CHART_DIMENSION_PX;
+  const targetWidth = options.width ?? parseSvgWidthPx(svg);
   const bundledFonts = getBundledFontPaths();
   const fontFiles = [...bundledFonts, ...(options.fontFiles ?? [])];
   const loadSystemFonts = options.loadSystemFonts ?? fontFiles.length === 0;

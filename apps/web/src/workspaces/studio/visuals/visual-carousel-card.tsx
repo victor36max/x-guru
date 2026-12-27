@@ -17,6 +17,8 @@ export interface CarouselDeckSlide {
   readonly title: string;
   readonly watermarkHandle: string;
   readonly svg: string;
+  readonly width: number;
+  readonly height: number;
 }
 
 function CarouselSlideChip({
@@ -102,6 +104,8 @@ function makeNextDeckSlide(
   title: string,
   watermarkHandle: string,
   svg: string,
+  width: number,
+  height: number,
 ): CarouselDeckSlide {
   const nextNumber = findNextAvailableSlideNumber(slides);
   const cleanTitle = title.trim().length > 0 ? title.trim() : `Slide ${String(nextNumber)}`;
@@ -111,46 +115,59 @@ function makeNextDeckSlide(
     title: cleanTitle,
     watermarkHandle,
     svg,
+    width,
+    height,
   };
 }
 
-function useCarouselDeck(currentTitle: string, currentWatermark: string, currentSvg: string) {
+interface UseCarouselDeckParams {
+  readonly title: string;
+  readonly watermark: string;
+  readonly svg: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+function useCarouselDeck(params: UseCarouselDeckParams) {
   const [expectedTotal, setExpectedTotal] = useState(2);
   const [slides, setSlides] = useState<readonly CarouselDeckSlide[]>(() => [
     {
       id: "slide-initial-1",
       slideNumber: 1,
-      title: currentTitle,
-      watermarkHandle: currentWatermark,
-      svg: currentSvg,
+      title: params.title,
+      watermarkHandle: params.watermark,
+      svg: params.svg,
+      width: params.width,
+      height: params.height,
     },
   ]);
-  const report = useMemo(() => {
-    const mapped = slides.map((s) => ({
-      ...s,
-      width: CHART_DIMENSION_PX,
-      height: CHART_DIMENSION_PX,
-    }));
-    return auditCarouselSlides(mapped, {
-      expectedTotalSlides: expectedTotal,
-      maxSlides: MAX_X_CAROUSEL_SLIDES,
-      expectedWatermarkHandle: currentWatermark,
-    });
-  }, [currentWatermark, expectedTotal, slides]);
+  const report = useMemo(
+    () =>
+      auditCarouselSlides(slides, {
+        expectedTotalSlides: expectedTotal,
+        maxSlides: MAX_X_CAROUSEL_SLIDES,
+        expectedWatermarkHandle: params.watermark,
+      }),
+    [expectedTotal, params.watermark, slides],
+  );
   const handleExpectedChange = useCallback((v: string) => {
     const n = Number(v);
-    if (Number.isInteger(n) && n >= 1 && n <= MAX_X_CAROUSEL_SLIDES) {
-      setExpectedTotal(n);
-    }
+    if (Number.isInteger(n) && n >= 1 && n <= MAX_X_CAROUSEL_SLIDES) setExpectedTotal(n);
   }, []);
   const handleAddSlide = useCallback(() => {
-    if (slides.length < MAX_X_CAROUSEL_SLIDES) {
-      setSlides((prev) => [
-        ...prev,
-        makeNextDeckSlide(prev, currentTitle, currentWatermark, currentSvg),
-      ]);
-    }
-  }, [currentSvg, currentTitle, currentWatermark, slides.length]);
+    if (slides.length >= MAX_X_CAROUSEL_SLIDES) return;
+    setSlides((prev) => [
+      ...prev,
+      makeNextDeckSlide(
+        prev,
+        params.title,
+        params.watermark,
+        params.svg,
+        params.width,
+        params.height,
+      ),
+    ]);
+  }, [params.height, params.svg, params.title, params.watermark, params.width, slides.length]);
   const handleRemoveSlide = useCallback((id: string) => {
     setSlides((prev) => prev.filter((s) => s.id !== id));
   }, []);
@@ -226,16 +243,20 @@ function CarouselControls({
   );
 }
 
-export function CarouselCompletenessCard({
-  currentTitle,
-  currentWatermark,
-  currentSvg,
-}: {
+export function CarouselCompletenessCard(props: {
   readonly currentTitle: string;
   readonly currentWatermark: string;
   readonly currentSvg: string;
+  readonly currentWidthPx?: number;
+  readonly currentHeightPx?: number;
 }) {
-  const d = useCarouselDeck(currentTitle, currentWatermark, currentSvg);
+  const d = useCarouselDeck({
+    title: props.currentTitle,
+    watermark: props.currentWatermark,
+    svg: props.currentSvg,
+    width: props.currentWidthPx ?? CHART_DIMENSION_PX,
+    height: props.currentHeightPx ?? CHART_DIMENSION_PX,
+  });
   return (
     <section
       aria-label="Carousel Slide Completeness Preview"

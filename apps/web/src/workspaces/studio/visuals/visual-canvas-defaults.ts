@@ -1,15 +1,18 @@
 import {
+  CHART_DIMENSION_PX,
   type BeforeAfterChartSpec,
   type ChartKind,
-  type ChartSpec,
   type ChartThemeMode,
   DEFAULT_CHART_DISCLAIMER,
+  type FieldGuideSlideChartSpec,
   type PriceBreakdownChartSpec,
   type QuadrantChartSpec,
   type TableChartSpec,
   type UnfairRankingChartSpec,
 } from "@x-guru/charts";
-import type { VisualAssetSpec } from "@x-guru/core";
+import { defaultFieldGuideSlideSpec } from "./visual-field-guide-defaults";
+
+export { serializeChartSpecForDb } from "./visual-field-guide-defaults";
 
 export interface VisualTemplateOption {
   readonly value: ChartKind;
@@ -22,6 +25,7 @@ export const VISUAL_TEMPLATE_OPTIONS: readonly VisualTemplateOption[] = [
   { value: "before_after", label: "Before / After Comparison" },
   { value: "price_breakdown", label: "Price / Number Breakdown" },
   { value: "table", label: "Clean Comparison Table" },
+  { value: "field_guide_slide", label: "Field Guide Slide" },
 ];
 
 export const HUMOROUS_DISCLAIMER_PRESETS: readonly string[] = [
@@ -36,6 +40,7 @@ export interface VisualSpecBank {
   readonly before_after: BeforeAfterChartSpec;
   readonly price_breakdown: PriceBreakdownChartSpec;
   readonly table: TableChartSpec;
+  readonly field_guide_slide: FieldGuideSlideChartSpec;
 }
 
 function defaultQuadrantSpec(watermarkHandle: string): QuadrantChartSpec {
@@ -225,72 +230,22 @@ export function buildInitialVisualSpecBank(handle: string): VisualSpecBank {
     before_after: defaultBeforeAfterSpec(cleanHandle),
     price_breakdown: defaultPriceSpec(cleanHandle),
     table: defaultTableSpec(cleanHandle),
+    field_guide_slide: defaultFieldGuideSlideSpec(cleanHandle),
   };
 }
 
-function serializeSpecItems(spec: ChartSpec): Record<string, string | number | boolean | null>[] {
-  if (spec.kind === "quadrant") {
-    return spec.points.map((pt) => ({
-      id: pt.id,
-      label: pt.label,
-      x: pt.x,
-      y: pt.y,
-      debatable: pt.debatable === true,
-    }));
-  }
-  if (spec.kind === "unfair_ranking") {
-    return spec.items.map((i) => ({
-      rank: String(i.rank),
-      label: i.label,
-      score: i.score ?? null,
-    }));
-  }
-  if (spec.kind === "before_after") {
-    return [
-      { side: "before", date: spec.before.date, headline: spec.before.headline },
-      { side: "after", date: spec.after.date, headline: spec.after.headline },
-    ];
-  }
-  if (spec.kind === "price_breakdown") {
-    return spec.items.map((i) => ({
-      label: i.label,
-      amount: i.amount,
-      formattedValue: i.formattedValue,
-    }));
-  }
-  return spec.rows.map((row, idx) => ({ rowIndex: idx + 1, cells: row.cells.join(" | ") }));
-}
-
-export function serializeChartSpecForDb(spec: ChartSpec): VisualAssetSpec {
-  const theme = spec.theme === "porcelain" ? "porcelain_white" : "midnight_enamel";
-  const axisXLabel =
-    spec.kind === "quadrant"
-      ? `${spec.xAxis.leftLabel} <-> ${spec.xAxis.rightLabel}`
-      : spec.kind === "unfair_ranking"
-        ? spec.metricLabel
-        : undefined;
-  const axisYLabel =
-    spec.kind === "quadrant"
-      ? `${spec.yAxis.bottomLabel} <-> ${spec.yAxis.topLabel}`
-      : spec.kind === "price_breakdown"
-        ? `${spec.totalLabel}: ${spec.totalValue}`
-        : undefined;
-  return {
-    subtitle: spec.subtitle,
-    axisXLabel,
-    axisYLabel,
-    theme,
-    items: serializeSpecItems(spec),
-  };
-}
-
-export function slugifyChartFilename(title: string, kind: ChartKind): string {
+export function slugifyChartFilename(
+  title: string,
+  kind: ChartKind,
+  width = CHART_DIMENSION_PX,
+  height = CHART_DIMENSION_PX,
+): string {
   const clean = title
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/gu, "-")
     .replaceAll(/^-+|-+$/gu, "")
     .slice(0, 48);
-  return `xguru-${kind}-${clean.length > 0 ? clean : "chart"}-2000x2000.png`;
+  return `xguru-${kind}-${clean.length > 0 ? clean : "chart"}-${String(width)}x${String(height)}.png`;
 }
 
 export function toggleChartTheme(current: ChartThemeMode | undefined): ChartThemeMode {

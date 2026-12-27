@@ -1,3 +1,4 @@
+import { getChartDimensions } from "@x-guru/charts";
 import { Button } from "@ui-sdk/react/button";
 import { BTN_PORCELAIN_SECONDARY, PORCELAIN_CARD } from "../../../components/ui";
 import { ActiveTemplateEditor } from "./visual-active-editor";
@@ -7,7 +8,14 @@ import { VisualMetaRowPrimary, VisualMetaRowSecondary } from "./visual-meta-fiel
 import { VisualPreviewPane } from "./visual-preview-pane";
 import { ViralFormatScorecardCard, VisualDedupAndVideoCards } from "./visual-qa-cards";
 
-function VisualEditorPanel({ c }: { readonly c: ReturnType<typeof useVisualCanvasController> }) {
+function VisualEditorPanel({
+  c,
+  activePostId,
+}: {
+  readonly c: ReturnType<typeof useVisualCanvasController>;
+  readonly activePostId: string | null;
+}) {
+  const isFieldGuide = c.activeSpec.kind === "field_guide_slide";
   return (
     <div className={`${PORCELAIN_CARD} space-y-4 p-4 xl:col-span-7`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -16,12 +24,18 @@ function VisualEditorPanel({ c }: { readonly c: ReturnType<typeof useVisualCanva
             2,000×2,000px Visual Shape Canvas
           </h2>
           <p className="text-[12px] text-[#475569]">
-            Build phone-legible charts with @handle watermark &amp; humorous small-print disclaimer.
+            Build phone-legible charts &amp; editorial Field Guide slides with @handle watermark.
           </p>
         </div>
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={c.handleToggleTheme}>
-          Theme: {c.activeSpec.theme === "porcelain" ? "Porcelain White" : "Midnight Enamel"}
-        </Button>
+        {isFieldGuide ? (
+          <span className="rounded-[4px] border border-[#cbd5e1] bg-[#f8fafc] px-3 py-1.5 text-[12px] font-semibold text-[#0f172a]">
+            Palette: Warm Editorial Paper
+          </span>
+        ) : (
+          <Button className={BTN_PORCELAIN_SECONDARY} onClick={c.handleToggleTheme}>
+            Theme: {c.activeSpec.theme === "porcelain" ? "Porcelain White" : "Midnight Enamel"}
+          </Button>
+        )}
       </div>
       <VisualMetaRowPrimary
         kind={c.kind}
@@ -30,7 +44,11 @@ function VisualEditorPanel({ c }: { readonly c: ReturnType<typeof useVisualCanva
         spec={c.activeSpec}
       />
       <VisualMetaRowSecondary onUpdateSpec={c.updateActiveSpec} spec={c.activeSpec} />
-      <ActiveTemplateEditor onChangeSpec={c.updateActiveSpec} spec={c.activeSpec} />
+      <ActiveTemplateEditor
+        activePostId={activePostId}
+        onChangeSpec={c.updateActiveSpec}
+        spec={c.activeSpec}
+      />
     </div>
   );
 }
@@ -45,10 +63,11 @@ export function StudioVisualCanvasSection({
   activePostId,
 }: StudioVisualCanvasSectionProps) {
   const c = useVisualCanvasController(handle, activePostId);
+  const dims = getChartDimensions(c.activeSpec);
   return (
     <div className="space-y-5" data-testid="visual-canvas-section">
       <div className="grid gap-5 xl:grid-cols-12">
-        <VisualEditorPanel c={c} />
+        <VisualEditorPanel activePostId={activePostId} c={c} />
         <div className="xl:col-span-5">
           <VisualPreviewPane
             errorMessage={c.errorMessage}
@@ -71,9 +90,11 @@ export function StudioVisualCanvasSection({
       <ViralFormatScorecardCard />
       <VisualDedupAndVideoCards />
       <CarouselCompletenessCard
+        currentHeightPx={dims.height}
         currentSvg={c.svg}
         currentTitle={c.activeSpec.title}
         currentWatermark={c.activeSpec.watermarkHandle}
+        currentWidthPx={dims.width}
       />
     </div>
   );

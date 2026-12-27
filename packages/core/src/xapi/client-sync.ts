@@ -101,15 +101,6 @@ function persistSyncedProfileAndPosts(
   profile: XApiProfileSnapshot,
   posts: readonly XApiPostSnapshot[],
 ) {
-  const followers = profile.followersCount;
-  const stage = followers >= 10_000 ? "10k_plus" : followers >= 1000 ? "1k_10k" : "pre_1k";
-  rt.handle.repos.profile.updateProfile({
-    handle: profile.username,
-    bio: profile.description,
-    followerCount: followers,
-    pinnedPostId: profile.pinnedTweetId,
-    currentStage: stage,
-  });
   const records: ImportedXPostRecord[] = posts.map((post) => ({
     xPostId: post.id,
     body: post.text,
@@ -125,7 +116,18 @@ function persistSyncedProfileAndPosts(
     copyLinks: 0,
     isReply: false,
   }));
-  return importXPostsIntoDb(rt.handle, records);
+  const importedPosts = importXPostsIntoDb(rt.handle, records);
+  const followers = profile.followersCount;
+  const stage = followers >= 10_000 ? "10k_plus" : followers >= 1000 ? "1k_10k" : "pre_1k";
+  rt.handle.repos.profile.updateProfile({
+    handle: profile.username,
+    bio: profile.description,
+    followerCount: followers,
+    pinnedPostId: profile.pinnedTweetId,
+    currentStage: stage,
+    lastXSyncAt: rt.currentIso(),
+  });
+  return importedPosts;
 }
 
 export async function runProfileAndPostsSync(

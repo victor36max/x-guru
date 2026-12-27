@@ -15,9 +15,11 @@ export {
   DEFAULT_MODELS_FILENAME,
   isCompatibleApi,
   loadModelsJsonFile,
+  modifyModelsJsonFile,
   parseModelsJsoncText,
   resolveModelsJsonPath,
   saveModelsJsonFile,
+  type ValidateCustomProviderOptions,
   validateCustomProviderConfig,
   validateProviderId,
 } from "./models-config.js";

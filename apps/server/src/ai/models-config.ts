@@ -1,7 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ValidationError } from "../http-utils.js";
+import {
+  withPrivateFileLock,
+  withPrivateFileLockSync,
+  writePrivateFileAtomicSync,
+} from "./atomic-file.js";
 import { parseJsonc } from "./jsonc.js";
 import {
   isCompatibleApi,
@@ -41,7 +45,14 @@ function parseModelOverridesMap(
   return overrides;
 }
 
-export function validateCustomProviderConfig(raw: unknown): CustomProviderConfig {
+export interface ValidateCustomProviderOptions {
+  readonly allowCommandApiKey?: boolean;
+}
+
+export function validateCustomProviderConfig(
+  raw: unknown,
+  options?: ValidateCustomProviderOptions,
+): CustomProviderConfig {
   if (!isPlainRecord(raw)) {
     throw new ValidationError("Custom provider configuration must be an object.");
   }
@@ -61,11 +72,17 @@ export function validateCustomProviderConfig(raw: unknown): CustomProviderConfig
   if (apiKeyRaw !== undefined && typeof apiKeyRaw !== "string") {
     throw new ValidationError("apiKey must be a string.");
   }
+  const apiKey = apiKeyRaw === undefined ? undefined : apiKeyRaw.trim();
+  if (options?.allowCommandApiKey === false && apiKey !== undefined && apiKey.startsWith("!")) {
+    throw new ValidationError(
+      'Shell command apiKey ("!cmd") cannot be set via HTTP; configure it directly in models.json on disk.',
+    );
+  }
   return {
     name: readOptTrimmedString(raw, "name"),
     baseUrl: parseOptionalBaseUrl(raw["baseUrl"]),
     api: parseOptionalApi(raw["api"], "api"),
-    apiKey: apiKeyRaw === undefined ? undefined : apiKeyRaw.trim(),
+    apiKey,
     authHeader,
     headers: parseHeaders(raw["headers"]),
     models,
@@ -122,11 +139,31 @@ export function loadModelsJsonFile(dataDir: string): ModelsJsonFile {
 
 export function saveModelsJsonFile(dataDir: string, file: ModelsJsonFile): string {
   const filePath = resolveModelsJsonPath(dataDir);
-  mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-  const tempPath = `${filePath}.${randomUUID()}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(file, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  chmodSync(tempPath, 0o600);
-  renameSync(tempPath, filePath);
-  chmodSync(filePath, 0o600);
+  withPrivateFileLockSync(
+    filePath,
+    () => {
+      writePrivateFileAtomicSync(filePath, `${JSON.stringify(file, null, 2)}\n`);
+    },
+    '{\n  "providers": {}\n}\n',
+  );
   return filePath;
+}
+
+export function modifyModelsJsonFile<T>(
+  dataDir: string,
+  fn: (current: ModelsJsonFile) => { readonly next?: ModelsJsonFile; readonly result: T },
+): Promise<T> {
+  const filePath = resolveModelsJsonPath(dataDir);
+  return withPrivateFileLock(
+    filePath,
+    () => {
+      const current = loadModelsJsonFile(dataDir);
+      const { next, result } = fn(current);
+      if (next !== undefined) {
+        writePrivateFileAtomicSync(filePath, `${JSON.stringify(next, null, 2)}\n`);
+      }
+      return Promise.resolve(result);
+    },
+    '{\n  "providers": {}\n}\n',
+  );
 }

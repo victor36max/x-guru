@@ -7,8 +7,8 @@ import { DEFAULT_AUTH_FILENAME, parseAuthFileRecord } from "./credential-store.j
 import {
   DEFAULT_MODELS_FILENAME,
   loadModelsJsonFile,
+  modifyModelsJsonFile,
   parseModelsJsoncText,
-  saveModelsJsonFile,
 } from "./models-config.js";
 import type {
   CustomProviderConfig,
@@ -202,26 +202,27 @@ function importModelsFromPi(
   providers: Readonly<Record<string, CustomProviderConfig>>,
   filterSet: ReadonlySet<string> | null,
   overwrite: boolean,
-): { readonly imported: readonly string[]; readonly skipped: readonly string[] } {
-  const currentModels = loadModelsJsonFile(dataDir);
-  const nextProviders: Record<string, CustomProviderConfig> = { ...currentModels.providers };
-  const imported: string[] = [];
-  const skipped: string[] = [];
-  for (const [providerId, cfg] of Object.entries(providers)) {
-    if (filterSet !== null && !filterSet.has(providerId)) {
-      continue;
+): Promise<{ readonly imported: readonly string[]; readonly skipped: readonly string[] }> {
+  return modifyModelsJsonFile(dataDir, (currentModels) => {
+    const nextProviders: Record<string, CustomProviderConfig> = { ...currentModels.providers };
+    const imported: string[] = [];
+    const skipped: string[] = [];
+    for (const [providerId, cfg] of Object.entries(providers)) {
+      if (filterSet !== null && !filterSet.has(providerId)) {
+        continue;
+      }
+      if (providerId in nextProviders && !overwrite) {
+        skipped.push(providerId);
+        continue;
+      }
+      nextProviders[providerId] = cfg;
+      imported.push(providerId);
     }
-    if (providerId in nextProviders && !overwrite) {
-      skipped.push(providerId);
-      continue;
-    }
-    nextProviders[providerId] = cfg;
-    imported.push(providerId);
-  }
-  if (imported.length > 0) {
-    saveModelsJsonFile(dataDir, { providers: nextProviders });
-  }
-  return { imported, skipped };
+    return {
+      next: imported.length > 0 ? { providers: nextProviders } : undefined,
+      result: { imported, skipped },
+    };
+  });
 }
 
 export async function executePiImport(
@@ -246,7 +247,12 @@ export async function executePiImport(
     filterSet,
     overwrite,
   );
-  const modelRes = importModelsFromPi(options.dataDir, piModels.providers, filterSet, overwrite);
+  const modelRes = await importModelsFromPi(
+    options.dataDir,
+    piModels.providers,
+    filterSet,
+    overwrite,
+  );
 
   return {
     importedCredentials: credRes.imported,

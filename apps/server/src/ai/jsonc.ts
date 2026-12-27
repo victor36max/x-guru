@@ -25,8 +25,11 @@ function stripComments(input: string): string {
     const next = input[i + 1] ?? "";
     if (inString) {
       out += ch;
-      escaped = !escaped && ch === "\\";
-      if (!escaped && ch === '"') {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
         inString = false;
       }
       i += 1;
@@ -66,8 +69,11 @@ function stripTrailingCommas(input: string): string {
     const ch = input[i] ?? "";
     if (inString) {
       out += ch;
-      escaped = !escaped && ch === "\\";
-      if (!escaped && ch === '"') {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
         inString = false;
       }
       continue;

@@ -18,7 +18,7 @@ import {
 } from "./custom-providers.js";
 import {
   loadModelsJsonFile,
-  saveModelsJsonFile,
+  modifyModelsJsonFile,
   validateCustomProviderConfig,
   validateProviderId,
 } from "./models-config.js";
@@ -164,17 +164,19 @@ export async function setProviderKey(
   return buildProviderSummary(provider, core.models, core.credentialStore, core.state);
 }
 
-export function upsertCustomProviderEntry(
+export async function upsertCustomProviderEntry(
   core: RuntimeCore,
   rawProviderId: string,
   rawConfig: unknown,
 ): Promise<ProviderSummaryDto> {
   const providerId = validateProviderId(rawProviderId);
-  const config: CustomProviderConfig = validateCustomProviderConfig(rawConfig);
-  const existing = loadModelsJsonFile(core.dataDir);
-  saveModelsJsonFile(core.dataDir, {
-    providers: { ...existing.providers, [providerId]: config },
+  const config: CustomProviderConfig = validateCustomProviderConfig(rawConfig, {
+    allowCommandApiKey: false,
   });
+  await modifyModelsJsonFile(core.dataDir, (existing) => ({
+    next: { providers: { ...existing.providers, [providerId]: config } },
+    result: undefined,
+  }));
   core.reload();
   const provider = core.models.getProvider(providerId);
   if (provider === undefined) {
@@ -183,17 +185,20 @@ export function upsertCustomProviderEntry(
   return buildProviderSummary(provider, core.models, core.credentialStore, core.state);
 }
 
-export function deleteCustomProviderEntry(core: RuntimeCore, rawProviderId: string): Promise<void> {
+export async function deleteCustomProviderEntry(
+  core: RuntimeCore,
+  rawProviderId: string,
+): Promise<void> {
   const providerId = validateProviderId(rawProviderId);
-  const existing = loadModelsJsonFile(core.dataDir);
-  if (!(providerId in existing.providers)) {
-    throw new ValidationError(`Custom provider not found: ${providerId}`);
-  }
-  const next: Record<string, CustomProviderConfig> = { ...existing.providers };
-  delete next[providerId];
-  saveModelsJsonFile(core.dataDir, { providers: next });
+  await modifyModelsJsonFile(core.dataDir, (existing) => {
+    if (!(providerId in existing.providers)) {
+      throw new ValidationError(`Custom provider not found: ${providerId}`);
+    }
+    const next: Record<string, CustomProviderConfig> = { ...existing.providers };
+    delete next[providerId];
+    return { next: { providers: next }, result: undefined };
+  });
   core.reload();
-  return Promise.resolve();
 }
 
 export function mapModelSummary(model: Model<Api>, isCustom: boolean): ModelSummaryDto {

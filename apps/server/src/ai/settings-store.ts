@@ -1,8 +1,9 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ValidationError } from "../http-utils.js";
+import { withPrivateFileLockSync, writePrivateFileAtomicSync } from "./atomic-file.js";
 import { type AiDefaultsConfig, type AiSettingsFile, THINKING_LEVEL_OPTIONS } from "./types.js";
 
 export const DEFAULT_AI_SETTINGS_FILENAME = "ai-settings.json";
@@ -65,15 +66,7 @@ function readSettingsFile(dataDir: string): AiSettingsFile {
 
 function writeSettingsFile(dataDir: string, settings: AiSettingsFile): void {
   const filePath = resolveAiSettingsPath(dataDir);
-  mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 });
-  const tempPath = `${filePath}.${randomUUID()}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(settings, null, 2)}\n`, {
-    encoding: "utf8",
-    mode: 0o600,
-  });
-  chmodSync(tempPath, 0o600);
-  renameSync(tempPath, filePath);
-  chmodSync(filePath, 0o600);
+  writePrivateFileAtomicSync(filePath, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 export function loadAiDefaults(dataDir: string): AiDefaultsConfig {
@@ -96,28 +89,31 @@ export function saveAiDefaults(
       `thinkingLevel must be one of: ${THINKING_LEVEL_OPTIONS.join(", ")}.`,
     );
   }
-  const existing = readSettingsFile(dataDir);
-  const nextDefaults: AiDefaultsConfig = {
-    providerId:
-      patch.providerId === undefined
-        ? existing.defaults.providerId
-        : patch.providerId === null || patch.providerId.trim().length === 0
-          ? null
-          : patch.providerId.trim(),
-    modelId:
-      patch.modelId === undefined
-        ? existing.defaults.modelId
-        : patch.modelId === null || patch.modelId.trim().length === 0
-          ? null
-          : patch.modelId.trim(),
-    thinkingLevel: patch.thinkingLevel ?? existing.defaults.thinkingLevel,
-  };
-  writeSettingsFile(dataDir, {
-    ...existing,
-    defaults: nextDefaults,
-    updatedAt: nowIso,
+  const filePath = resolveAiSettingsPath(dataDir);
+  return withPrivateFileLockSync(filePath, () => {
+    const existing = readSettingsFile(dataDir);
+    const nextDefaults: AiDefaultsConfig = {
+      providerId:
+        patch.providerId === undefined
+          ? existing.defaults.providerId
+          : patch.providerId === null || patch.providerId.trim().length === 0
+            ? null
+            : patch.providerId.trim(),
+      modelId:
+        patch.modelId === undefined
+          ? existing.defaults.modelId
+          : patch.modelId === null || patch.modelId.trim().length === 0
+            ? null
+            : patch.modelId.trim(),
+      thinkingLevel: patch.thinkingLevel ?? existing.defaults.thinkingLevel,
+    };
+    writeSettingsFile(dataDir, {
+      ...existing,
+      defaults: nextDefaults,
+      updatedAt: nowIso,
+    });
+    return nextDefaults;
   });
-  return nextDefaults;
 }
 
 export function getOrCreateInstallationDeviceId(
@@ -128,11 +124,18 @@ export function getOrCreateInstallationDeviceId(
   if (existing.deviceId !== undefined) {
     return existing.deviceId;
   }
-  const deviceId = randomUUID();
-  writeSettingsFile(dataDir, {
-    ...existing,
-    deviceId,
-    updatedAt: nowIso,
+  const filePath = resolveAiSettingsPath(dataDir);
+  return withPrivateFileLockSync(filePath, () => {
+    const latest = readSettingsFile(dataDir);
+    if (latest.deviceId !== undefined) {
+      return latest.deviceId;
+    }
+    const deviceId = randomUUID();
+    writeSettingsFile(dataDir, {
+      ...latest,
+      deviceId,
+      updatedAt: nowIso,
+    });
+    return deviceId;
   });
-  return deviceId;
 }

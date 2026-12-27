@@ -202,3 +202,20 @@ describe("Explicit Pi import routes & provider validation errors", () => {
     ).toBe(400);
   });
 });
+
+describe("Custom provider !cmd rejection over HTTP", () => {
+  it("rejects !-prefixed shell command apiKey on PUT /api/ai/providers/custom/:id with 400", async () => {
+    const rt = createAiTestServer({ useMemoryStore: true });
+    const cmdRes = await rt.app.request(
+      jsonReq("/api/ai/providers/custom/cmd-rejected", "PUT", {
+        baseUrl: "http://127.0.0.1:11434/v1",
+        api: "openai-completions",
+        apiKey: "!echo pwned",
+        models: [{ id: "m1" }],
+      }),
+    );
+    expect(cmdRes.status).toBe(400);
+    expect(await cmdRes.text()).toContain("models.json");
+    expect(await (await rt.app.request("/api/ai/providers")).text()).not.toContain("cmd-rejected");
+  });
+});

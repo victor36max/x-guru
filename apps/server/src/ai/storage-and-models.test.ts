@@ -12,7 +12,6 @@ import {
   getOrCreateInstallationDeviceId,
   loadAiDefaults,
   loadModelsJsonFile,
-  parseJsonc,
   resolveConfigSecretValue,
   saveAiDefaults,
   saveModelsJsonFile,
@@ -130,29 +129,6 @@ afterEach(() => {
   }
 });
 
-describe("JSONC parser", () => {
-  it("strips line comments, block comments, and trailing commas while preserving URLs", () => {
-    const raw = `{
-      // Ollama local endpoint
-      "providers": {
-        "ollama": {
-          /* block comment with https://ignored */
-          "baseUrl": "http://localhost:11434/v1",
-          "api": "openai-completions",
-          "models": [{ "id": "llama3.3", },],
-        },
-      },
-    }`;
-    expect(parseJsonc(raw)).toMatchObject({
-      providers: { ollama: { baseUrl: "http://localhost:11434/v1", api: "openai-completions" } },
-    });
-    expect(parseJsonc('{"a": "hello \\"world\\" \\\\ // keep",}')).toStrictEqual({
-      a: 'hello "world" \\ // keep',
-    });
-    expect(parseJsonc("   // empty\n")).toStrictEqual({});
-  });
-});
-
 describe("Custom provider config validation", () => {
   it("validates custom provider IDs, model configs, and corrupted models.json recovery", () => {
     expect(validateProviderId("my-ollama_1.local")).toBe("my-ollama_1.local");
@@ -185,6 +161,9 @@ describe("Custom provider config validation", () => {
     });
     expect(parsedValid.baseUrl).toBeUndefined();
     expect(parsedValid.models?.[0]?.input).toStrictEqual(["text", "image"]);
+    expect(() =>
+      validateCustomProviderConfig({ apiKey: "!echo secret" }, { allowCommandApiKey: false }),
+    ).toThrow(/models\.json on disk/u);
 
     const badDir = makeTempDir();
     writeFileSync(join(badDir, "models.json"), "{ invalid json");

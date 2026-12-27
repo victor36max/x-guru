@@ -4,22 +4,11 @@ import type {
   CredentialInfo,
   CredentialStore,
 } from "@earendil-works/pi-ai";
-import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import lockfile from "proper-lockfile";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { withPrivateFileLock, writePrivateFileAtomicSync } from "./atomic-file.js";
 
 export const DEFAULT_AUTH_FILENAME = "auth.json";
-
-const LOCK_OPTIONS = {
-  retries: {
-    retries: 15,
-    factor: 1.5,
-    minTimeout: 20,
-    maxTimeout: 250,
-  },
-  realpath: false,
-} as const;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -66,14 +55,6 @@ function throwIfAborted(options?: AuthOperationOptions): void {
   }
 }
 
-function ensureAuthFileExists(authPath: string): void {
-  mkdirSync(dirname(authPath), { recursive: true, mode: 0o700 });
-  if (!existsSync(authPath)) {
-    writeFileSync(authPath, "{}\n", { encoding: "utf8", mode: 0o600 });
-    chmodSync(authPath, 0o600);
-  }
-}
-
 function readAuthFileSync(authPath: string): Record<string, Credential> {
   if (!existsSync(authPath)) {
     return {};
@@ -89,12 +70,7 @@ function writeAuthFileAtomicSync(
   authPath: string,
   data: Readonly<Record<string, Credential>>,
 ): void {
-  mkdirSync(dirname(authPath), { recursive: true, mode: 0o700 });
-  const tempPath = `${authPath}.${randomUUID()}.tmp`;
-  writeFileSync(tempPath, `${JSON.stringify(data, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-  chmodSync(tempPath, 0o600);
-  renameSync(tempPath, authPath);
-  chmodSync(authPath, 0o600);
+  writePrivateFileAtomicSync(authPath, `${JSON.stringify(data, null, 2)}\n`);
 }
 
 /**
@@ -103,7 +79,6 @@ function writeAuthFileAtomicSync(
  */
 export class FileCredentialStore implements CredentialStore {
   public readonly filePath: string;
-  private queue: Promise<unknown> = Promise.resolve();
 
   public constructor(filePath: string) {
     this.filePath = filePath;
@@ -113,25 +88,8 @@ export class FileCredentialStore implements CredentialStore {
     return new FileCredentialStore(join(dataDir, DEFAULT_AUTH_FILENAME));
   }
 
-  private runSerialized<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn, fn);
-    this.queue = next.then(
-      () => null,
-      () => null,
-    );
-    return next;
-  }
-
   private withFileLock<T>(fn: () => Promise<T>): Promise<T> {
-    return this.runSerialized(async () => {
-      ensureAuthFileExists(this.filePath);
-      const release = await lockfile.lock(this.filePath, LOCK_OPTIONS);
-      try {
-        return await fn();
-      } finally {
-        await release();
-      }
-    });
+    return withPrivateFileLock(this.filePath, fn, "{}\n");
   }
 
   public read(providerId: string, options?: AuthOperationOptions): Promise<Credential | undefined> {

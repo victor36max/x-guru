@@ -155,7 +155,7 @@ function buildProfilePayload(ctx: ServerContext) {
   const db = ctx.getDb();
   const profile = db.repos.profile.getOrCreateProfile();
   const credentials = getCredentialsStatus(ctx.credOpts);
-  const lastXSyncAt = db.repos.operations.getLastProfileSyncAt();
+  const lastXSyncAt = profile.lastXSyncAt;
   return {
     profile,
     topics: db.repos.profile.listTopicPillars({ activeOnly: true }),

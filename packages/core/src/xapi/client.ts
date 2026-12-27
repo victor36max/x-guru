@@ -163,7 +163,7 @@ function buildStatus(rt: HttpRuntime): XApiClientStatus {
   const profile = rt.handle.repos.profile.getOrCreateProfile();
   const usageToday = rt.handle.repos.operations.getDailyXApiUsage(rt.currentIso().slice(0, 10));
   const credentials = getCredentialsStatus(rt.credOpts);
-  const lastXSyncAt = rt.handle.repos.operations.getLastProfileSyncAt();
+  const lastXSyncAt = profile.lastXSyncAt;
   return {
     xApiEnabled: profile.xApiEnabled,
     xApiConfigured: credentials.hasXApiBearerToken || credentials.hasXApiUserToken,

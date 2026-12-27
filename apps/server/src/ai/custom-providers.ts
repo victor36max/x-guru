@@ -3,8 +3,10 @@ import {
   type ApiKeyAuth,
   type Model,
   type Provider,
+  type ProviderHeaders,
   type ProviderStreams,
   createProvider,
+  isModelType,
   mergeHeaders,
 } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
@@ -17,6 +19,7 @@ import {
   resolveConfigSecretValue,
   resolveHeaderMap,
 } from "./custom-provider-auth.js";
+import { isCompatibleApi } from "./models-config-parse.js";
 import type {
   CompatibleApi,
   CustomModelConfig,
@@ -69,11 +72,12 @@ function applyModelOverride(
   model: Model<Api>,
   override: CustomModelOverrideConfig,
   providerBaseUrl?: string,
+  providerApi?: CompatibleApi,
 ): Model<Api> {
   return {
     ...model,
     name: override.name ?? model.name,
-    api: override.api ?? model.api,
+    api: override.api ?? providerApi ?? model.api,
     baseUrl: providerBaseUrl ?? model.baseUrl,
     reasoning: override.reasoning ?? model.reasoning,
     input: override.input ? [...override.input] : model.input,
@@ -112,13 +116,55 @@ export function buildStandaloneCustomProvider(
   });
 }
 
+function applyAuthHeaderIfRequested(
+  headers: ProviderHeaders | undefined,
+  apiKey: string | undefined,
+  authHeader: boolean | undefined,
+): ProviderHeaders | undefined {
+  return authHeader === true && apiKey !== undefined && apiKey.length > 0
+    ? mergeHeaders(headers, { Authorization: `Bearer ${apiKey}` })
+    : headers;
+}
+
+async function resolveBuiltinWithOverride(
+  builtinAuth: ApiKeyAuth | undefined,
+  customAuth: ApiKeyAuth,
+  config: CustomProviderConfig,
+  baseUrl: string | undefined,
+  input: Parameters<ApiKeyAuth["resolve"]>[0],
+) {
+  const baseResolved = builtinAuth === undefined ? undefined : await builtinAuth.resolve(input);
+  if (baseResolved === undefined) {
+    return customAuth.resolve(input);
+  }
+  const extraHeaders = await resolveHeaderMap(config.headers, input.ctx);
+  const mergedHeaders = mergeHeaders(baseResolved.auth.headers, extraHeaders);
+  return {
+    ...baseResolved,
+    auth: {
+      ...baseResolved.auth,
+      baseUrl: baseUrl ?? baseResolved.auth.baseUrl,
+      headers: applyAuthHeaderIfRequested(
+        mergedHeaders,
+        baseResolved.auth.apiKey,
+        config.authHeader,
+      ),
+    },
+  };
+}
+
 function wrapBuiltinApiKey(
   builtin: Provider,
   config: CustomProviderConfig,
   baseUrl: string | undefined,
 ): ApiKeyAuth | undefined {
   const builtinAuth = builtin.auth.apiKey;
-  if (config.apiKey === undefined && config.headers === undefined && config.baseUrl === undefined) {
+  if (
+    config.apiKey === undefined &&
+    config.headers === undefined &&
+    config.baseUrl === undefined &&
+    config.authHeader !== true
+  ) {
     return builtinAuth;
   }
   const customAuth = createCustomApiKeyAuth(builtin.id, config);
@@ -132,30 +178,71 @@ function wrapBuiltinApiKey(
     name: builtinAuth?.name ?? `${builtin.name} API key`,
     login,
     check: async (input) => {
-      if (builtinAuth?.check !== undefined) {
-        const found = await builtinAuth.check(input);
-        if (found !== undefined) {
-          return found;
-        }
-      }
-      return customAuth.check?.(input);
+      const found = builtinAuth?.check === undefined ? undefined : await builtinAuth.check(input);
+      return found ?? customAuth.check?.(input);
     },
-    resolve: async (input) => {
-      const baseResolved = builtinAuth === undefined ? undefined : await builtinAuth.resolve(input);
-      if (baseResolved !== undefined) {
-        const extraHeaders = await resolveHeaderMap(config.headers, input.ctx);
-        return {
-          ...baseResolved,
-          auth: {
-            ...baseResolved.auth,
-            baseUrl: baseUrl ?? baseResolved.auth.baseUrl,
-            headers: mergeHeaders(baseResolved.auth.headers, extraHeaders),
-          },
-        };
-      }
-      return customAuth.resolve(input);
-    },
+    resolve: (input) => resolveBuiltinWithOverride(builtinAuth, customAuth, config, baseUrl, input),
   };
+}
+
+function buildOverriddenModels(
+  builtin: Provider,
+  config: CustomProviderConfig,
+  baseUrl: string | undefined,
+  defaultApi: CompatibleApi,
+): readonly Model<Api>[] {
+  const overrides = config.modelOverrides ?? {};
+  const byId = new Map<string, Model<Api>>();
+  for (const model of builtin.getModels()) {
+    const override = overrides[model.id];
+    let nextModel: Model<Api>;
+    if (override === undefined) {
+      const nextBaseUrl = baseUrl ?? model.baseUrl;
+      const nextApi = config.api ?? model.api;
+      nextModel =
+        nextBaseUrl !== model.baseUrl || nextApi !== model.api
+          ? { ...model, baseUrl: nextBaseUrl, api: nextApi }
+          : model;
+    } else {
+      nextModel = applyModelOverride(model, override, baseUrl, config.api);
+    }
+    byId.set(nextModel.id, nextModel);
+  }
+  for (const extra of config.models ?? []) {
+    const built = buildCustomModel(builtin.id, defaultApi, baseUrl ?? "", extra);
+    byId.set(built.id, built);
+  }
+  return [...byId.values()];
+}
+
+function collectOverrideApiStreams(
+  builtin: Provider,
+  config: CustomProviderConfig,
+  defaultApi: CompatibleApi,
+): {
+  readonly builtinApis: ReadonlySet<Api>;
+  readonly overrideStreams: ReadonlyMap<CompatibleApi, ProviderStreams>;
+} {
+  const builtinApis = new Set<Api>(builtin.chatApis ?? builtin.getModels().map((m) => m.api));
+  const candidateApis = new Set<CompatibleApi>();
+  if (config.api !== undefined) {
+    candidateApis.add(config.api);
+  }
+  for (const override of Object.values(config.modelOverrides ?? {})) {
+    if (override.api !== undefined) {
+      candidateApis.add(override.api);
+    }
+  }
+  for (const extra of config.models ?? []) {
+    candidateApis.add(extra.api ?? defaultApi);
+  }
+  const overrideStreams = new Map<CompatibleApi, ProviderStreams>();
+  for (const api of candidateApis) {
+    if (!builtinApis.has(api)) {
+      overrideStreams.set(api, getApiStreamsForCompatibleApi(api));
+    }
+  }
+  return { builtinApis, overrideStreams };
 }
 
 export function wrapBuiltinProviderWithConfig(
@@ -165,36 +252,39 @@ export function wrapBuiltinProviderWithConfig(
   const baseUrl = config.baseUrl ?? builtin.baseUrl;
   const mergedHeaders = mergeHeaders(builtin.headers, config.headers);
   const defaultApi: CompatibleApi = config.api ?? "openai-completions";
-  const overrides = config.modelOverrides ?? {};
-
-  const getModels = (): readonly Model<Api>[] => {
-    const byId = new Map<string, Model<Api>>();
-    for (const model of builtin.getModels()) {
-      const override = overrides[model.id];
-      const nextModel =
-        override === undefined
-          ? baseUrl !== undefined && baseUrl !== model.baseUrl
-            ? { ...model, baseUrl }
-            : model
-          : applyModelOverride(model, override, baseUrl);
-      byId.set(nextModel.id, nextModel);
-    }
-    for (const extra of config.models ?? []) {
-      const built = buildCustomModel(builtin.id, defaultApi, baseUrl ?? "", extra);
-      byId.set(built.id, built);
-    }
-    return [...byId.values()];
-  };
+  const { builtinApis, overrideStreams } = collectOverrideApiStreams(builtin, config, defaultApi);
+  const getModels = () => buildOverriddenModels(builtin, config, baseUrl, defaultApi);
+  const getAllModels =
+    builtin.getAllModels === undefined
+      ? undefined
+      : () => [
+          ...getModels(),
+          ...builtin.getAllModels!().filter((model) => !isModelType(model, "chat")),
+        ];
+  const getOverrideStream = (api: Api): ProviderStreams | undefined =>
+    isCompatibleApi(api) ? overrideStreams.get(api) : undefined;
+  const mergedChatApis = [...new Set<Api>([...builtinApis, ...overrideStreams.keys()])];
 
   return {
     ...builtin,
     name: config.name ?? builtin.name,
     baseUrl,
     headers: mergedHeaders,
-    auth: {
-      ...builtin.auth,
-      apiKey: wrapBuiltinApiKey(builtin, config, baseUrl),
-    },
+    auth: { ...builtin.auth, apiKey: wrapBuiltinApiKey(builtin, config, baseUrl) },
+    ...(mergedChatApis.length > 0 ? { chatApis: mergedChatApis } : {}),
     getModels,
+    ...(getAllModels === undefined ? {} : { getAllModels }),
+    stream: (model, context, options) => {
+      const customStreams = getOverrideStream(model.api);
+      return customStreams === undefined
+        ? builtin.stream(model, context, options)
+        : customStreams.stream(model, context, options);
+    },
+    streamSimple: (model, context, options) => {
+      const customStreams = getOverrideStream(model.api);
+      return customStreams === undefined
+        ? builtin.streamSimple(model, context, options)
+        : customStreams.streamSimple(model, context, options);
+    },
   };
 }

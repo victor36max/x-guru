@@ -6,8 +6,20 @@ import {
   type ProviderHeaders,
   mergeHeaders,
 } from "@earendil-works/pi-ai";
-import { execSync } from "node:child_process";
+import { exec } from "node:child_process";
 import type { CustomProviderConfig } from "./types.js";
+
+function execCommandAsync(command: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    exec(command, { encoding: "utf8", timeout: 5000 }, (error, stdout) => {
+      if (error !== null) {
+        reject(new Error(error.message));
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+}
 
 export async function resolveConfigSecretValue(
   raw: string | undefined,
@@ -26,11 +38,7 @@ export async function resolveConfigSecretValue(
     return cleaned !== undefined && cleaned.length > 0 ? cleaned : undefined;
   }
   if (trimmed.startsWith("!") && trimmed.length > 1) {
-    const output = execSync(trimmed.slice(1).trim(), {
-      encoding: "utf8",
-      timeout: 5000,
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
+    const output = (await execCommandAsync(trimmed.slice(1).trim())).trim();
     return output.length > 0 ? output : undefined;
   }
   return trimmed;

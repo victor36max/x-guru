@@ -29,6 +29,7 @@ export const accountProfile = sqliteTable(
     offlineAnchor: text("offline_anchor").notNull().default(""),
     currentStage: text("current_stage").$type<AccountStage>().notNull().default("pre_1k"),
     xApiEnabled: integer("x_api_enabled", { mode: "boolean" }).notNull().default(true),
+    lastXSyncAt: text("last_x_sync_at"),
     dailyCreditBudget: integer("daily_credit_budget").notNull().default(20),
     byokLlmConfigJson: text("byok_llm_config_json", { mode: "json" }).$type<ByokLlmConfig | null>(),
     availabilityWindowsJson: text("availability_windows_json", { mode: "json" })

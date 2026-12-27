@@ -203,7 +203,7 @@ function PromptDrawerHeader() {
           Ch 16 · 1-Click 4-Prompt Drawer
         </DrawerTitle>
         <DrawerDescription className="text-[12px] text-[#94a3b8]">
-          Context-injected analysis prompts from local SQLite. Copy for $0 or run via BYOK.
+          Context-injected analysis prompts from local SQLite. Copy for $0.
         </DrawerDescription>
       </div>
       <DrawerClose aria-label="Close 4-Prompt Drawer" className={BTN_SECONDARY}>

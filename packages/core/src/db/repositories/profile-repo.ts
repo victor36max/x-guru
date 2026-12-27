@@ -29,6 +29,7 @@ export interface UpdateProfileInput {
   offlineAnchor?: string;
   currentStage?: AccountStage;
   xApiEnabled?: boolean;
+  lastXSyncAt?: string | null;
   dailyCreditBudget?: number;
   byokLlmConfigJson?: ByokLlmConfig | null;
   availabilityWindowsJson?: AvailabilityWindow[];

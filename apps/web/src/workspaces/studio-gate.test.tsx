@@ -4,7 +4,7 @@ import { makePost, mockClipboard, setupStudioFetch } from "../test/studio-test-h
 import { renderAppAtRoute, setFieldValue } from "../test/test-helpers";
 
 async function runListAndBilingualFlow() {
-  setupStudioFetch({ hasByokConfigured: true });
+  setupStudioFetch();
   renderAppAtRoute("/studio");
   fireEvent.click(await screen.findByRole("tab", { name: /List Editor & Bilingual Cleaner/iu }));
 
@@ -29,7 +29,7 @@ async function runListAndBilingualFlow() {
     screen.getByLabelText(/Rough Note or Bilingual Text/iu),
     "In today's fast-paced world, let's dive into why i spent $12 on coffee #growth 🚀",
   );
-  fireEvent.click(screen.getByRole("button", { name: /Sharpen to Plain English/iu }));
+  fireEvent.click(screen.getByRole("button", { name: /Sharpen Locally/iu }));
   expect(await screen.findByTestId("bilingual-word-diff")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: /Apply Cleaned Copy to Composer/iu }));

@@ -2,7 +2,7 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import type { SyntheticEvent } from "react";
+import { type SyntheticEvent, useCallback } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   CheckboxField,
@@ -11,8 +11,14 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
   PORCELAIN_TEXTAREA,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { RadarPostDto, ReplyLogEntryDto } from "../../lib";
+import {
+  type RadarPostDto,
+  type ReplyLogEntryDto,
+  buildSyncTriageAgentPrompt,
+  useAskAgent,
+} from "../../lib";
 import { useCriticTriage } from "./critic-triage-hook";
 import { CriticVerdictBox, TriageLogSection } from "./critic-triage-log";
 
@@ -71,21 +77,45 @@ function CriticInputForm(p: CriticInputFormProps) {
   );
 }
 
-export function CriticTriageCard({ triageItems, publishedPosts }: CriticTriageCardProps) {
-  const s = useCriticTriage(publishedPosts);
+function CriticTriageHeader({ onAskTriageAgent }: { readonly onAskTriageAgent: () => void }) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#cbd5e1] pb-3">
+      <div>
+        <h2 className="text-[15px] font-bold text-[#0f172a]">3-Bucket Critic Triage (Ch 24)</h2>
+        <p className="text-[12px] text-[#475569]">
+          Answer the funny ones, learn from the precise ones (send to V2 backlog), mute the rest.
+        </p>
+      </div>
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="critic-triage-ask-agent-btn"
+        onClick={onAskTriageAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Sync &amp; Triage Replies with Agent</span>
+      </Button>
+    </div>
+  );
+}
 
+export function CriticTriageCard({ triageItems, publishedPosts }: CriticTriageCardProps) {
+  const { askAgent } = useAskAgent();
+  const s = useCriticTriage(publishedPosts);
+  const handleAskTriageAgent = useCallback(() => {
+    const req = buildSyncTriageAgentPrompt({
+      conversationId: publishedPosts[0]?.xPostId ?? undefined,
+      criticHandle: s.criticHandle || undefined,
+      commentText: s.commentText || undefined,
+    });
+    askAgent(req);
+  }, [askAgent, publishedPosts, s.commentText, s.criticHandle]);
   return (
     <section
       aria-label="3-bucket critic triage"
       className={`${PORCELAIN_CARD} space-y-4 p-5`}
       data-testid="critic-triage-card"
     >
-      <div className="border-b border-[#cbd5e1] pb-3">
-        <h2 className="text-[15px] font-bold text-[#0f172a]">3-Bucket Critic Triage (Ch 24)</h2>
-        <p className="text-[12px] text-[#475569]">
-          Answer the funny ones, learn from the precise ones (send to V2 backlog), mute the rest.
-        </p>
-      </div>
+      <CriticTriageHeader onAskTriageAgent={handleAskTriageAgent} />
       <CriticInputForm
         classifyPending={s.classifyPending}
         commentText={s.commentText}

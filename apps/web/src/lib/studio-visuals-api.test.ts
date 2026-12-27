@@ -23,7 +23,6 @@ import {
   triggerPngDownload,
 } from "../workspaces/studio/visuals/visual-canvas-export";
 import {
-  buildContextPrompt,
   createVisualAsset,
   fetchSelfQuoteDuePosts,
   fetchVisualAssets,
@@ -135,13 +134,6 @@ describe("studio-visuals-api client (sync, multiplier, prompts)", () => {
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ posts: [] }));
     await expect(fetchSelfQuoteDuePosts()).resolves.toStrictEqual({ posts: [] });
-
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ pack: { kind: "attacking_hook", title: "Attack" } }),
-    );
-    await expect(
-      buildContextPrompt("attacking_hook", { firstLine: "Hook" }),
-    ).resolves.toMatchObject({ pack: { kind: "attacking_hook" } });
   });
 });
 

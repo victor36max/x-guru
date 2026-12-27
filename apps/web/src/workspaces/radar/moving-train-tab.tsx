@@ -1,6 +1,14 @@
 import type { ReplyCapStatus, ReplyPaceEvaluation } from "@x-guru/core";
+import { Button } from "@ui-sdk/react/button";
 import { useCallback, useState } from "react";
-import type { MovingTrainXApiItemDto, RadarPostDto, ReplyLogEntryDto } from "../../lib";
+import { BTN_PRIMARY, ENAMEL_CARD, SparkleAgentIcon } from "../../components/ui";
+import {
+  type MovingTrainXApiItemDto,
+  type RadarPostDto,
+  type ReplyLogEntryDto,
+  buildMovingTrainsAgentPrompt,
+  useAskAgent,
+} from "../../lib";
 import { FirstTwentyTracker } from "./first-twenty-tracker";
 import { XApiMovingTrainRadarCard } from "./moving-train-xapi-card";
 import { NextDaySelfQuoteCard } from "./next-day-self-quote";
@@ -31,16 +39,38 @@ function createInitialQuoteForm(defaultTopic: string): QuoteCoachFormState {
   };
 }
 
-function OfflineMovingTrainNotice() {
+function AgentMovingTrainsBanner({
+  defaultTopic,
+  onFindWithAgent,
+}: {
+  readonly defaultTopic: string;
+  readonly onFindWithAgent: () => void;
+}) {
   return (
-    <div
-      className="rounded-[8px] border border-[#24345e] bg-[#111b3e] px-4 py-3 text-[13px] text-[#dbe4f5]"
-      data-testid="moving-train-offline-notice"
+    <section
+      className={`${ENAMEL_CARD} flex flex-wrap items-center justify-between gap-3 px-4 py-3.5`}
+      data-testid="moving-train-agent-banner"
     >
-      <span className="font-bold text-white">Local Mode (X API OFF):</span> Paste any climbing
-      post&rsquo;s URL, age in minutes, and views below to run the 6-Point Quote Preflight Coach,
-      copy your quote, and launch directly into X.
-    </div>
+      <div className="space-y-0.5">
+        <p className="text-[14px] font-bold text-white">
+          Ch 14 Moving-Train Radar (&lt;2h Climbing Posts)
+        </p>
+        <p className="text-[12px] text-[#dbe4f5]">
+          Let Agent search live climbing posts across your 3 topics (
+          <code className="font-mono">{defaultTopic || "your locked pillars"}</code>), score the
+          6-point quote preflight, and output an <code className="font-mono">x.com/intent</code>{" "}
+          link.
+        </p>
+      </div>
+      <Button
+        className={BTN_PRIMARY}
+        data-testid="find-moving-trains-agent-btn"
+        onClick={onFindWithAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Find Moving Trains with Agent</span>
+      </Button>
+    </section>
   );
 }
 
@@ -82,17 +112,23 @@ function useMovingTrainForm(defaultTopic: string) {
 }
 
 export function MovingTrainTab(p: MovingTrainTabProps) {
+  const { askAgent } = useAskAgent();
   const s = useMovingTrainForm(p.defaultTopic);
+  const handleFindMovingTrainsWithAgent = useCallback(() => {
+    askAgent(buildMovingTrainsAgentPrompt(p.defaultTopic, p.dailyReplyCount));
+  }, [askAgent, p.dailyReplyCount, p.defaultTopic]);
   return (
     <div className="space-y-5">
+      <AgentMovingTrainsBanner
+        defaultTopic={p.defaultTopic}
+        onFindWithAgent={handleFindMovingTrainsWithAgent}
+      />
       {p.xApiEnabled ? (
         <XApiMovingTrainRadarCard
           defaultTopic={p.defaultTopic}
           onSelectTrain={s.handleSelectLiveTrain}
         />
-      ) : (
-        <OfflineMovingTrainNotice />
-      )}
+      ) : null}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <QuoteCoachCard
           errorMessage={s.errorMessage}

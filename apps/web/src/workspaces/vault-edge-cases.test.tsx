@@ -65,15 +65,11 @@ async function runEmptyAndErrorVaultFlow() {
   renderAppAtRoute("/vault");
 
   expect(await screen.findByText(/No interview sessions yet/iu)).toBeTruthy();
-  expect(screen.getByText(/1-Question-at-a-Time Transcript/iu)).toBeTruthy();
+  expect(screen.getByText(/Saved Interviews & Transcript Archive/iu)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: /Start Interview Session/iu }));
-  expect(await screen.findByText(/Simulated local write error/iu)).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: /Copy Context Interview Prompt/iu }));
-  const promptErr = await screen.findByText(/Could not generate prompt pack/iu);
-  expect(promptErr.getAttribute("role")).toBe("alert");
-  expect(promptErr.className).toContain("text-[#fcc2c7]");
+  fireEvent.click(screen.getByTestId("start-interview-hero-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   fireEvent.click(screen.getByRole("tab", { name: /Story Bank/iu }));
   expect(await screen.findByText(/No matching story cards yet/iu)).toBeTruthy();
@@ -114,13 +110,6 @@ async function runVaultValidationAndTopicEditingFlow() {
   renderAppAtRoute("/vault");
 
   expect(await screen.findByRole("heading", { name: "Founder Origin Interview" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Sharpen to Plain English/iu }));
-  expect(
-    await screen.findByText(/Write your rough or bilingual answer before sharpening/iu),
-  ).toBeTruthy();
-
-  fireEvent.click(screen.getByRole("button", { name: /Append Turn/iu }));
-  expect(await screen.findByText(/Enter a question or answer before adding a turn/iu)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("tab", { name: /Story Bank/iu }));
   fireEvent.click(await screen.findByRole("button", { name: /Edit story Paid \$4,200/iu }));
@@ -148,7 +137,7 @@ describe("VaultWorkspace edge, empty, validation, and error states", () => {
     expect(screen.getByText(/Lock your 3 Topic Pillars first/iu)).toBeTruthy();
   });
 
-  it("validates empty interview turns, edit cancel, and empty topic pillar lock", async () => {
+  it("validates story edit cancel and empty topic pillar lock", async () => {
     await runVaultValidationAndTopicEditingFlow();
     expect(screen.getAllByText(/Lock at least 1 topic pillar/iu).length).toBeGreaterThan(0);
   });

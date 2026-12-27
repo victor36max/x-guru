@@ -5,13 +5,14 @@ import {
   BTN_PRIMARY,
   ENAMEL_CARD,
   PORCELAIN_CARD,
+  SparkleAgentIcon,
 } from "../../../components/ui";
 import type { StoryDto } from "../../../lib";
-import type { HookSlotDraft, StudioDraftState } from "../studio-state";
+import type { StudioDraftState } from "../studio-state";
+import { usePipelineMutations, usePipelineNav } from "./story-series-hooks";
 import {
   STORY_SERIES_STEPS,
   type StoryPipelineState,
-  buildPipelineFromStory,
   buildSchoolAccountantExample,
   isPipelineStepComplete,
 } from "./story-series-state";
@@ -52,82 +53,36 @@ function StepPillButton({
   );
 }
 
-function buildComposerDraftFromPipeline(state: StoryPipelineState) {
-  const hooks: readonly HookSlotDraft[] = ([1, 2, 3, 4, 5] as const).map((slot) => ({
-    slot,
-    text: state.hooks[slot - 1] ?? "",
-    archetype: null,
-    selected: state.selectedHookIndex === slot - 1,
-  }));
-  const seriesClean = state.seriesTemplate.trim();
-  const patch: Partial<StudioDraftState> = {
-    kind: "original",
-    storyId: state.storyId,
-    body: state.tightDraft.trim(),
-    rawDraft: state.storyText.trim(),
-    replyText: state.seededFirstComment.trim(),
-    replyIsSplitLink: false,
-    sendabilityWho: state.sendabilityWho.trim(),
-    sendabilityWhy: state.sendabilityWhy.trim(),
-    deliberateOmission: state.v2Placeholder.trim(),
-    seriesName: seriesClean.length > 0 ? seriesClean : null,
-    seriesPart: seriesClean.length > 0 ? 1 : null,
-    hooks,
-  };
-  return {
-    patch,
-    message: `Transferred 9-step Story-to-Series draft (${seriesClean.length > 0 ? seriesClean : "Episode 1"}) into Composer.`,
-  };
-}
-
-function usePipelineMutations(
-  stories: readonly StoryDto[],
-  setState: React.Dispatch<React.SetStateAction<StoryPipelineState>>,
-) {
-  const handlePatch = useCallback(
-    (patch: Partial<StoryPipelineState>) => {
-      setState((prev) => ({ ...prev, ...patch }));
-    },
-    [setState],
+function PipelineHeaderActions({
+  completedCount,
+  onLoadExample,
+  onTurnStoryWithAgent,
+}: {
+  readonly completedCount: number;
+  readonly onLoadExample: () => void;
+  readonly onTurnStoryWithAgent: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span
+        className="tnum rounded-full border border-[#22b14c] bg-[#080e24] px-2.5 py-0.5 text-[12px] font-bold text-[#86efac]"
+        data-testid="story-series-progress"
+      >
+        {String(completedCount)} / 9 ready
+      </span>
+      <Button
+        className={BTN_PRIMARY}
+        data-testid="story-series-ask-agent-btn"
+        onClick={onTurnStoryWithAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Turn Story into Series with Agent</span>
+      </Button>
+      <Button className={BTN_PORCELAIN_SECONDARY} onClick={onLoadExample}>
+        Load School Accountant Example
+      </Button>
+    </div>
   );
-  const handleSelectStoryId = useCallback(
-    (next: string | null) => {
-      if (next === null || next === "__custom__") {
-        setState(buildSchoolAccountantExample());
-        return;
-      }
-      const match = stories.find((s) => s.id === next);
-      if (match !== undefined) {
-        setState(buildPipelineFromStory(match));
-      }
-    },
-    [setState, stories],
-  );
-  const handleHookChange = useCallback(
-    (idx: number, val: string) => {
-      setState((prev) => {
-        const nextHooks: [string, string, string, string, string] = [...prev.hooks];
-        nextHooks[idx] = val;
-        return { ...prev, hooks: nextHooks };
-      });
-    },
-    [setState],
-  );
-  const handlePickHook = useCallback(
-    (idx: number) => {
-      setState((prev) => {
-        const picked = prev.hooks[idx]?.trim() ?? "";
-        const rest = prev.tightDraft.split(/\r?\n/u).slice(1).join("\n");
-        return {
-          ...prev,
-          selectedHookIndex: idx,
-          tightDraft: picked.length > 0 && rest.length > 0 ? `${picked}\n${rest}` : prev.tightDraft,
-        };
-      });
-    },
-    [setState],
-  );
-  return { handlePatch, handleSelectStoryId, handleHookChange, handlePickHook };
 }
 
 function PipelineHeader(props: {
@@ -135,6 +90,7 @@ function PipelineHeader(props: {
   readonly state: StoryPipelineState;
   readonly onSelectStep: (step: number) => void;
   readonly onLoadExample: () => void;
+  readonly onTurnStoryWithAgent: () => void;
 }) {
   const completedCount = useMemo(
     () => STORY_SERIES_STEPS.filter((s) => isPipelineStepComplete(s.step, props.state)).length,
@@ -151,17 +107,11 @@ function PipelineHeader(props: {
             School Accountant 9-step flow: lived story to repeatable series in 15 minutes.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span
-            className="tnum rounded-full border border-[#22b14c] bg-[#080e24] px-2.5 py-0.5 text-[12px] font-bold text-[#86efac]"
-            data-testid="story-series-progress"
-          >
-            {String(completedCount)} / 9 ready
-          </span>
-          <Button className={BTN_PORCELAIN_SECONDARY} onClick={props.onLoadExample}>
-            Load School Accountant Example
-          </Button>
-        </div>
+        <PipelineHeaderActions
+          completedCount={completedCount}
+          onLoadExample={props.onLoadExample}
+          onTurnStoryWithAgent={props.onTurnStoryWithAgent}
+        />
       </div>
       <ol className="flex flex-wrap gap-1.5">
         {STORY_SERIES_STEPS.map((s) => (
@@ -217,40 +167,19 @@ function PipelineStepHeader({
   );
 }
 
-function usePipelineNav(
-  state: StoryPipelineState,
-  setActiveStep: React.Dispatch<React.SetStateAction<number>>,
-  setState: React.Dispatch<React.SetStateAction<StoryPipelineState>>,
-  onTransferToComposer: (patch: Partial<StudioDraftState>, message: string) => void,
-) {
-  const handlePrev = useCallback(() => {
-    setActiveStep((s) => Math.max(1, s - 1));
-  }, [setActiveStep]);
-  const handleNext = useCallback(() => {
-    setActiveStep((s) => Math.min(9, s + 1));
-  }, [setActiveStep]);
-  const handleLoadExample = useCallback(() => {
-    setState(buildSchoolAccountantExample());
-    setActiveStep(1);
-  }, [setActiveStep, setState]);
-  const handleTransfer = useCallback(() => {
-    const { patch, message } = buildComposerDraftFromPipeline(state);
-    onTransferToComposer(patch, message);
-  }, [onTransferToComposer, state]);
-  return { handlePrev, handleNext, handleLoadExample, handleTransfer };
+interface StudioStorySeriesSectionProps {
+  readonly stories: readonly StoryDto[];
+  readonly onTransferToComposer: (patch: Partial<StudioDraftState>, message: string) => void;
 }
 
 export function StudioStorySeriesSection({
   stories,
   onTransferToComposer,
-}: {
-  readonly stories: readonly StoryDto[];
-  readonly onTransferToComposer: (patch: Partial<StudioDraftState>, message: string) => void;
-}) {
+}: StudioStorySeriesSectionProps) {
   const [activeStep, setActiveStep] = useState(1);
   const [state, setState] = useState<StoryPipelineState>(buildSchoolAccountantExample);
   const muts = usePipelineMutations(stories, setState);
-  const nav = usePipelineNav(state, setActiveStep, setState, onTransferToComposer);
+  const nav = usePipelineNav(state, activeStep, setActiveStep, setState, onTransferToComposer);
   return (
     <section
       aria-label="15-Minute Story-to-Series Pipeline Wizard"
@@ -261,6 +190,7 @@ export function StudioStorySeriesSection({
         activeStep={activeStep}
         onLoadExample={nav.handleLoadExample}
         onSelectStep={setActiveStep}
+        onTurnStoryWithAgent={nav.handleTurnStoryWithAgent}
         state={state}
       />
       <div className={`${PORCELAIN_CARD} space-y-4 p-4`}>

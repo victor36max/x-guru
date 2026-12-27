@@ -11,10 +11,11 @@ import {
   formatStageLabel,
   queryKeys,
   toggleXApi,
+  useAskAgent,
   useLiveEvents,
 } from "../lib";
 import { CommandPalette } from "./command-palette";
-import { MenuIcon, SWITCH_THUMB, SWITCH_TRACK } from "./ui";
+import { MenuIcon, SWITCH_THUMB, SWITCH_TRACK, SparkleAgentIcon } from "./ui";
 
 function AuditionPill({
   activeAudition,
@@ -188,8 +189,46 @@ function ToggleErrorPill({ message }: { readonly message: string | null }) {
   );
 }
 
+function AskAgentTriggerButton({
+  open,
+  onToggle,
+}: {
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}) {
+  return (
+    <Button
+      aria-expanded={open}
+      aria-label="Ask Agent (Cmd+J)"
+      className="inline-flex h-8 items-center gap-1.5 rounded-[4px] border border-[#1e5bff] bg-[#1e5bff] px-2.5 text-[12px] font-bold text-white transition-colors duration-150 hover:bg-[#1548cc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#93c5fd]"
+      data-testid="ask-agent-trigger"
+      onClick={onToggle}
+    >
+      <SparkleAgentIcon className="h-3.5 w-3.5" />
+      <span>Ask Agent</span>
+      <kbd className="tnum hidden rounded-[3px] border border-white/30 bg-[#103194] px-1 py-0.5 text-[10px] font-semibold text-white sm:inline">
+        ⌘J
+      </kbd>
+    </Button>
+  );
+}
+
+function BreakoutPill({ count }: { readonly count: number }) {
+  if (count === 0) return null;
+  return (
+    <Link
+      className="tnum inline-flex items-center gap-1.5 rounded-full border border-[#ffc20e] bg-[#111b3e] px-2.5 py-1 text-[12px] font-semibold text-[#fde07a] transition-colors duration-150 hover:bg-[#1d2b57]"
+      to="/studio"
+    >
+      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ffc20e]" />
+      V2 Breakout ({String(count)})
+    </Link>
+  );
+}
+
 export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu: () => void }) {
   const d = useTopStripData();
+  const { open: agentOpen, toggleDrawer } = useAskAgent();
   const breakoutCount = d.snapshot?.breakoutAlerts.length ?? 0;
 
   return (
@@ -218,20 +257,13 @@ export function TopStatusStrip({ onOpenMobileMenu }: { readonly onOpenMobileMenu
         <ToggleErrorPill message={d.toggleError} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {breakoutCount === 0 ? null : (
-          <Link
-            className="tnum inline-flex items-center gap-1.5 rounded-full border border-[#ffc20e] bg-[#111b3e] px-2.5 py-1 text-[12px] font-semibold text-[#fde07a] transition-colors duration-150 hover:bg-[#1d2b57]"
-            to="/studio"
-          >
-            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#ffc20e]" />
-            V2 Breakout ({String(breakoutCount)})
-          </Link>
-        )}
+        <BreakoutPill count={breakoutCount} />
         <AuditionPill activeAudition={d.snapshot?.activeAuditions[0]} nowMs={d.nowMs} />
         <ReplyCapPill
           capStatus={d.snapshot?.dailyReplyCap.capStatus ?? "ok"}
           count={d.snapshot?.dailyReplyCap.count ?? 0}
         />
+        <AskAgentTriggerButton onToggle={toggleDrawer} open={agentOpen} />
         <CommandPalette xApiEnabled={d.xApiEnabled} />
       </div>
     </header>

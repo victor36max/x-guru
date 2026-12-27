@@ -60,7 +60,6 @@ function handleSettingsMutation(
         ...state.profileResp.credentials,
         hasXApiBearerToken: true,
         maskedBearerToken: "****oken",
-        byokProvidersConfigured: ["grok"],
       },
     };
     return jsonResponse({ credentials: state.profileResp.credentials });

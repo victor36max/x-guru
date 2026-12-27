@@ -2,11 +2,10 @@ import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Textarea } from "@ui-sdk/react/textarea";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
-  ENAMEL_CARD,
   FIELD_DESC_PORCELAIN,
   FIELD_LABEL_PORCELAIN,
   PORCELAIN_CARD,
@@ -14,66 +13,23 @@ import {
   PORCELAIN_TEXTAREA,
   SelectField,
   type SelectOption,
+  SparkleAgentIcon,
 } from "../../../components/ui";
-import type { PostDto } from "../../../lib";
+import { type PostDto, buildV2AgentPrompt, useAskAgent } from "../../../lib";
 import type { StudioDraftState } from "../studio-state";
 import {
   DEFAULT_V2_OPENERS,
   StudioBreakoutBanner,
   V2BridgeCard,
   V2ClustersGrid,
+  V2HeaderStrip,
   V2OpenerButton,
-  V2_EXECUTION_STEPS,
 } from "./v2-bridge-card";
 import { useV2StudioController } from "./v2-hooks";
 
 export { StudioBreakoutBanner };
 
 type V2Ctrl = ReturnType<typeof useV2StudioController>;
-
-function V2HeaderStrip({ ctrl }: { readonly ctrl: V2Ctrl }) {
-  const badgeColor =
-    ctrl.countdown.statusTone === "green"
-      ? "border-[#22b14c] text-[#86efac]"
-      : ctrl.countdown.statusTone === "amber"
-        ? "border-[#ffc20e] text-[#fde047]"
-        : "border-[#e21d2d] text-[#fcc2c7]";
-  return (
-    <section className={`${ENAMEL_CARD} space-y-3 p-4`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[16px] font-bold text-[#f8fafc]">
-            V2 Same-Day Studio (Ch 11 · &gt;=5x Median Rule)
-          </h2>
-          <p className="text-[12px] text-[#94a3b8]">
-            Rolling median:{" "}
-            <span className="tnum font-bold text-white">{String(ctrl.rollingMedian)}</span> views ·
-            Detected breakouts:{" "}
-            <span className="tnum font-bold text-[#fde047]">{String(ctrl.breakouts.length)}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <span
-            className={`tnum rounded-full border bg-[#080e24] px-3 py-1 text-[12px] font-bold ${badgeColor}`}
-            data-testid="v2-elapsed-countdown"
-          >
-            {ctrl.countdown.elapsedLabel} · {ctrl.countdown.sameDayRemainingLabel}
-          </span>
-          <span className="tnum rounded-full border border-[#24345e] bg-[#080e24] px-3 py-1 text-[12px] font-semibold text-[#dbe4f5]">
-            {ctrl.countdown.warmTtlRemainingLabel}
-          </span>
-        </div>
-      </div>
-      <ol className="grid gap-1.5 text-[12px] text-[#dbe4f5] sm:grid-cols-5">
-        {V2_EXECUTION_STEPS.map((step, idx) => (
-          <li key={step} className="rounded-[6px] border border-[#24345e] bg-[#080e24] px-2.5 py-2">
-            <span className="tnum font-bold text-[#ffc20e]">{String(idx + 1)}.</span> {step}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
 
 function V2SelectedPostSnapshot({ ctrl }: { readonly ctrl: V2Ctrl }) {
   if (ctrl.selectedPost === null) {
@@ -151,9 +107,11 @@ function V2SourceSelector({ ctrl }: { readonly ctrl: V2Ctrl }) {
 function V2MinerHeader({
   ctrl,
   xApiEnabled,
+  onAskV2Agent,
 }: {
   readonly ctrl: V2Ctrl;
   readonly xApiEnabled: boolean;
+  readonly onAskV2Agent: () => void;
 }) {
   const canSyncLive =
     xApiEnabled && ctrl.selectedPost?.xPostId !== null && ctrl.selectedPost?.xPostId !== undefined;
@@ -161,29 +119,27 @@ function V2MinerHeader({
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h3 className="text-[15px] font-bold text-[#0f172a]">
-          AI Comment Gap &amp; Objection Miner
+          V2 Comment Gap &amp; Objection Miner
         </h3>
         <p className="text-[12px] text-[#475569]">
-          Extracts every &ldquo;you forgot&rdquo; gap and &ldquo;this is wrong because&rdquo;
-          objection.
+          Group replies locally or ask Agent to pull live replies via{" "}
+          <code className="font-mono">xguru_x_get_post_replies</code> and stage your Ch 11 V2 draft.
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
+        <Button className={BTN_PRIMARY} data-testid="v2-ask-agent-btn" onClick={onAskV2Agent}>
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Ask Agent</span>
+        </Button>
         {canSyncLive ? (
           <Button
-            className={BTN_PRIMARY}
+            className={BTN_PORCELAIN_SECONDARY}
             disabled={ctrl.syncPending}
             onClick={ctrl.handleSyncReplies}
           >
             {ctrl.syncPending ? "Syncing Replies…" : "Sync Live Replies from X (1 Call)"}
           </Button>
-        ) : (
-          <span className="rounded-full border border-[#cbd5e1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
-            {xApiEnabled
-              ? "Link an X Post ID to sync live replies, or paste below"
-              : "Local Mode (X API OFF) — Paste replies below"}
-          </span>
-        )}
+        ) : null}
         <Button className={BTN_PORCELAIN_SECONDARY} onClick={ctrl.handleLoadSamples}>
           Load Sample Replies
         </Button>
@@ -219,16 +175,18 @@ function V2MinerStatus({ ctrl }: { readonly ctrl: V2Ctrl }) {
 function V2MinerPanel({
   ctrl,
   xApiEnabled,
+  onAskV2Agent,
 }: {
   readonly ctrl: V2Ctrl;
   readonly xApiEnabled: boolean;
+  readonly onAskV2Agent: () => void;
 }) {
   return (
     <div className="space-y-2 border-t border-[#cbd5e1] pt-3">
-      <V2MinerHeader ctrl={ctrl} xApiEnabled={xApiEnabled} />
+      <V2MinerHeader ctrl={ctrl} onAskV2Agent={onAskV2Agent} xApiEnabled={xApiEnabled} />
       <Field className="space-y-1">
         <FieldLabel className={FIELD_LABEL_PORCELAIN}>
-          V1 Replies to Mine (one per line, optional @handle: prefix)
+          V1 Replies to Group Locally (one per line, optional @handle: prefix)
         </FieldLabel>
         <Textarea
           className={`${PORCELAIN_TEXTAREA} min-h-[112px]`}
@@ -237,22 +195,29 @@ function V2MinerPanel({
           value={ctrl.commentsRaw}
         />
         <FieldDescription className={FIELD_DESC_PORCELAIN}>
-          Human-in-the-loop rule: mines gaps and objections only — never writes final posts.
+          Human-in-the-loop rule: mines gaps and objections only — never writes or publishes final
+          posts automatically.
         </FieldDescription>
       </Field>
       <div className="flex flex-wrap items-center gap-2">
         <Button className={BTN_PRIMARY} disabled={ctrl.minePending} onClick={ctrl.handleRunMine}>
           {ctrl.minePending ? "Mining Comments…" : "Mine Gaps & Objections"}
         </Button>
-        {ctrl.mined === null ? null : (
-          <Button className={BTN_PORCELAIN_SECONDARY} onClick={ctrl.handleCopyPrompt}>
-            Copy Miner Prompt
-          </Button>
-        )}
+        <Button className={BTN_PORCELAIN_SECONDARY} onClick={onAskV2Agent}>
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Mine &amp; Stage V2 with Agent</span>
+        </Button>
       </div>
       <V2MinerStatus ctrl={ctrl} />
     </div>
   );
+}
+
+interface StudioV2SectionProps {
+  readonly allPosts: readonly PostDto[];
+  readonly nowMs: number;
+  readonly xApiEnabled: boolean;
+  readonly onCreateV2Draft: (patch: Partial<StudioDraftState>, message: string) => void;
 }
 
 export function StudioV2Section({
@@ -260,20 +225,26 @@ export function StudioV2Section({
   nowMs,
   xApiEnabled,
   onCreateV2Draft,
-}: {
-  readonly allPosts: readonly PostDto[];
-  readonly nowMs: number;
-  readonly xApiEnabled: boolean;
-  readonly onCreateV2Draft: (patch: Partial<StudioDraftState>, message: string) => void;
-}) {
+}: StudioV2SectionProps) {
+  const { askAgent } = useAskAgent();
   const ctrl = useV2StudioController(allPosts, nowMs, onCreateV2Draft);
   const openers = ctrl.mined?.suggestedV2Openers ?? DEFAULT_V2_OPENERS;
+  const handleAskV2Agent = useCallback(() => {
+    askAgent(
+      buildV2AgentPrompt({
+        postId: ctrl.selectedPost?.id,
+        v1Body: ctrl.selectedPost?.body ?? ctrl.manualV1Body,
+        conversationId: ctrl.selectedPost?.xPostId ?? null,
+        commentsRaw: ctrl.commentsRaw,
+      }),
+    );
+  }, [askAgent, ctrl.commentsRaw, ctrl.manualV1Body, ctrl.selectedPost]);
   return (
     <div className="space-y-4" data-testid="v2-studio-section">
       <V2HeaderStrip ctrl={ctrl} />
       <section className={`${PORCELAIN_CARD} space-y-4 p-4`}>
         <V2SourceSelector ctrl={ctrl} />
-        <V2MinerPanel ctrl={ctrl} xApiEnabled={xApiEnabled} />
+        <V2MinerPanel ctrl={ctrl} onAskV2Agent={handleAskV2Agent} xApiEnabled={xApiEnabled} />
         <div className="space-y-2 border-t border-[#cbd5e1] pt-3">
           <h3 className="text-[15px] font-bold text-[#0f172a]">V2 Announcement Openers (Step 4)</h3>
           <div className="space-y-2">

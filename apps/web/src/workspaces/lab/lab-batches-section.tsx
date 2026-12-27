@@ -166,13 +166,7 @@ function BatchStatsRow({ batch }: { readonly batch: BatchOfThirtyCohort }) {
   );
 }
 
-function BatchCard({
-  batch,
-  hasByokConfigured,
-}: {
-  readonly batch: BatchOfThirtyCohort;
-  readonly hasByokConfigured: boolean;
-}) {
+function BatchCard({ batch }: { readonly batch: BatchOfThirtyCohort }) {
   return (
     <article
       className="rounded-[6px] border border-[#cbd5e1] bg-white p-4"
@@ -190,7 +184,7 @@ function BatchCard({
               : `${String(batch.remainingPosts)} post(s) remaining in this batch.`}
           </p>
         </div>
-        <LabBatchRetroDialog batch={batch} hasByokConfigured={hasByokConfigured} />
+        <LabBatchRetroDialog batch={batch} />
       </div>
       <div className="mt-3">
         <ProgressBarField
@@ -209,11 +203,9 @@ function BatchCard({
 export function LabBatchesSection({
   batchesData,
   posts,
-  hasByokConfigured,
 }: {
   readonly batchesData: BatchesResponseDto;
   readonly posts: readonly VaultLabPostDto[];
-  readonly hasByokConfigured: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -235,11 +227,7 @@ export function LabBatchesSection({
         ) : (
           <div className="space-y-3">
             {batchesData.batches.map((batch) => (
-              <BatchCard
-                key={batch.batchNumber}
-                batch={batch}
-                hasByokConfigured={hasByokConfigured}
-              />
+              <BatchCard key={batch.batchNumber} batch={batch} />
             ))}
           </div>
         )}

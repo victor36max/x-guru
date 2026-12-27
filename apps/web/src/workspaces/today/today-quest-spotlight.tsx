@@ -9,8 +9,9 @@ import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
   PORCELAIN_INPUT,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { QuestDayRecordDto } from "../../lib";
+import { type QuestDayRecordDto, buildQuestSpotlightAgentPrompt, useAskAgent } from "../../lib";
 
 type WorkspacePath = "/" | "/studio" | "/radar" | "/vault" | "/lab";
 
@@ -102,16 +103,26 @@ function ActiveMissionActions({
   isPending,
   onMarkActive,
   onMarkDone,
+  onAskAgent,
 }: {
   readonly nextDay: QuestDayDefinition;
   readonly isInProgress: boolean;
   readonly isPending: boolean;
   readonly onMarkActive: () => void;
   readonly onMarkDone: () => void;
+  readonly onAskAgent: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <MissionToolLink def={nextDay} primary />
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="quest-spotlight-ask-agent-btn"
+        onClick={onAskAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent</span>
+      </Button>
       {isInProgress ? null : (
         <Button
           className={BTN_PORCELAIN_SECONDARY}
@@ -141,6 +152,7 @@ function ActiveMissionDetails({
   isPending,
   onMarkActive,
   onMarkDone,
+  onAskAgent,
 }: {
   readonly nextDay: QuestDayDefinition;
   readonly savedNotes: string;
@@ -148,6 +160,7 @@ function ActiveMissionDetails({
   readonly isPending: boolean;
   readonly onMarkActive: () => void;
   readonly onMarkDone: () => void;
+  readonly onAskAgent: () => void;
 }) {
   const targetLabel = nextDay.dailyPostTarget === 1 ? "post" : "posts";
   return (
@@ -173,6 +186,7 @@ function ActiveMissionDetails({
         isInProgress={isInProgress}
         isPending={isPending}
         nextDay={nextDay}
+        onAskAgent={onAskAgent}
         onMarkActive={onMarkActive}
         onMarkDone={onMarkDone}
       />
@@ -213,23 +227,37 @@ function useSpotlightHandlers(p: ActiveMissionSpotlightProps) {
   return { noteDraft, setNoteDraft, onMarkDone, onMarkActive, onSaveNoteSubmit };
 }
 
+function QuestCompleteBanner() {
+  return (
+    <div className="border-b border-[#cbd5e1] bg-[#f0fdf4] px-5 py-4">
+      <p className="text-[14px] font-bold text-[#125c28]">
+        All 30 stations completed — Month 1 Zero-to-Traction roadmap done
+      </p>
+      <p className="mt-1 text-[13px] text-[#0f172a]">
+        Move to Month 2 series building and Month 3 winner scaling below. Protect your winning shape
+        and do not start a side podcast.
+      </p>
+    </div>
+  );
+}
+
 export function ActiveMissionSpotlight(props: ActiveMissionSpotlightProps) {
+  const { askAgent } = useAskAgent();
   const h = useSpotlightHandlers(props);
-
-  if (props.nextDay === undefined) {
-    return (
-      <div className="border-b border-[#cbd5e1] bg-[#f0fdf4] px-5 py-4">
-        <p className="text-[14px] font-bold text-[#125c28]">
-          All 30 stations completed — Month 1 Zero-to-Traction roadmap done
-        </p>
-        <p className="mt-1 text-[13px] text-[#0f172a]">
-          Move to Month 2 series building and Month 3 winner scaling below. Protect your winning
-          shape and do not start a side podcast.
-        </p>
-      </div>
+  const handleAskQuestAgent = useCallback(() => {
+    const day = props.nextDay;
+    if (day === undefined) return;
+    askAgent(
+      buildQuestSpotlightAgentPrompt({
+        day: day.day,
+        phaseLabel: day.phaseLabel,
+        task: day.task,
+        workspace: day.workspace,
+      }),
     );
-  }
+  }, [askAgent, props.nextDay]);
 
+  if (props.nextDay === undefined) return <QuestCompleteBanner />;
   return (
     <div
       className="space-y-3 border-b border-[#cbd5e1] bg-[#eff4ff] px-5 py-4"
@@ -239,6 +267,7 @@ export function ActiveMissionSpotlight(props: ActiveMissionSpotlightProps) {
         isInProgress={props.record?.status === "in_progress"}
         isPending={props.isPending}
         nextDay={props.nextDay}
+        onAskAgent={handleAskQuestAgent}
         onMarkActive={h.onMarkActive}
         onMarkDone={h.onMarkDone}
         savedNotes={props.record?.notes ?? ""}

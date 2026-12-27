@@ -4,14 +4,17 @@ import {
   type ScoredReplyCandidate,
   rankReplyTargets,
 } from "@x-guru/core";
+import { Button } from "@ui-sdk/react/button";
 import { useCallback, useMemo, useState } from "react";
-import { PORCELAIN_CARD } from "../../components/ui";
+import { BTN_PRIMARY, PORCELAIN_CARD, SparkleAgentIcon } from "../../components/ui";
 import {
   type AudienceCrmContactDto,
   type LiveAuditionItemDto,
   type RadarPostDto,
   type ReplyLogEntryDto,
+  buildSyncTriageAgentPrompt,
   formatCountdownMs,
+  useAskAgent,
 } from "../../lib";
 import { CriticTriageCard } from "./critic-triage-card";
 import { CrmAndTargetsPanel } from "./crm-and-targets-panel";
@@ -149,9 +152,11 @@ function buildRankedInbox(
 function ReplySprintHeader({
   firstAudition,
   nowMs,
+  onSyncAndTriageWithAgent,
 }: {
   readonly firstAudition: LiveAuditionItemDto | undefined;
   readonly nowMs: number;
+  readonly onSyncAndTriageWithAgent: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cbd5e1] pb-3">
@@ -164,12 +169,22 @@ function ReplySprintHeader({
           (20 vs 5).
         </p>
       </div>
-      {firstAudition === undefined ? null : (
-        <span className="tnum rounded-full border border-[#1e5bff] bg-[#eff6ff] px-2.5 py-1 text-[11px] font-bold text-[#1548cc]">
-          {formatCountdownMs(Math.max(0, Date.parse(firstAudition.auditionEndsAt) - nowMs))} left in
-          2h window
-        </span>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {firstAudition === undefined ? null : (
+          <span className="tnum rounded-full border border-[#1e5bff] bg-[#eff6ff] px-2.5 py-1 text-[11px] font-bold text-[#1548cc]">
+            {formatCountdownMs(Math.max(0, Date.parse(firstAudition.auditionEndsAt) - nowMs))} left
+            in 2h window
+          </span>
+        )}
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="why-sync-triage-agent-btn"
+          onClick={onSyncAndTriageWithAgent}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Sync &amp; Triage Replies with Agent</span>
+        </Button>
+      </div>
     </div>
   );
 }
@@ -181,15 +196,55 @@ interface WhyReplySprintSectionProps {
   readonly rankedInbox: ReturnType<typeof buildRankedInbox>;
 }
 
+function WhyReplySprintComposerRow(x: {
+  readonly p: WhyInboxTabProps;
+  readonly s: ReturnType<typeof useWhyInboxState>;
+  readonly firstAuditionPostId: string | null;
+}) {
+  return (
+    <WhyReplyComposer
+      activeAuditionPostId={x.firstAuditionPostId}
+      capStatus={x.p.capStatus}
+      dailyReplyCount={x.p.dailyReplyCount}
+      errorMessage={x.s.errorMessage}
+      onErrorMessage={x.s.setErrorMessage}
+      onReplyHandleChange={x.s.onHandleChange}
+      onReplyIsMutualChange={x.s.onMutualChange}
+      onReplyLogged={x.s.onReplyLogged}
+      onSavedMessage={x.s.setSavedMessage}
+      pace={x.p.pace}
+      replyHandle={x.s.target.handle}
+      replyIsMutual={x.s.target.isMutual}
+      replyParentText={x.s.target.parentText}
+      replyXPostId={x.s.target.xPostId}
+      savedMessage={x.s.savedMessage}
+    />
+  );
+}
+
 function WhyReplySprintSection({ p, s, mutualHandles, rankedInbox }: WhyReplySprintSectionProps) {
+  const { askAgent } = useAskAgent();
   const firstAudition = p.activeAuditions.at(0);
+  const handleSyncAndTriage = useCallback(() => {
+    askAgent(
+      buildSyncTriageAgentPrompt({
+        conversationId: s.conversationId || undefined,
+        dailyReplyCount: p.dailyReplyCount,
+        incomingCount: s.incomingItems.length,
+      }),
+    );
+  }, [askAgent, p.dailyReplyCount, s.conversationId, s.incomingItems.length]);
   return (
     <section
       aria-label="2-hour reply sprint inbox"
       className={`${PORCELAIN_CARD} space-y-4 p-5`}
       data-testid="why-reply-sprint-card"
     >
-      <ReplySprintHeader firstAudition={firstAudition} nowMs={p.nowMs} />
+      <ReplySprintHeader
+        firstAudition={firstAudition}
+        nowMs={p.nowMs}
+        onSyncAndTriageWithAgent={handleSyncAndTriage}
+      />
       {p.xApiEnabled ? (
         <XApiRepliesSyncBar
           conversationId={s.conversationId}
@@ -204,23 +259,7 @@ function WhyReplySprintSection({ p, s, mutualHandles, rankedInbox }: WhyReplySpr
         onSelectComment={s.onSelectComment}
         rankedInbox={rankedInbox}
       />
-      <WhyReplyComposer
-        activeAuditionPostId={firstAudition?.postId ?? null}
-        capStatus={p.capStatus}
-        dailyReplyCount={p.dailyReplyCount}
-        errorMessage={s.errorMessage}
-        onErrorMessage={s.setErrorMessage}
-        onReplyHandleChange={s.onHandleChange}
-        onReplyIsMutualChange={s.onMutualChange}
-        onReplyLogged={s.onReplyLogged}
-        onSavedMessage={s.setSavedMessage}
-        pace={p.pace}
-        replyHandle={s.target.handle}
-        replyIsMutual={s.target.isMutual}
-        replyParentText={s.target.parentText}
-        replyXPostId={s.target.xPostId}
-        savedMessage={s.savedMessage}
-      />
+      <WhyReplySprintComposerRow firstAuditionPostId={firstAudition?.postId ?? null} p={p} s={s} />
     </section>
   );
 }

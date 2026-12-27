@@ -16,7 +16,8 @@ function trackPageErrors(page: Page) {
 }
 
 async function runOfflineMovingTrainChecks(page: Page) {
-  await expect(page.getByTestId("moving-train-offline-notice")).toBeVisible();
+  await expect(page.getByTestId("moving-train-offline-notice")).toHaveCount(0);
+  await expect(page.getByTestId("find-moving-trains-agent-btn")).toBeVisible();
   const coach = page.getByTestId("quote-coach-card");
   await coach
     .getByLabel("Source X Post URL")

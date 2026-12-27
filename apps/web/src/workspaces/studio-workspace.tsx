@@ -1,14 +1,19 @@
 import type { AvailabilityWindow } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
-import { BTN_SECONDARY, SKELETON_ENAMEL } from "../components/ui";
-import { formatHandle, formatStageLabel, useLiveEvents } from "../lib";
+import { useCallback } from "react";
+import { BTN_PRIMARY, BTN_SECONDARY, SKELETON_ENAMEL, SparkleAgentIcon } from "../components/ui";
+import {
+  buildStudioHeaderPrompt,
+  formatHandle,
+  formatStageLabel,
+  useAskAgent,
+  useLiveEvents,
+} from "../lib";
 import {
   StudioBreakoutBanner,
-  StudioFourPromptsDrawer,
   StudioPublishGateDialog,
   StudioShipOrTrashStrip,
-  extractFirstTwoLines,
 } from "./studio/index";
 import { StudioAllTabPanels } from "./studio/studio-tab-panels";
 import { useStudioController } from "./studio/use-studio-controller";
@@ -80,8 +85,6 @@ function StudioTabBar({
 function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly nowMs: number }) {
   const profile = ctrl.queries.profileQuery.data?.profile;
   const windows = profile?.availabilityWindowsJson ?? EMPTY_WINDOWS;
-  const hasByok =
-    (ctrl.queries.profileQuery.data?.credentials.byokProvidersConfigured.length ?? 0) > 0;
   return (
     <>
       <StudioBreakoutBanner breakouts={ctrl.breakouts} onOpenV2={ctrl.onOpenV2Studio} />
@@ -114,24 +117,23 @@ function StudioTabsBody({ ctrl, nowMs }: { readonly ctrl: StudioCtrl; readonly n
         open={ctrl.gateOpen}
         xApiEnabled={profile?.xApiEnabled ?? false}
       />
-      <StudioFourPromptsDrawer
-        activeFirstLine={extractFirstTwoLines(ctrl.draft.body).line1}
-        hasByokConfigured={hasByok}
-        onOpenChange={ctrl.setPromptDrawerOpen}
-        open={ctrl.promptDrawerOpen}
-      />
     </>
   );
 }
 
 export function StudioWorkspace() {
   const { nowMs } = useLiveEvents();
+  const { askAgent } = useAskAgent();
   const ctrl = useStudioController(nowMs);
   const profile = ctrl.queries.profileQuery.data?.profile;
   const subtitle =
     profile === undefined
       ? "Loading Studio writing desk…"
       : `${formatHandle(profile.handle)} · ${formatStageLabel(profile.currentStage)} · Porcelain writing desk · Visual Canvas & V2 Studio`;
+
+  const handleAskStudioAgent = useCallback(() => {
+    askAgent(buildStudioHeaderPrompt(ctrl.activeTab, ctrl.draft.postId, ctrl.draft.body));
+  }, [askAgent, ctrl.activeTab, ctrl.draft.body, ctrl.draft.postId]);
 
   return (
     <div className="space-y-5">
@@ -145,8 +147,13 @@ export function StudioWorkspace() {
           </div>
           <p className="mt-1 text-[14px] text-[#94a3b8]">{subtitle}</p>
         </div>
-        <Button className={BTN_SECONDARY} onClick={ctrl.onOpenPromptDrawer}>
-          Ch 16 · 4-Prompt Drawer
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="studio-ask-agent-btn"
+          onClick={handleAskStudioAgent}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Ask Agent</span>
         </Button>
       </div>
       {ctrl.queries.profileQuery.isError || ctrl.queries.postsQuery.isError ? (

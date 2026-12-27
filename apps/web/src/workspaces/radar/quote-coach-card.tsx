@@ -7,15 +7,18 @@ import {
   BTN_PRIMARY,
   FormStatusLine,
   PORCELAIN_CARD,
+  SparkleAgentIcon,
 } from "../../components/ui";
 import {
   buildClientPostIntentUrl,
+  buildQuoteCoachAgentPrompt,
   copyWithCallback,
   createRadarPost,
   extractXPostIdFromUrl,
   markRadarPostPublished,
   queryKeys,
   runQuoteCoach,
+  useAskAgent,
 } from "../../lib";
 import {
   PreflightChecklist,
@@ -94,11 +97,20 @@ function QuoteCoachActions(p: {
   readonly quoteIntentUrl: string;
   readonly onCopy: () => void;
   readonly onSave: () => void;
+  readonly onAskAgent: () => void;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       <Button className={BTN_PRIMARY} disabled={p.verifyPending} type="submit">
         {p.verifyPending ? "Checking…" : "Run 6-Point Preflight"}
+      </Button>
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="quote-coach-ask-agent-btn"
+        onClick={p.onAskAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Coach Quote with Agent</span>
       </Button>
       <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onCopy}>
         Copy Quote
@@ -237,6 +249,7 @@ function buildLiveValidation(
 }
 
 export function QuoteCoachCard(p: QuoteCoachCardProps) {
+  const { askAgent } = useAskAgent();
   const parsedAge = parseAgeMinutes(p.form.sourceAgeMinutes);
   const mut = useQuoteCoachMutations(p, parsedAge);
   const liveValidation = useMemo(() => buildLiveValidation(p.form, parsedAge), [p.form, parsedAge]);
@@ -252,6 +265,9 @@ export function QuoteCoachCard(p: QuoteCoachCardProps) {
     mut.verifyMutation.mutate,
     mut.saveQuoteMutation.mutate,
   );
+  const handleAskQuoteAgent = useCallback(() => {
+    askAgent(buildQuoteCoachAgentPrompt({ ...p.form, sourceAgeMinutes: parsedAge }));
+  }, [askAgent, p.form, parsedAge]);
   return (
     <form
       className={`${PORCELAIN_CARD} space-y-4 p-5`}
@@ -263,6 +279,7 @@ export function QuoteCoachCard(p: QuoteCoachCardProps) {
       <QuoteDraftSection form={p.form} onUpdateField={h.handleFieldUpdate} />
       <PreflightChecklist validation={activeValidation} />
       <QuoteCoachActions
+        onAskAgent={handleAskQuoteAgent}
         onCopy={h.handleCopy}
         onSave={h.handleSave}
         quoteIntentUrl={quoteIntentUrl}

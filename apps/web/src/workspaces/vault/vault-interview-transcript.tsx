@@ -1,20 +1,15 @@
 import type { InterviewTurn } from "@x-guru/core";
 import { Button } from "@ui-sdk/react/button";
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field";
-import { Textarea } from "@ui-sdk/react/textarea";
 import { useCallback } from "react";
 import {
   BTN_PORCELAIN_SECONDARY,
   BTN_PRIMARY,
-  FIELD_DESC_PORCELAIN,
-  FIELD_LABEL_PORCELAIN,
   FormStatusLine,
   PORCELAIN_CARD,
-  PORCELAIN_TEXTAREA,
-  SelectField,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import type { BilingualCleanResponseDto, InterviewSessionDto } from "../../lib";
-import { TURN_ROLE_OPTIONS, useInterviewTurnControls } from "./vault-interview-hooks";
+import type { InterviewSessionDto } from "../../lib";
+import { useInterviewArchiveControls } from "./vault-interview-hooks";
 
 function TurnItem({
   turn,
@@ -67,32 +62,35 @@ function TurnItem({
   );
 }
 
-function BilingualDiffBox({ preview }: { readonly preview: BilingualCleanResponseDto }) {
+function SessionActionBar({
+  completed,
+  onContinueWithAgent,
+  onExtractStoriesWithAgent,
+}: {
+  readonly completed: boolean;
+  readonly onContinueWithAgent: () => void;
+  readonly onExtractStoriesWithAgent: () => void;
+}) {
   return (
-    <div
-      className="rounded-[6px] border border-[#22b14c] bg-[#ecfdf1] p-3.5 text-[13px] text-[#0f172a]"
-      data-testid="bilingual-clean-preview"
-    >
-      <p className="font-bold text-[#125c28]">
-        Plain Human English Preview ({String(preview.changesCount)} edits · offline deterministic)
-      </p>
-      <p className="mt-1.5 leading-[1.55]">{preview.cleanedText}</p>
-      <div className="mt-2 flex flex-wrap gap-1 text-[12px]">
-        {preview.wordDiff.map((seg, idx) => (
-          <span
-            key={`${seg.kind}-${String(idx)}`}
-            className={
-              seg.kind === "removed"
-                ? "rounded-[3px] bg-[#fcc2c7] px-1 text-[#b31623] line-through"
-                : seg.kind === "added"
-                  ? "rounded-[3px] bg-[#bbf7d0] px-1 font-semibold text-[#125c28]"
-                  : "text-[#0f172a]"
-            }
-          >
-            {seg.text}
-          </span>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center gap-2">
+      {completed ? null : (
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="continue-interview-agent-btn"
+          onClick={onContinueWithAgent}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Continue Interview with Agent</span>
+        </Button>
+      )}
+      <Button
+        className={BTN_PORCELAIN_SECONDARY}
+        data-testid="extract-stories-agent-btn"
+        onClick={onExtractStoriesWithAgent}
+      >
+        <SparkleAgentIcon className="h-3.5 w-3.5" />
+        <span>Ask Agent to Extract Stories</span>
+      </Button>
     </div>
   );
 }
@@ -102,89 +100,90 @@ function SessionHeader({
   starterQuestion,
   isCompleting,
   onComplete,
+  onContinueWithAgent,
+  onExtractStoriesWithAgent,
 }: {
   readonly session: InterviewSessionDto;
   readonly starterQuestion: string | undefined;
   readonly isCompleting: boolean;
   readonly onComplete: () => void;
+  readonly onContinueWithAgent: () => void;
+  readonly onExtractStoriesWithAgent: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#cbd5e1] px-5 py-4">
-      <div>
-        <h3 className="text-[15px] font-bold text-[#0f172a]">{session.title}</h3>
-        {starterQuestion === undefined ? null : (
-          <p className="mt-0.5 text-[13px] font-medium text-[#1548cc]">
-            Starter Q{String(session.starterQuestionIndex)}: {starterQuestion}
-          </p>
+    <div className="space-y-3 border-b border-[#cbd5e1] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-[15px] font-bold text-[#0f172a]">{session.title}</h3>
+          {starterQuestion === undefined ? null : (
+            <p className="mt-0.5 text-[13px] font-medium text-[#1548cc]">
+              Starter Q{String(session.starterQuestionIndex)}: {starterQuestion}
+            </p>
+          )}
+        </div>
+        {session.status === "completed" ? (
+          <span className="rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[12px] font-bold text-[#125c28]">
+            Completed
+          </span>
+        ) : (
+          <Button className={BTN_PORCELAIN_SECONDARY} disabled={isCompleting} onClick={onComplete}>
+            {isCompleting ? "Closing…" : "Mark Session Complete"}
+          </Button>
         )}
       </div>
-      {session.status === "completed" ? (
-        <span className="rounded-full border border-[#22b14c] bg-[#ecfdf1] px-2.5 py-0.5 text-[12px] font-bold text-[#125c28]">
-          Completed
-        </span>
-      ) : (
-        <Button className={BTN_PORCELAIN_SECONDARY} disabled={isCompleting} onClick={onComplete}>
-          {isCompleting ? "Closing…" : "Mark Session Complete"}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function TurnComposerForm({ c }: { readonly c: ReturnType<typeof useInterviewTurnControls> }) {
-  return (
-    <form className="space-y-3 border-t border-[#cbd5e1] pt-4" onSubmit={c.onSubmitTurn}>
-      <SelectField
-        items={TURN_ROLE_OPTIONS}
-        label="Turn Speaker"
-        onValueChange={c.onRoleChange}
-        value={c.role}
+      <SessionActionBar
+        completed={session.status === "completed"}
+        onContinueWithAgent={onContinueWithAgent}
+        onExtractStoriesWithAgent={onExtractStoriesWithAgent}
       />
-      <Field className="space-y-1.5" name="interviewTurnText">
-        <FieldLabel className={FIELD_LABEL_PORCELAIN}>
-          Rough / Bilingual Answer or Follow-Up Question
-        </FieldLabel>
-        <Textarea
-          className={PORCELAIN_TEXTAREA}
-          onValueChange={c.setRawText}
-          placeholder="Write the ugly true answer—exact prices, years, mistakes, or mixed-language notes…"
-          rows={3}
-          value={c.rawText}
-        />
-        <FieldDescription className={FIELD_DESC_PORCELAIN}>
-          Zero voice input: rough text or bilingual brain-dumps sharpen cleanly offline.
-        </FieldDescription>
-      </Field>
-      {c.cleanPreview === null ? null : <BilingualDiffBox preview={c.cleanPreview} />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button className={BTN_PORCELAIN_SECONDARY} disabled={c.isCleaning} onClick={c.onSharpen}>
-            {c.isCleaning ? "Sharpening…" : "Sharpen to Plain English"}
-          </Button>
-          <Button className={BTN_PRIMARY} disabled={c.isSavingTurn} type="submit">
-            {c.isSavingTurn ? "Saving…" : "Append Turn"}
-          </Button>
-        </div>
-        <FormStatusLine
-          errorMessage={c.errorMessage}
-          idleMessage="Every creator turn can be extracted to Story Bank."
-          savedMessage={c.statusMessage}
-        />
-      </div>
-    </form>
+    </div>
   );
 }
 
 function EmptyTranscriptCard() {
   return (
-    <section className={`${PORCELAIN_CARD} p-5`}>
-      <h3 className="text-[15px] font-bold text-[#0f172a]">1-Question-at-a-Time Transcript</h3>
+    <section className={`${PORCELAIN_CARD} p-5`} data-testid="interview-transcript-archive">
+      <h3 className="text-[15px] font-bold text-[#0f172a]">
+        Saved Interviews &amp; Transcript Archive
+      </h3>
       <p className="mt-2 max-w-[68ch] text-[14px] leading-[1.55] text-[#475569]">
-        Start an interview session on the left using any of the 10 Ch 6 starter questions. Drop
-        rough notes or bilingual answers—no voice recording needed—then extract concrete moments
-        directly into your Personal Story Bank.
+        Click <strong>Start Interview with Agent</strong> on the left to launch a
+        1-question-at-a-time Ch 6 Life Interview. Every question, rough or bilingual answer, and
+        extracted story syncs here automatically.
       </p>
     </section>
+  );
+}
+
+function InterviewTurnsBody({
+  turns,
+  isExtracting,
+  onExtractTurn,
+}: {
+  readonly turns: InterviewSessionDto["turnsJson"];
+  readonly isExtracting: boolean;
+  readonly onExtractTurn: (raw: string, sharpened: string | undefined) => void;
+}) {
+  if (turns.length === 0) {
+    return (
+      <p className="rounded-[6px] border border-[#cbd5e1] bg-white p-4 text-[13px] text-[#475569]">
+        No turns logged yet. Click <strong>Continue Interview with Agent</strong> above to answer
+        the first question in Ask Agent.
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-2.5" data-testid="interview-turns-list">
+      {turns.map((turn, idx) => (
+        <TurnItem
+          key={turn.id}
+          isExtracting={isExtracting}
+          onExtract={onExtractTurn}
+          turn={turn}
+          turnNumber={idx + 1}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -195,42 +194,37 @@ export function ActiveInterviewSessionPanel({
   readonly session: InterviewSessionDto | undefined;
   readonly starterQuestions: readonly string[];
 }) {
-  const c = useInterviewTurnControls(session);
-  if (session === undefined) {
-    return <EmptyTranscriptCard />;
-  }
+  const c = useInterviewArchiveControls(session);
+  if (session === undefined) return <EmptyTranscriptCard />;
   const starterQuestion =
     session.starterQuestionIndex === null
       ? undefined
       : starterQuestions[session.starterQuestionIndex - 1];
 
   return (
-    <section className={`${PORCELAIN_CARD} flex flex-col`}>
+    <section
+      className={`${PORCELAIN_CARD} flex flex-col`}
+      data-testid="interview-transcript-archive"
+    >
       <SessionHeader
         isCompleting={c.isCompleting}
         onComplete={c.onComplete}
+        onContinueWithAgent={c.onContinueWithAgent}
+        onExtractStoriesWithAgent={c.onExtractStoriesWithAgent}
         session={session}
         starterQuestion={starterQuestion}
       />
       <div className="space-y-4 p-5">
-        {session.turnsJson.length === 0 ? (
-          <p className="rounded-[6px] border border-[#cbd5e1] bg-white p-4 text-[13px] text-[#475569]">
-            No turns logged yet. Answer the starter question in plain rough text, then append.
-          </p>
-        ) : (
-          <ul className="space-y-2.5" data-testid="interview-turns-list">
-            {session.turnsJson.map((turn, idx) => (
-              <TurnItem
-                key={turn.id}
-                isExtracting={c.isExtracting}
-                onExtract={c.onExtractTurn}
-                turn={turn}
-                turnNumber={idx + 1}
-              />
-            ))}
-          </ul>
-        )}
-        <TurnComposerForm c={c} />
+        <InterviewTurnsBody
+          isExtracting={c.isExtracting}
+          onExtractTurn={c.onExtractTurn}
+          turns={session.turnsJson}
+        />
+        <FormStatusLine
+          errorMessage={c.errorMessage}
+          idleMessage="Live-updating archive: turns logged by Ask Agent appear here automatically."
+          savedMessage={c.statusMessage}
+        />
       </div>
     </section>
   );

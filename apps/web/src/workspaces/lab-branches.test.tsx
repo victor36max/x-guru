@@ -63,7 +63,7 @@ function makeSampleExperimentsWithHistory() {
   };
 }
 
-function resolveByokLabGet(url: string): Response {
+function resolveLabGet(url: string): Response {
   if (url.includes("/api/lab/batches")) return jsonResponse(makeSampleBatches());
   if (url.includes("/api/lab/health")) return jsonResponse(makeFlaggedHealthHistory());
   if (url.includes("/api/lab/experiments")) return jsonResponse(makeSampleExperimentsWithHistory());
@@ -87,10 +87,11 @@ function resolveByokLabGet(url: string): Response {
   if (url.includes("/api/radar/crm")) return jsonResponse({ regulars: [], dailyTargets: [] });
   if (url.includes("/api/profile")) {
     return jsonResponse(
-      makeProfileResponse(
-        { currentStage: "1k_10k", verifiedFollowerCount: 600, planTier: "premium_plus" },
-        { byokProvidersConfigured: ["grok"] },
-      ),
+      makeProfileResponse({
+        currentStage: "1k_10k",
+        verifiedFollowerCount: 600,
+        planTier: "premium_plus",
+      }),
     );
   }
   if (url.includes("/api/xapi/status")) return jsonResponse(makeXApiStatus());
@@ -102,39 +103,29 @@ function resolveByokLabGet(url: string): Response {
   );
 }
 
-function mockByokAndErrorLabFetch(failMutations: boolean) {
+function mockLabAndErrorFetch(failMutations: boolean) {
   return vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const url = extractUrl(input);
     const method = init?.method ?? "GET";
     if (method !== "GET" && failMutations) {
       return Promise.resolve(jsonResponse({ error: "Mutation failed" }, 500));
     }
-    if (url.includes("/api/studio/prompts/reading_numbers") && method === "POST") {
-      return Promise.resolve(
-        jsonResponse({
-          pack: { promptId: "reading_numbers", title: "R", promptText: "raw prompt" },
-          completion: { ok: true, content: "BYOK analyst summary: top 3 outliers." },
-        }),
-      );
-    }
-    return Promise.resolve(resolveByokLabGet(url));
+    return Promise.resolve(resolveLabGet(url));
   });
 }
 
-async function runByokRetroAndHealthToggles() {
+async function runAgentRetroAndHealthToggles() {
   window.localStorage.setItem(
     "xguru.19step.completed.v1",
     JSON.stringify(Array.from({ length: 19 }, (_, idx) => idx + 1)),
   );
-  mockByokAndErrorLabFetch(false);
+  mockLabAndErrorFetch(false);
   renderAppAtRoute("/lab");
 
   fireEvent.click(await screen.findByRole("button", { name: /Open Batch #1 Retro/iu }));
-  fireEvent.click(
-    await screen.findByRole("button", { name: /Generate & Copy Reading Your Numbers Prompt/iu }),
-  );
-  expect(await screen.findByText(/raw prompt/iu)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /Close Batch 1 Retro/iu }));
+  fireEvent.click(await screen.findByTestId("batch-retro-ask-agent-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   fireEvent.click(screen.getByRole("tab", { name: /Health & Shadowban/iu }));
   expect(await screen.findByText(/All 19 foundational steps checked/iu)).toBeTruthy();
@@ -161,7 +152,7 @@ async function runByokRetroAndHealthToggles() {
 }
 
 async function runMonetizationAndExperimentValidation() {
-  mockByokAndErrorLabFetch(true);
+  mockLabAndErrorFetch(true);
   renderAppAtRoute("/lab");
 
   fireEvent.click(await screen.findByRole("tab", { name: /Stall, Repair & Retry/iu }));
@@ -240,8 +231,8 @@ describe("LabWorkspace extended branch coverage", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("runs BYOK Retro Analyst and toggles all Health, Shadowban, and 19-Step checkboxes", async () => {
-    await runByokRetroAndHealthToggles();
+  it("launches Agent Batch Retro and toggles all Health, Shadowban, and 19-Step checkboxes", async () => {
+    await runAgentRetroAndHealthToggles();
     expect(screen.getByText(/18 \/ 19/iu)).toBeTruthy();
   });
 

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makePost, mockClipboard, setupStudioFetch } from "../test/studio-test-helpers";
+import { makePost, setupStudioFetch } from "../test/studio-test-helpers";
 import {
   extractUrl,
   getActiveAgentEntries,
@@ -51,11 +51,9 @@ async function runShipOrTrashAndScratchFlow() {
 }
 
 async function runChairAndFailureChecks() {
-  mockClipboard();
-  fireEvent.click(screen.getByRole("button", { name: /Copy Rewrite Prompt/iu }));
-  await waitFor(() => {
-    expect(screen.getByRole("button", { name: /Rewrite Prompt Copied/iu })).toBeTruthy();
-  });
+  fireEvent.click(screen.getByTestId("chair-ask-agent-fix-btn"));
+  expect(await screen.findByTestId("ask-agent-drawer")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Close Ask Agent drawer" }));
 
   fireEvent.click(screen.getByRole("button", { name: /Show 6 Ch 7 Pairs/iu }));
   fireEvent.click(screen.getAllByRole("button", { name: "Use Line 1" })[0]!);

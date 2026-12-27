@@ -92,7 +92,7 @@ async function runIntroListAndBilingualToolsFlow(page: Page) {
   await page
     .getByLabel(/Rough Note or Bilingual Text/u)
     .fill("In today's fast-paced world, let's dive into why i spent $12 on coffee #growth 🚀");
-  await page.getByRole("button", { name: /Sharpen to Plain English/u }).click();
+  await page.getByRole("button", { name: /Sharpen Locally/u }).click();
   await expect(page.getByTestId("bilingual-word-diff")).toBeVisible();
   await page.getByRole("button", { name: /Apply Cleaned Copy to Composer/u }).click();
   await expect(page.getByLabel("Main Post Copy")).toHaveValue(/spent \$12 on coffee/u);

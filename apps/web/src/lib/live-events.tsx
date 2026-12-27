@@ -1,5 +1,6 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { agentQueryKeys } from "./agent-api";
 import { dispatchAgentUiCommand } from "./agent-ui-bridge";
 import { aiQueryKeys } from "./ai-api";
 import { fetchLiveSnapshot, queryKeys } from "./api-client";
@@ -48,6 +49,7 @@ const LIVE_QUERY_KEYS = [
   aiQueryKeys.providers,
   aiQueryKeys.models,
   aiQueryKeys.piImportPreview,
+  agentQueryKeys.sessions,
   ["vault"] as const,
   ["lab"] as const,
 ] as const;

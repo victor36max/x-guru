@@ -16,8 +16,16 @@ import {
   PORCELAIN_CARD,
   PORCELAIN_INPUT,
   SelectField,
+  SparkleAgentIcon,
 } from "../../components/ui";
-import { type SetTopicInputDto, type TopicPillarDto, queryKeys, saveTopicPillars } from "../../lib";
+import {
+  type SetTopicInputDto,
+  type TopicPillarDto,
+  buildDiscoverTopicsAgentPrompt,
+  queryKeys,
+  saveTopicPillars,
+  useAskAgent,
+} from "../../lib";
 
 interface PillarDraft {
   readonly slot: 1 | 2 | 3;
@@ -220,21 +228,42 @@ function TopicValidationMessages({
   );
 }
 
-export function VaultTopicsSection({ topics }: { readonly topics: readonly TopicPillarDto[] }) {
-  const f = useTopicPillarsForm(topics);
+function TopicsHeaderBar(p: { readonly onDiscover: () => void; readonly onFallback: () => void }) {
   return (
-    <section className={`${PORCELAIN_CARD} p-5`}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#cbd5e1] pb-4">
-        <div className="max-w-[68ch]">
-          <h2 className="text-[15px] font-bold text-[#0f172a]">
-            Strict 3-Topic Pillar Lock (Ch 6)
-          </h2>
-          <p className="mt-0.5 text-[13px] text-[#475569]">Exactly 3 slots—never 1, never 9.</p>
-        </div>
-        <Button className={BTN_PORCELAIN_SECONDARY} onClick={f.onApplyFallbackTemplate}>
+    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#cbd5e1] pb-4">
+      <div className="max-w-[68ch]">
+        <h2 className="text-[15px] font-bold text-[#0f172a]">Strict 3-Topic Pillar Lock (Ch 6)</h2>
+        <p className="mt-0.5 text-[13px] text-[#475569]">Exactly 3 slots—never 1, never 9.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          className={BTN_PRIMARY}
+          data-testid="vault-topics-ask-agent-btn"
+          onClick={p.onDiscover}
+        >
+          <SparkleAgentIcon className="h-3.5 w-3.5" />
+          <span>Discover My 3 Topics with Agent</span>
+        </Button>
+        <Button className={BTN_PORCELAIN_SECONDARY} onClick={p.onFallback}>
           Fill Money / Love / Arguing Helper
         </Button>
       </div>
+    </div>
+  );
+}
+
+export function VaultTopicsSection({ topics }: { readonly topics: readonly TopicPillarDto[] }) {
+  const { askAgent } = useAskAgent();
+  const f = useTopicPillarsForm(topics);
+  const handleDiscover = useCallback(() => {
+    askAgent(buildDiscoverTopicsAgentPrompt(topics.map((t) => `${t.category}:${t.label}`)));
+  }, [askAgent, topics]);
+  const idleMsg = f.validation.isOptimalThree
+    ? "Optimal 3/3 pillars locked."
+    : `${String(f.validation.count)} / 3 slots filled.`;
+  return (
+    <section className={`${PORCELAIN_CARD} p-5`}>
+      <TopicsHeaderBar onDiscover={handleDiscover} onFallback={f.onApplyFallbackTemplate} />
       <form className="mt-4 space-y-3" onSubmit={f.onSubmit}>
         {f.slots.map((draft, idx) => (
           <PillarSlotRow
@@ -249,11 +278,7 @@ export function VaultTopicsSection({ topics }: { readonly topics: readonly Topic
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <FormStatusLine
             errorMessage={f.errorMessage}
-            idleMessage={
-              f.validation.isOptimalThree
-                ? "Optimal 3/3 pillars locked."
-                : `${String(f.validation.count)} / 3 slots filled.`
-            }
+            idleMessage={idleMsg}
             savedMessage={f.savedMessage}
           />
           <Button

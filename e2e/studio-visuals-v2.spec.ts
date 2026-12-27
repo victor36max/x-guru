@@ -161,13 +161,13 @@ async function verifyV2StudioOfflineAndLiveSync(page: Page, webUrl: string) {
   await page.getByRole("switch", { name: "X API Master Toggle" }).click();
   await expect(page.getByTestId("xapi-master-pill")).toContainText("X API ON · Manual Sync");
   await page.getByRole("button", { name: /Sync Live Replies from X/u }).click();
-  await expect(page.getByLabel(/V1 Replies to Mine/u)).toContainText("SQLite migration");
+  await expect(page.getByLabel(/V1 Replies to Group Locally/u)).toContainText("SQLite migration");
 
   await page.getByRole("button", { name: "Draft V2 in Composer" }).first().click();
   await expect(page.getByLabel("Main Post Copy")).toContainText("Read every comment");
 }
 
-async function verifyMultiplierAndFourPromptDrawer(page: Page) {
+async function verifyMultiplierAndAskAgentDrawer(page: Page) {
   await page.getByRole("tab", { name: /1-to-5 Multiplier/u }).click();
   await expect(page.getByTestId("multiplier-section")).toBeVisible();
   await page
@@ -177,16 +177,12 @@ async function verifyMultiplierAndFourPromptDrawer(page: Page) {
   await expect(page.getByTestId("multiplier-pivot-change_person")).toBeVisible();
   await expect(page.getByTestId("multiplier-pivot-answer_best_comment")).toBeVisible();
 
-  await page.getByRole("button", { name: /Ch 16 · 4-Prompt Drawer/u }).click();
-  await expect(page.getByTestId("four-prompts-drawer")).toBeVisible();
-  await page.getByTestId("prompt-tab-attacking_hook").click();
-  await page.getByLabel("First Line to Red-Team").fill("Your SQLite WAL file grew to 12GB.");
-  await page.getByRole("button", { name: /Build Context Prompt/u }).click();
-  await expect(page.getByTestId("prompt-drawer-result")).toBeVisible();
-  await page.getByRole("button", { name: "Close 4-Prompt Drawer" }).click();
+  await page.getByTestId("studio-ask-agent-btn").click();
+  await expect(page.getByTestId("ask-agent-drawer")).toBeVisible();
+  await page.getByRole("button", { name: "Close Ask Agent drawer" }).click();
 }
 
-test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & 4-Prompt Drawer)", () => {
+test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & Ask Agent)", () => {
   test("exports verified 2000x2000 PNG in browser, audits QA cards, and runs 9-step wizard offline", async ({
     page,
   }) => {
@@ -197,7 +193,7 @@ test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & 4-P
     expect(errors.pageErrors).toStrictEqual([]);
   });
 
-  test("runs V2 Breakout Studio (offline + X API ON reply sync), 1-to-5 Multiplier & 4-Prompt Drawer", async ({
+  test("runs V2 Breakout Studio (offline + X API ON reply sync), 1-to-5 Multiplier & Ask Agent", async ({
     page,
     request,
     baseURL,
@@ -211,7 +207,7 @@ test.describe("Workspace 2b (Studio Visuals, Story->Series, V2, Multiplier & 4-P
       await seedBreakoutWithXPostId(request, stack.serverUrl);
       const errors = trackPageErrors(page);
       await verifyV2StudioOfflineAndLiveSync(page, stack.webUrl);
-      await verifyMultiplierAndFourPromptDrawer(page);
+      await verifyMultiplierAndAskAgentDrawer(page);
       expect(stack.seenPaths.some((p) => p.includes("/2/tweets/search/recent"))).toBe(true);
       expect(errors.consoleErrors).toStrictEqual([]);
       expect(errors.pageErrors).toStrictEqual([]);
